@@ -1,9 +1,35 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import App from '../app/App'
 import type { MapProject } from '../domain/mapProject'
 import { useEditorStore } from '../editor/editorStore'
+
+const nativeMatchMedia = window.matchMedia
+
+function controlledMatchMedia(initialMatches: boolean) {
+  const listeners = new Set<(event: MediaQueryListEvent) => void>()
+  let matches = initialMatches
+  const mediaQueryList = {
+    get matches() { return matches },
+    media: '(max-width: 900px)',
+    onchange: null,
+    addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => { listeners.add(listener) },
+    removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => { listeners.delete(listener) },
+    addListener: (listener: (event: MediaQueryListEvent) => void) => { listeners.add(listener) },
+    removeListener: (listener: (event: MediaQueryListEvent) => void) => { listeners.delete(listener) },
+    dispatchEvent: () => true,
+  } as unknown as MediaQueryList
+
+  return {
+    matchMedia: () => mediaQueryList,
+    setMatches(nextMatches: boolean) {
+      matches = nextMatches
+      const event = { matches, media: mediaQueryList.media } as MediaQueryListEvent
+      listeners.forEach((listener) => listener(event))
+    },
+  }
+}
 
 function fixtureProject(): MapProject {
   return {
@@ -53,7 +79,10 @@ beforeEach(() => {
   useEditorStore.getState().loadProject(fixtureProject())
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: nativeMatchMedia })
+})
 
 describe('responsive editor panels', () => {
   it('renders the three accessible desktop regions', () => {
@@ -151,5 +180,22 @@ describe('responsive editor panels', () => {
 
     const ids = Array.from(container.querySelectorAll('[id]'), ({ id }) => id)
     expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('closes the drawer and unlocks the editor when switching to desktop', () => {
+    const media = controlledMatchMedia(true)
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: media.matchMedia })
+    const { container } = render(<App />)
+    const assetsToggle = screen.getByRole('button', { name: '開啟素材庫' })
+    assetsToggle.focus()
+    fireEvent.click(assetsToggle)
+    const background = container.querySelector('.editor-background')
+
+    act(() => media.setMatches(false))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(background?.getAttribute('aria-hidden')).toBeNull()
+    expect(background?.hasAttribute('inert')).toBe(false)
+    expect(document.activeElement).toBe(screen.getByRole('main', { name: '地圖畫布' }))
   })
 })

@@ -16,8 +16,9 @@ export default function App() {
   const canRedo = useEditorStore((state) => state.future.length > 0)
   const [activeAssetId, setActiveAssetId] = useState<string | null>(null)
   const [drawer, setDrawer] = useState<Drawer>(null)
+  const canvasRef = useRef<HTMLElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
-  const drawerOpenerRef = useRef<HTMLButtonElement | null>(null)
+  const focusAfterCloseRef = useRef<HTMLElement | null>(null)
   const assetIds = useMemo(() => Array.from(new Set([
     ...project.assetPackIds,
     ...project.scenes.flatMap((scene) => scene.objects.map(({ assetId }) => assetId)),
@@ -46,12 +47,25 @@ export default function App() {
     if (drawer) {
       drawerRef.current?.querySelector<HTMLElement>('button, input')?.focus()
     } else {
-      drawerOpenerRef.current?.focus()
+      focusAfterCloseRef.current?.focus()
     }
   }, [drawer])
 
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const mobileQuery = window.matchMedia('(max-width: 900px)')
+    const handleBreakpointChange = (event: MediaQueryListEvent) => {
+      if (!event.matches) {
+        focusAfterCloseRef.current = canvasRef.current
+        setDrawer(null)
+      }
+    }
+    mobileQuery.addEventListener('change', handleBreakpointChange)
+    return () => mobileQuery.removeEventListener('change', handleBreakpointChange)
+  }, [])
+
   const openDrawer = (nextDrawer: Exclude<Drawer, null>, opener: HTMLButtonElement) => {
-    drawerOpenerRef.current = opener
+    focusAfterCloseRef.current = opener
     setDrawer((current) => current === nextDrawer ? null : nextDrawer)
   }
 
@@ -117,7 +131,7 @@ export default function App() {
 
       <div className="editor-grid">
         <aside aria-label="素材庫" className="desktop-panel left-panel">{assets}</aside>
-        <main aria-label="地圖畫布" className="canvas-area">
+        <main aria-label="地圖畫布" className="canvas-area" ref={canvasRef} tabIndex={-1}>
           <div className="canvas-placeholder">
             <span>地圖畫布</span>
             <small>互動畫布將在下一階段提供</small>
