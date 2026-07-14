@@ -1,0 +1,109 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #e5e7eb;
+  background: #111827;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .45; }
+
+#root, .editor-shell { min-height: 100svh; }
+.editor-shell { display: grid; grid-template-rows: auto 1fr; background: #111827; }
+.editor-toolbar {
+  min-height: 56px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #374151;
+  background: #1f2937;
+}
+.toolbar-actions, .mobile-panel-actions { display: flex; gap: 8px; }
+.editor-toolbar button, .drawer-close {
+  padding: 8px 12px;
+  color: #e5e7eb;
+  border: 1px solid #4b5563;
+  border-radius: 6px;
+  background: #374151;
+}
+.mobile-panel-actions { display: none; }
+.editor-grid {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(260px, 320px);
+}
+.desktop-panel { overflow: auto; padding: 16px; background: #1f2937; }
+.left-panel { border-right: 1px solid #374151; }
+.right-panel { border-left: 1px solid #374151; }
+.panel-content h2, .panel-section h2 { margin: 0 0 12px; color: #f3f4f6; font-size: 1rem; }
+.panel-section + .panel-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid #374151; }
+.empty-state { color: #9ca3af; font-size: .875rem; }
+.asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+.asset-button {
+  min-height: 76px;
+  padding: 8px;
+  display: grid;
+  place-items: center;
+  gap: 4px;
+  color: #d1d5db;
+  border: 1px solid #4b5563;
+  border-radius: 8px;
+  background: #111827;
+  overflow-wrap: anywhere;
+}
+.asset-button[aria-pressed="true"], .layer-name[aria-pressed="true"] { border-color: #60a5fa; background: #1e3a5f; }
+.asset-preview { font-size: 1.6rem; color: #60a5fa; }
+.layer-list { margin: 0; padding: 0; list-style: none; }
+.layer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; margin-bottom: 6px; }
+.layer-row button { color: #e5e7eb; border: 1px solid #4b5563; border-radius: 5px; background: #111827; }
+.layer-name { min-width: 0; padding: 8px; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.icon-button { width: 38px; min-height: 38px; }
+.field { display: grid; gap: 6px; color: #9ca3af; font-size: .875rem; }
+.field input { width: 100%; padding: 8px; color: #f9fafb; border: 1px solid #4b5563; border-radius: 5px; background: #111827; }
+.property-summary { margin: 16px 0 0; }
+.property-summary div { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.property-summary dt { color: #9ca3af; }
+.property-summary dd { margin: 0; overflow-wrap: anywhere; text-align: right; }
+.canvas-area { min-width: 0; min-height: 420px; padding: 20px; display: grid; background: #0f172a; }
+.canvas-placeholder {
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  text-align: center;
+  border: 1px dashed #475569;
+  border-radius: 10px;
+  color: #cbd5e1;
+  background-image: linear-gradient(#1e293b 1px, transparent 1px), linear-gradient(90deg, #1e293b 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.canvas-placeholder small { color: #94a3b8; }
+.drawer-backdrop { display: none; }
+
+@media (max-width: 900px) {
+  .editor-toolbar { flex-wrap: wrap; }
+  .toolbar-actions { margin-left: auto; }
+  .mobile-panel-actions { display: flex; width: 100%; }
+  .editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .desktop-panel { display: none; }
+  .canvas-area { min-height: calc(100svh - 112px); padding: 10px; }
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    justify-content: flex-end;
+    background: rgb(0 0 0 / .62);
+  }
+  .drawer { width: min(88vw, 360px); height: 100%; overflow: auto; padding: 16px; color: #e5e7eb; background: #1f2937; box-shadow: -10px 0 30px rgb(0 0 0 / .35); }
+  .drawer-close { float: right; margin-bottom: 12px; }
+  .drawer .panel-content, .drawer .panel-section { clear: both; }
+  button, input, .icon-button { min-width: 44px; min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
