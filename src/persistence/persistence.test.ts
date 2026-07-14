@@ -153,6 +153,30 @@ describe('autosave coordinator', () => {
     expect(coordinator.getState()).toEqual({ status: 'saved', error: null })
   })
 
+  it('waits the full debounce after scheduling B even when A finishes early', async () => {
+    vi.useFakeTimers()
+    const first = deferred<void>()
+    const save = vi.fn()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(undefined)
+    const coordinator = createAutosaveCoordinator(save)
+
+    coordinator.schedule(fixtureProject('A'))
+    await vi.advanceTimersByTimeAsync(500)
+    coordinator.schedule(fixtureProject('B'))
+    await vi.advanceTimersByTimeAsync(200)
+    first.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(coordinator.getState()).toEqual({ status: 'saving', error: null })
+    await vi.advanceTimersByTimeAsync(299)
+    expect(save).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(save).toHaveBeenNthCalledWith(2, expect.objectContaining({ name: 'B' }))
+  })
+
   it('retries the latest failed snapshot after an older save completes', async () => {
     vi.useFakeTimers()
     const first = deferred<void>()

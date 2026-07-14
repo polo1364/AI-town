@@ -15,6 +15,7 @@ export function createAutosaveCoordinator(
 ) {
   let timer: ReturnType<typeof setTimeout> | null = null
   let pending: MapProject | null = null
+  let pendingDue = false
   let inFlight: Promise<void> | null = null
   let state: AutosaveState = { status: 'idle', error: null }
 
@@ -25,20 +26,24 @@ export function createAutosaveCoordinator(
 
   const persistPending = async () => {
     if (inFlight) return inFlight
-    if (!pending) return
+    if (!pending || !pendingDue) return
     const snapshot = pending
     pending = null
+    pendingDue = false
     inFlight = (async () => {
       let drainNext = false
       updateState({ status: 'saving', error: null })
       try {
         await save(snapshot)
-        drainNext = pending !== null
-        if (!drainNext) updateState({ status: 'saved', error: null })
+        const hasNewerPending = pending !== null
+        drainNext = hasNewerPending && pendingDue
+        if (!hasNewerPending) updateState({ status: 'saved', error: null })
       } catch (error) {
-        drainNext = pending !== null
-        if (!drainNext) {
+        const hasNewerPending = pending !== null
+        drainNext = hasNewerPending && pendingDue
+        if (!hasNewerPending) {
           pending = snapshot
+          pendingDue = true
           updateState({
             status: 'error',
             error: error instanceof Error ? error.message : 'Unable to save project',
@@ -55,9 +60,11 @@ export function createAutosaveCoordinator(
   return {
     schedule(project: MapProject) {
       pending = validateProject(project)
+      pendingDue = false
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => {
         timer = null
+        pendingDue = true
         void persistPending()
       }, 500)
     },
@@ -66,6 +73,7 @@ export function createAutosaveCoordinator(
         clearTimeout(timer)
         timer = null
       }
+      pendingDue = pending !== null
       await persistPending()
     },
     getState: () => state,

@@ -51,3 +51,9 @@
 - Added deterministic deferred-promise tests for stale A failure with B pending, and B failure followed by retry of B.
 - Fresh verification: focused persistence 12/12, full suite 57/57, build and oxlint passed.
 - Browser smoke: editor rendered with persistence controls and no console warnings/errors.
+
+## Exact Debounce Follow-up
+
+- Root cause: the serialized drain treated every pending snapshot as immediately writable, so completion of A could save B before B's 500 ms timer elapsed.
+- Fix: track pending due state separately. Only B's active timer marks it due; completion of A drains B only after that point. Explicit retry still makes the latest pending snapshot immediately eligible.
+- Added a fake-timer deferred test proving B is not saved at 499 ms and is saved once at 500 ms, even when A resolves during B's debounce window.
