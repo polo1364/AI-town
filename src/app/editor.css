@@ -12,7 +12,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 
 #root, .editor-shell { min-height: 100svh; }
 .editor-shell, .editor-background { background: #111827; }
-.editor-background { min-height: 100svh; display: grid; grid-template-rows: auto 1fr; }
+.editor-background { min-height: 100svh; display: grid; grid-template-rows: auto auto 1fr; }
 .editor-toolbar {
   min-height: 56px;
   padding: 8px 16px;
@@ -24,13 +24,17 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   background: #1f2937;
 }
 .toolbar-actions, .mobile-panel-actions { display: flex; gap: 8px; }
-.editor-toolbar button, .drawer-close {
+.editor-toolbar button, .drawer-close, .toolbar-file-button {
   padding: 8px 12px;
   color: #e5e7eb;
   border: 1px solid #4b5563;
   border-radius: 6px;
   background: #374151;
 }
+.toolbar-file-button { cursor: pointer; }
+.toolbar-file-button input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.persistence-error { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 16px; color: #fecaca; background: #7f1d1d; }
+.persistence-error button { padding: 4px 8px; color: #111827; border: 0; border-radius: 4px; background: #fecaca; }
 .mobile-panel-actions { display: none; }
 .editor-grid {
   min-height: 0;

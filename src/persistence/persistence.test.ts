@@ -1,0 +1,118 @@
+import 'fake-indexeddb/auto'
+
+import { deleteDB, openDB } from 'idb'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { MapProject } from '../domain/mapProject'
+import { createAutosaveCoordinator } from './autosaveCoordinator'
+import { exportProject, importProject } from './projectFiles'
+import { loadProject, saveProject } from './projectRepository'
+
+const DB_NAME = 'ai-town-map-editor'
+
+function fixtureProject(name = 'Fixture'): MapProject {
+  return {
+    schemaVersion: 1,
+    projectId: 'project-1',
+    name,
+    gridSize: 24,
+    assetPackIds: [],
+    scenes: [
+      { id: 'outdoor', name: 'Outdoor', kind: 'outdoor', width: 20, height: 15, tileLayers: [], objects: [], spawnPoints: [], portals: [] },
+      { id: 'indoor', name: 'Indoor', kind: 'indoor', width: 20, height: 15, tileLayers: [], objects: [], spawnPoints: [], portals: [] },
+    ],
+  }
+}
+
+beforeEach(async () => {
+  await deleteDB(DB_NAME)
+})
+
+afterEach(async () => {
+  vi.useRealTimers()
+  await deleteDB(DB_NAME)
+})
+
+describe('project files', () => {
+  it('rejects unsupported imports without returning editor state', async () => {
+    await expect(importProject('{"schemaVersion":99}')).rejects.toThrow('Unsupported map project')
+  })
+
+  it('returns a validated clone and exports pretty JSON', async () => {
+    const project = fixtureProject()
+    const imported = await importProject(JSON.stringify(project))
+
+    expect(imported).toEqual(project)
+    expect(imported).not.toBe(project)
+    expect(exportProject(project)).toBe(`${JSON.stringify(project, null, 2)}\n`)
+    expect(JSON.parse(exportProject(project))).toEqual(project)
+  })
+})
+
+describe('project repository', () => {
+  it('validates before writing', async () => {
+    await expect(saveProject({ ...fixtureProject(), schemaVersion: 99 } as unknown as MapProject))
+      .rejects.toThrow('Unsupported map project')
+    expect(await loadProject('project-1')).toBeNull()
+  })
+
+  it('loads the last valid snapshot when the current record is corrupt', async () => {
+    const project = fixtureProject()
+    await saveProject(project)
+    const database = await openDB(DB_NAME, 1)
+    await database.put('projects', { ...project, schemaVersion: 99 }, project.projectId)
+    database.close()
+
+    await expect(loadProject(project.projectId)).resolves.toEqual(project)
+  })
+
+  it('rejects corrupt data when no recovery snapshot exists', async () => {
+    const database = await openDB(DB_NAME, 1, {
+      upgrade(db) {
+        db.createObjectStore('projects')
+        db.createObjectStore('lastValidProjects')
+      },
+    })
+    await database.put('projects', { schemaVersion: 99 }, 'broken')
+    database.close()
+
+    await expect(loadProject('broken')).rejects.toThrow('Unsupported map project')
+  })
+})
+
+describe('autosave coordinator', () => {
+  it('debounces committed projects for 500ms', async () => {
+    vi.useFakeTimers()
+    const save = vi.fn(async () => undefined)
+    const coordinator = createAutosaveCoordinator(save)
+
+    coordinator.schedule(fixtureProject('First'))
+    await vi.advanceTimersByTimeAsync(400)
+    coordinator.schedule(fixtureProject('Second'))
+    await vi.advanceTimersByTimeAsync(499)
+    expect(save).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(save).toHaveBeenCalledOnce()
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Second' }))
+  })
+
+  it('retains failed state and retries the same snapshot', async () => {
+    vi.useFakeTimers()
+    const save = vi.fn()
+      .mockRejectedValueOnce(new Error('disk full'))
+      .mockResolvedValueOnce(undefined)
+    const states: string[] = []
+    const coordinator = createAutosaveCoordinator(save, (state) => states.push(state.status))
+    const project = fixtureProject()
+
+    coordinator.schedule(project)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(coordinator.getState()).toMatchObject({ status: 'error', error: 'disk full' })
+
+    await coordinator.retry()
+    expect(save).toHaveBeenNthCalledWith(2, project)
+    expect(coordinator.getState()).toEqual({ status: 'saved', error: null })
+    expect(states).toContain('error')
+  })
+})

@@ -5,21 +5,32 @@ import { useEditorStore } from '../editor/editorStore'
 import { AssetLibrary } from '../panels/AssetLibrary'
 import { LayerPanel } from '../panels/LayerPanel'
 import { PropertyPanel } from '../panels/PropertyPanel'
+import { createAutosaveCoordinator, type AutosaveState } from '../persistence/autosaveCoordinator'
+import { exportProject, importProject } from '../persistence/projectFiles'
+import { saveProject } from '../persistence/projectRepository'
 import './editor.css'
 
 type Drawer = 'assets' | 'properties' | null
 
 export default function App() {
   const project = useEditorStore((state) => state.project)
+  const loadProject = useEditorStore((state) => state.loadProject)
   const undo = useEditorStore((state) => state.undo)
   const redo = useEditorStore((state) => state.redo)
   const canUndo = useEditorStore((state) => state.past.length > 0)
   const canRedo = useEditorStore((state) => state.future.length > 0)
   const [activeAssetId, setActiveAssetId] = useState<string | null>(null)
   const [drawer, setDrawer] = useState<Drawer>(null)
+  const [autosaveState, setAutosaveState] = useState<AutosaveState>({ status: 'idle', error: null })
+  const [fileError, setFileError] = useState<string | null>(null)
   const canvasRef = useRef<HTMLElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
   const focusAfterCloseRef = useRef<HTMLElement | null>(null)
+  const previousProjectRef = useRef(project)
+  const autosave = useMemo(
+    () => createAutosaveCoordinator(saveProject, setAutosaveState),
+    [],
+  )
   const assetIds = useMemo(() => Array.from(new Set([
     ...project.assetPackIds,
     ...project.scenes.flatMap((scene) => scene.objects.map(({ assetId }) => assetId)),
@@ -45,6 +56,15 @@ export default function App() {
   )
 
   useEffect(() => {
+    if (previousProjectRef.current !== project) {
+      previousProjectRef.current = project
+      autosave.schedule(project)
+    }
+  }, [autosave, project])
+
+  useEffect(() => () => autosave.dispose(), [autosave])
+
+  useEffect(() => {
     if (drawer) {
       drawerRef.current?.querySelector<HTMLElement>('button, input')?.focus()
     } else {
@@ -64,6 +84,41 @@ export default function App() {
     mobileQuery.addEventListener('change', handleBreakpointChange)
     return () => mobileQuery.removeEventListener('change', handleBreakpointChange)
   }, [])
+
+  const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      const text = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = () => reject(reader.error ?? new Error('Unable to read project file'))
+        reader.readAsText(file)
+      })
+      const imported = await importProject(text)
+      if (window.confirm('Replace the active project with this imported project?')) {
+        loadProject(imported)
+        setFileError(null)
+      }
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : 'Unable to import project')
+    }
+  }
+
+  const handleExport = () => {
+    try {
+      const url = URL.createObjectURL(new Blob([exportProject(project)], { type: 'application/json' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${project.name || 'map-project'}.json`
+      link.click()
+      URL.revokeObjectURL(url)
+      setFileError(null)
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : 'Unable to export project')
+    }
+  }
 
   const openDrawer = (nextDrawer: Exclude<Drawer, null>, opener: HTMLButtonElement) => {
     focusAfterCloseRef.current = opener
@@ -105,6 +160,11 @@ export default function App() {
       <header className="editor-toolbar">
         <strong>{project.name}</strong>
         <div className="toolbar-actions">
+          <label className="toolbar-file-button">
+            Import
+            <input accept="application/json,.json" aria-label="Import project" onChange={handleImport} type="file" />
+          </label>
+          <button onClick={handleExport} type="button">Export</button>
           <button disabled={!canUndo} onClick={undo} type="button">復原</button>
           <button disabled={!canRedo} onClick={redo} type="button">重做</button>
         </div>
@@ -129,6 +189,15 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {(autosaveState.status === 'error' || fileError) && (
+        <div className="persistence-error" role="alert">
+          <span>{fileError ?? autosaveState.error}</span>
+          {autosaveState.status === 'error' && (
+            <button onClick={() => void autosave.retry()} type="button">Retry save</button>
+          )}
+        </div>
+      )}
 
       <div className="editor-grid">
         <aside aria-label="素材庫" className="desktop-panel left-panel">{assets}</aside>

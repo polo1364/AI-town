@@ -1,0 +1,81 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { MapProject } from '../domain/mapProject'
+import { updateObject } from '../editor/commands'
+import { useEditorStore } from '../editor/editorStore'
+
+const { saveProject } = vi.hoisted(() => ({ saveProject: vi.fn(async () => undefined) }))
+
+vi.mock('./projectRepository', () => ({ saveProject }))
+vi.mock('../canvas/EditorCanvas', () => ({ EditorCanvas: () => <div>Canvas</div> }))
+vi.mock('../panels/AssetLibrary', () => ({ AssetLibrary: () => <div>Assets</div> }))
+vi.mock('../panels/LayerPanel', () => ({ LayerPanel: () => <div>Layers</div> }))
+vi.mock('../panels/PropertyPanel', () => ({ PropertyPanel: () => <div>Properties</div> }))
+
+import App from '../app/App'
+
+function fixtureProject(name = 'Fixture'): MapProject {
+  return {
+    schemaVersion: 1, projectId: 'project-1', name, gridSize: 24, assetPackIds: [],
+    scenes: [
+      { id: 'outdoor', name: 'Outdoor', kind: 'outdoor', width: 20, height: 15, tileLayers: [], objects: [{ id: 'table', assetId: 'table', name: 'Table', position: { x: 2, y: 2 }, layerId: 'objects', visible: true, locked: false, collision: [], interaction: null }], spawnPoints: [], portals: [] },
+      { id: 'indoor', name: 'Indoor', kind: 'indoor', width: 20, height: 15, tileLayers: [], objects: [], spawnPoints: [], portals: [] },
+    ],
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  saveProject.mockReset().mockResolvedValue(undefined)
+  useEditorStore.getState().loadProject(fixtureProject())
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('persistence UI', () => {
+  it('autosaves a committed command but not transient editor state', async () => {
+    render(<App />)
+    act(() => useEditorStore.getState().previewObjectMove('ghost', { x: 2, y: 2 }))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(saveProject).not.toHaveBeenCalled()
+
+    act(() => useEditorStore.getState().execute(
+      updateObject('outdoor', 'table', { name: 'Table' }, { name: 'Desk' }),
+    ))
+    await vi.advanceTimersByTimeAsync(499)
+    expect(saveProject).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(saveProject).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fixture' }))
+  })
+
+  it('asks for confirmation before replacing the active project', async () => {
+    const replacement = fixtureProject('Imported')
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(<App />)
+    const file = new File([JSON.stringify(replacement)], 'map.json', { type: 'application/json' })
+
+    fireEvent.change(screen.getByLabelText('Import project'), { target: { files: [file] } })
+    await act(async () => vi.runAllTimersAsync())
+
+    expect(confirm).toHaveBeenCalled()
+    expect(useEditorStore.getState().project.name).toBe('Fixture')
+  })
+
+  it('keeps failed editor state and exposes retry', async () => {
+    saveProject.mockRejectedValueOnce(new Error('storage unavailable')).mockResolvedValueOnce(undefined)
+    render(<App />)
+    act(() => useEditorStore.getState().loadProject(fixtureProject('Changed')))
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+
+    expect(useEditorStore.getState().project.name).toBe('Changed')
+    expect(screen.getByText('storage unavailable')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry save' }))
+    await act(async () => Promise.resolve())
+    expect(saveProject).toHaveBeenCalledTimes(2)
+  })
+})
