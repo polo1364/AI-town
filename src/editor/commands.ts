@@ -86,12 +86,55 @@ function setLayerOrder(
   })
 }
 
+function insertObject(
+  project: MapProject,
+  sceneId: string,
+  object: MapObject,
+  objectIndex: number,
+): MapProject {
+  return updateScene(project, sceneId, (scene) => {
+    if (scene.objects.some(({ id }) => id === object.id)) {
+      throw new Error(`Object already exists: ${object.id}`)
+    }
+    if (objectIndex < 0 || objectIndex > scene.objects.length) {
+      throw new Error(`Invalid object index: ${objectIndex}`)
+    }
+
+    const objects = [...scene.objects]
+    objects.splice(objectIndex, 0, object)
+    return { ...scene, objects }
+  })
+}
+
+function removeObject(
+  project: MapProject,
+  sceneId: string,
+  objectId: string,
+  expectedIndex?: number,
+): MapProject {
+  return updateScene(project, sceneId, (scene) => {
+    const objectIndex = scene.objects.findIndex(({ id }) => id === objectId)
+    if (objectIndex === -1) throw new Error(`Object not found: ${objectId}`)
+    if (expectedIndex !== undefined && objectIndex !== expectedIndex) {
+      throw new Error(`Object index mismatch: ${objectId}`)
+    }
+
+    const objects = [...scene.objects]
+    objects.splice(objectIndex, 1)
+    return { ...scene, objects }
+  })
+}
+
 export function moveObject(
   sceneId: string,
   objectId: string,
   from: HalfGridPoint,
   to: HalfGridPoint,
 ): EditorCommand {
+  if (![from.x, from.y, to.x, to.y].every(Number.isInteger)) {
+    throw new Error('Move coordinates must be integers')
+  }
+
   return {
     label: 'Move object',
     apply: (project) => updateObjectById(project, sceneId, objectId, { position: { ...to } }),
@@ -115,14 +158,12 @@ export function paintTiles(
 export function addObject(sceneId: string, object: MapObject): EditorCommand {
   return {
     label: 'Add object',
-    apply: (project) => updateScene(project, sceneId, (scene) => ({
-      ...scene,
-      objects: [...scene.objects, object],
-    })),
-    revert: (project) => updateScene(project, sceneId, (scene) => ({
-      ...scene,
-      objects: scene.objects.filter(({ id }) => id !== object.id),
-    })),
+    apply: (project) => {
+      const scene = project.scenes.find(({ id }) => id === sceneId)
+      if (!scene) throw new Error(`Scene not found: ${sceneId}`)
+      return insertObject(project, sceneId, object, scene.objects.length)
+    },
+    revert: (project) => removeObject(project, sceneId, object.id),
   }
 }
 
@@ -133,15 +174,8 @@ export function deleteObject(
 ): EditorCommand {
   return {
     label: 'Delete object',
-    apply: (project) => updateScene(project, sceneId, (scene) => ({
-      ...scene,
-      objects: scene.objects.filter(({ id }) => id !== object.id),
-    })),
-    revert: (project) => updateScene(project, sceneId, (scene) => {
-      const objects = [...scene.objects]
-      objects.splice(objectIndex, 0, object)
-      return { ...scene, objects }
-    }),
+    apply: (project) => removeObject(project, sceneId, object.id, objectIndex),
+    revert: (project) => insertObject(project, sceneId, object, objectIndex),
   }
 }
 

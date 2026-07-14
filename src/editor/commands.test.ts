@@ -63,6 +63,15 @@ describe('editor commands', () => {
     expect(command.revert(after)).toEqual(before)
   })
 
+  it('rejects fractional move coordinates at the command boundary', () => {
+    expect(() => moveObject(
+      'indoor',
+      'table',
+      { x: 8, y: 10 },
+      { x: 12.5, y: 10 },
+    )).toThrow('Move coordinates must be integers')
+  })
+
   it('paints and erases a tile set reversibly', () => {
     const before = fixtureProject()
     const command = paintTiles(
@@ -87,6 +96,26 @@ describe('editor commands', () => {
     const deleted = deleteObject('indoor', fixtureObject('table'), 0).apply(before)
     expect(deleted.scenes[1].objects).toEqual([])
     expect(deleteObject('indoor', fixtureObject('table'), 0).revert(deleted)).toEqual(before)
+  })
+
+  it('rejects adding a duplicate object id and reverting an absent add', () => {
+    const project = fixtureProject()
+    const command = addObject('indoor', fixtureObject('table'))
+
+    const withoutTable = deleteObject('indoor', fixtureObject('table'), 0).apply(project)
+
+    expect(() => command.apply(project)).toThrow('Object already exists: table')
+    expect(() => command.revert(withoutTable)).toThrow('Object not found: table')
+  })
+
+  it('rejects deleting an absent object and restoring a duplicate id', () => {
+    const project = fixtureProject()
+    const chair = fixtureObject('chair')
+    const absentCommand = deleteObject('indoor', chair, 0)
+    const duplicateCommand = deleteObject('indoor', fixtureObject('table'), 0)
+
+    expect(() => absentCommand.apply(project)).toThrow('Object not found: chair')
+    expect(() => duplicateCommand.revert(project)).toThrow('Object already exists: table')
   })
 
   it('restores a deleted object at its original stacking position', () => {

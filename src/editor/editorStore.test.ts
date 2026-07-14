@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { MapObject, MapProject } from '../domain/mapProject'
-import { moveObject, updateObject } from './commands'
+import { updateObject } from './commands'
 import { useEditorStore } from './editorStore'
 
 const table: MapObject = {
@@ -64,6 +64,7 @@ describe('editor history', () => {
 describe('drag preview', () => {
   it('keeps pointer moves transient and commits pointer-up as one command', () => {
     const store = useEditorStore.getState()
+    store.setActiveScene('indoor')
     store.previewObjectMove('table', { x: 4, y: 2 })
     store.previewObjectMove('table', { x: 6, y: 2 })
 
@@ -72,10 +73,64 @@ describe('drag preview', () => {
     expect(useEditorStore.getState().past).toHaveLength(0)
 
     useEditorStore.getState().commitObjectMove(
-      moveObject('indoor', 'table', { x: 2, y: 2 }, { x: 6, y: 2 }),
+      'indoor',
+      'table',
+      { x: 2, y: 2 },
+      { x: 6, y: 2 },
     )
     expect(currentObject().position).toEqual({ x: 6, y: 2 })
     expect(useEditorStore.getState().previewPosition).toBeNull()
     expect(useEditorStore.getState().past).toHaveLength(1)
+  })
+
+  it('rejects pointer-up for an object other than the active preview', () => {
+    useEditorStore.getState().setActiveScene('indoor')
+    useEditorStore.getState().previewObjectMove('table', { x: 6, y: 2 })
+
+    expect(() => useEditorStore.getState().commitObjectMove(
+      'indoor',
+      'chair',
+      { x: 2, y: 2 },
+      { x: 6, y: 2 },
+    )).toThrow('No active preview for object: chair')
+    expect(useEditorStore.getState().past).toHaveLength(0)
+  })
+
+  it('rejects pointer-up outside the active scene', () => {
+    useEditorStore.getState().previewObjectMove('table', { x: 6, y: 2 })
+
+    expect(() => useEditorStore.getState().commitObjectMove(
+      'indoor',
+      'table',
+      { x: 2, y: 2 },
+      { x: 6, y: 2 },
+    )).toThrow('Scene is not active: indoor')
+    expect(useEditorStore.getState().past).toHaveLength(0)
+  })
+
+  it('rejects pointer-up values that do not match the active preview', () => {
+    useEditorStore.getState().setActiveScene('indoor')
+    useEditorStore.getState().previewObjectMove('table', { x: 6, y: 2 })
+
+    expect(() => useEditorStore.getState().commitObjectMove(
+      'indoor',
+      'table',
+      { x: 2, y: 2 },
+      { x: 8, y: 2 },
+    )).toThrow('Move target does not match active preview')
+    expect(useEditorStore.getState().past).toHaveLength(0)
+  })
+
+  it('rejects pointer-up when the supplied start is not the object position', () => {
+    useEditorStore.getState().setActiveScene('indoor')
+    useEditorStore.getState().previewObjectMove('table', { x: 6, y: 2 })
+
+    expect(() => useEditorStore.getState().commitObjectMove(
+      'indoor',
+      'table',
+      { x: 4, y: 2 },
+      { x: 6, y: 2 },
+    )).toThrow('Move start does not match object position')
+    expect(useEditorStore.getState().past).toHaveLength(0)
   })
 })
