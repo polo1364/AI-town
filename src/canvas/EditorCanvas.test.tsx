@@ -65,7 +65,7 @@ vi.mock('react-konva', () => ({
   Image: () => <span />,
   Line: () => <span />,
   Rect: () => <span />,
-  Text: () => <span />,
+  Text: ({ text }: { text: string }) => <span data-testid="konva-text">{text}</span>,
 }))
 
 afterEach(cleanup)
@@ -169,6 +169,13 @@ function fixtureProject(locked = false): MapProject {
   }
 }
 
+function missingAssetProject(): MapProject {
+  const project = fixtureProject()
+  project.scenes[0].tileLayers[0].tiles = { '0,0': 'missing-terrain' }
+  project.scenes[0].objects[0].assetId = 'missing-object'
+  return project
+}
+
 describe('canvas interaction', () => {
   beforeEach(() => useEditorStore.getState().loadProject(fixtureProject()))
 
@@ -179,6 +186,21 @@ describe('canvas interaction', () => {
     expect(screen.getByTestId('layer-objects')).toBeTruthy()
     expect(screen.getByTestId('layer-selection')).toBeTruthy()
     expect(screen.getByTestId('layer-diagnostics')).toBeTruthy()
+  })
+
+  it('labels known terrain and object assets when their images fail', () => {
+    render(<EditorCanvas activeAssetId="grass" />)
+
+    expect(screen.getByTestId('layer-terrain').textContent).toContain('grass')
+    expect(screen.getByTestId('layer-objects').textContent).toContain('table')
+  })
+
+  it('labels unknown terrain and object asset IDs', () => {
+    useEditorStore.getState().loadProject(missingAssetProject())
+    render(<EditorCanvas activeAssetId="grass" />)
+
+    expect(screen.getByTestId('layer-terrain').textContent).toContain('missing-terrain')
+    expect(screen.getByTestId('layer-objects').textContent).toContain('missing-object')
   })
 
   it('commits a drag end as one snapped command', () => {

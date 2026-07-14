@@ -1,5 +1,5 @@
 import type Konva from 'konva'
-import { Group, Image as KonvaImage, Layer, Rect } from 'react-konva'
+import { Group, Image as KonvaImage, Layer, Rect, Text } from 'react-konva'
 
 import { getAsset } from '../assets/manifest'
 import type { HalfGridPoint, MapObject } from '../domain/mapProject'
@@ -48,7 +48,21 @@ function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, on
       {image ? (
         <KonvaImage image={image} width={width} height={height} />
       ) : (
-        <Rect width={width} height={height} fill="#7f1d1d" stroke="#fca5a5" />
+        <>
+          <Rect width={width} height={height} fill="#7f1d1d" stroke="#fca5a5" />
+          <Text
+            align="center"
+            ellipsis
+            fill="#fee2e2"
+            fontSize={10}
+            height={height}
+            padding={3}
+            text={object.assetId}
+            verticalAlign="middle"
+            width={width}
+            wrap="none"
+          />
+        </>
       )}
     </Group>
   )

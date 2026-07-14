@@ -1,4 +1,4 @@
-import { Image as KonvaImage, Layer, Rect } from 'react-konva'
+import { Image as KonvaImage, Layer, Rect, Text } from 'react-konva'
 
 import { getAsset } from '../assets/manifest'
 import type { MapScene } from '../domain/mapProject'
@@ -19,7 +19,25 @@ function TerrainTile({ assetId, tileKey, gridSize }: {
   const image = useAssetImage(asset.src)
   const position = { x: x * gridSize, y: y * gridSize }
   if (!image) {
-    return <Rect {...position} width={gridSize} height={gridSize} fill="#7f1d1d" listening={false} />
+    return (
+      <>
+        <Rect {...position} width={gridSize} height={gridSize} fill="#7f1d1d" listening={false} />
+        <Text
+          {...position}
+          align="center"
+          ellipsis
+          fill="#fee2e2"
+          fontSize={7}
+          height={gridSize}
+          listening={false}
+          padding={2}
+          text={assetId}
+          verticalAlign="middle"
+          width={gridSize}
+          wrap="none"
+        />
+      </>
+    )
   }
   return <KonvaImage {...position} width={gridSize} height={gridSize} image={image} listening={false} />
 }
