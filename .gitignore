@@ -4,5 +4,6 @@ playwright-report/
 test-results/
 coverage/
 .superpowers/
+.worktrees/
 .vite-scaffold/
 *.log
