@@ -1,0 +1,87 @@
+import { z } from 'zod'
+
+const halfGridPointSchema = z
+  .object({
+    x: z.number().int(),
+    y: z.number().int(),
+  })
+  .strict()
+
+const collisionRectSchema = z
+  .object({
+    x: z.number().int(),
+    y: z.number().int(),
+    width: z.number().int(),
+    height: z.number().int(),
+  })
+  .strict()
+
+const mapObjectSchema = z
+  .object({
+    id: z.string(),
+    assetId: z.string(),
+    name: z.string(),
+    position: halfGridPointSchema,
+    layerId: z.string(),
+    visible: z.boolean(),
+    locked: z.boolean(),
+    collision: z.array(collisionRectSchema),
+    interaction: z
+      .object({
+        action: z.string(),
+        standAt: halfGridPointSchema,
+        facing: z.enum(['up', 'down', 'left', 'right']),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict()
+
+const mapSceneSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    kind: z.enum(['outdoor', 'indoor']),
+    width: z.number().positive(),
+    height: z.number().positive(),
+    tileLayers: z.array(
+      z
+        .object({
+          id: z.string(),
+          name: z.string(),
+          tiles: z.record(z.string(), z.string()),
+        })
+        .strict(),
+    ),
+    objects: z.array(mapObjectSchema),
+    spawnPoints: z.array(
+      z
+        .object({
+          id: z.string(),
+          position: halfGridPointSchema,
+        })
+        .strict(),
+    ),
+    portals: z.array(
+      z
+        .object({
+          id: z.string(),
+          position: halfGridPointSchema,
+          targetSceneId: z.string(),
+          targetSpawnId: z.string(),
+        })
+        .strict(),
+    ),
+  })
+  .strict()
+
+export const mapProjectSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    projectId: z.string(),
+    name: z.string(),
+    gridSize: z.literal(24),
+    assetPackIds: z.array(z.string()),
+    scenes: z.array(mapSceneSchema),
+  })
+  .strict()
