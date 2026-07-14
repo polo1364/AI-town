@@ -75,6 +75,20 @@ const mapSceneSchema = z
   })
   .strict()
 
+const mapScenesSchema = z
+  .array(mapSceneSchema)
+  .length(2)
+  .superRefine((scenes, context) => {
+    for (const kind of ['outdoor', 'indoor'] as const) {
+      if (scenes.filter((scene) => scene.kind === kind).length !== 1) {
+        context.addIssue({
+          code: 'custom',
+          message: `Expected exactly one ${kind} scene`,
+        })
+      }
+    }
+  })
+
 export const mapProjectSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -82,6 +96,6 @@ export const mapProjectSchema = z
     name: z.string(),
     gridSize: z.literal(24),
     assetPackIds: z.array(z.string()),
-    scenes: z.array(mapSceneSchema),
+    scenes: mapScenesSchema,
   })
   .strict()
