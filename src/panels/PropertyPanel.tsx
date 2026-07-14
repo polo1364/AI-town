@@ -3,7 +3,11 @@ import { useEffect, useState } from 'react'
 import { updateObject } from '../editor/commands'
 import { useEditorStore } from '../editor/editorStore'
 
-export function PropertyPanel() {
+interface PropertyPanelProps {
+  headingId?: string
+}
+
+export function PropertyPanel({ headingId = 'properties-heading' }: PropertyPanelProps) {
   const activeSceneId = useEditorStore((state) => state.activeSceneId)
   const selectedObjectId = useEditorStore((state) => state.selectedObjectId)
   const object = useEditorStore((state) =>
@@ -18,8 +22,8 @@ export function PropertyPanel() {
 
   if (!object || !selectedObjectId) {
     return (
-      <section className="panel-section" aria-labelledby="properties-heading">
-        <h2 id="properties-heading">屬性</h2>
+      <section className="panel-section" aria-labelledby={headingId}>
+        <h2 id={headingId}>屬性</h2>
         <p className="empty-state">請先選取一個物件。</p>
       </section>
     )
@@ -40,8 +44,8 @@ export function PropertyPanel() {
   }
 
   return (
-    <section className="panel-section" aria-labelledby="properties-heading">
-      <h2 id="properties-heading">屬性</h2>
+    <section className="panel-section" aria-labelledby={headingId}>
+      <h2 id={headingId}>屬性</h2>
       <label className="field">
         <span>名稱</span>
         <input
@@ -49,10 +53,7 @@ export function PropertyPanel() {
           onBlur={commitName}
           onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              commitName()
-              event.currentTarget.blur()
-            }
+            if (event.key === 'Enter') event.currentTarget.blur()
           }}
           value={name}
         />
@@ -64,4 +65,3 @@ export function PropertyPanel() {
     </section>
   )
 }
-

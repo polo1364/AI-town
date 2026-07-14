@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import App from '../app/App'
@@ -89,6 +89,20 @@ describe('responsive editor panels', () => {
     expect(state.past).toHaveLength(3)
   })
 
+  it('commits an Enter property edit as exactly one history command', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '選取物件 Table' }))
+    const historyLength = useEditorStore.getState().past.length
+    const nameInput = screen.getByRole('textbox', { name: '名稱' })
+
+    nameInput.focus()
+    fireEvent.change(nameInput, { target: { value: 'Dining table' } })
+    fireEvent.keyDown(nameInput, { key: 'Enter' })
+
+    expect(useEditorStore.getState().past).toHaveLength(historyLength + 1)
+    expect(useEditorStore.getState().project.scenes[0].objects[0].name).toBe('Dining table')
+  })
+
   it('exposes mobile panel toggles as modal drawers', () => {
     render(<App />)
 
@@ -101,5 +115,41 @@ describe('responsive editor panels', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '關閉素材庫' }))
     expect(assetsToggle.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('traps drawer focus, closes on Escape, and restores the opener', () => {
+    const { container } = render(<App />)
+    const assetsToggle = screen.getByRole('button', { name: '開啟素材庫' })
+
+    assetsToggle.focus()
+    fireEvent.click(assetsToggle)
+
+    const dialog = screen.getByRole('dialog', { name: '素材庫' })
+    const close = within(dialog).getByRole('button', { name: '關閉素材庫' })
+    const lastAsset = within(dialog).getByRole('button', { name: '選取素材 table-asset' })
+    const background = container.querySelector('.editor-background')
+    expect(document.activeElement).toBe(close)
+    expect(background?.getAttribute('aria-hidden')).toBe('true')
+    expect(background?.hasAttribute('inert')).toBe(true)
+
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(lastAsset)
+    fireEvent.keyDown(lastAsset, { key: 'Tab' })
+    expect(document.activeElement).toBe(close)
+
+    fireEvent.keyDown(close, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(assetsToggle)
+    expect(background?.getAttribute('aria-hidden')).toBeNull()
+    expect(background?.hasAttribute('inert')).toBe(false)
+  })
+
+  it('keeps heading IDs unique while a property drawer is open', () => {
+    const { container } = render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: '開啟圖層與屬性' }))
+
+    const ids = Array.from(container.querySelectorAll('[id]'), ({ id }) => id)
+    expect(new Set(ids).size).toBe(ids.length)
   })
 })

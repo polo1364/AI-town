@@ -1,7 +1,11 @@
 import { updateObject } from '../editor/commands'
 import { useEditorStore } from '../editor/editorStore'
 
-export function LayerPanel() {
+interface LayerPanelProps {
+  headingId?: string
+}
+
+export function LayerPanel({ headingId = 'layers-heading' }: LayerPanelProps) {
   const activeSceneId = useEditorStore((state) => state.activeSceneId)
   const scene = useEditorStore((state) =>
     state.project.scenes.find(({ id }) => id === state.activeSceneId),
@@ -13,8 +17,8 @@ export function LayerPanel() {
   if (!scene) return <p className="empty-state">找不到目前場景。</p>
 
   return (
-    <section className="panel-section" aria-labelledby="layers-heading">
-      <h2 id="layers-heading">圖層</h2>
+    <section className="panel-section" aria-labelledby={headingId}>
+      <h2 id={headingId}>圖層</h2>
       {scene.objects.length === 0 ? (
         <p className="empty-state">目前場景沒有物件。</p>
       ) : (
@@ -63,4 +67,3 @@ export function LayerPanel() {
     </section>
   )
 }
-

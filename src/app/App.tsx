@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useEditorStore } from '../editor/editorStore'
 import { AssetLibrary } from '../panels/AssetLibrary'
@@ -16,6 +16,8 @@ export default function App() {
   const canRedo = useEditorStore((state) => state.future.length > 0)
   const [activeAssetId, setActiveAssetId] = useState<string | null>(null)
   const [drawer, setDrawer] = useState<Drawer>(null)
+  const drawerRef = useRef<HTMLElement>(null)
+  const drawerOpenerRef = useRef<HTMLButtonElement | null>(null)
   const assetIds = useMemo(() => Array.from(new Set([
     ...project.assetPackIds,
     ...project.scenes.flatMap((scene) => scene.objects.map(({ assetId }) => assetId)),
@@ -27,10 +29,64 @@ export default function App() {
       onSelectAsset={setActiveAssetId}
     />
   )
-  const properties = <><LayerPanel /><PropertyPanel /></>
+  const desktopProperties = (
+    <>
+      <LayerPanel headingId="desktop-layers-heading" />
+      <PropertyPanel headingId="desktop-properties-heading" />
+    </>
+  )
+  const drawerProperties = (
+    <>
+      <LayerPanel headingId="drawer-layers-heading" />
+      <PropertyPanel headingId="drawer-properties-heading" />
+    </>
+  )
+
+  useEffect(() => {
+    if (drawer) {
+      drawerRef.current?.querySelector<HTMLElement>('button, input')?.focus()
+    } else {
+      drawerOpenerRef.current?.focus()
+    }
+  }, [drawer])
+
+  const openDrawer = (nextDrawer: Exclude<Drawer, null>, opener: HTMLButtonElement) => {
+    drawerOpenerRef.current = opener
+    setDrawer((current) => current === nextDrawer ? null : nextDrawer)
+  }
+
+  const closeDrawer = () => setDrawer(null)
+
+  const handleDrawerKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeDrawer()
+      return
+    }
+    if (event.key !== 'Tab') return
+
+    const focusable = Array.from(drawerRef.current?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled)',
+    ) ?? [])
+    if (focusable.length === 0) return
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
 
   return (
     <div className="editor-shell">
+      <div
+        aria-hidden={drawer ? true : undefined}
+        className="editor-background"
+        inert={drawer ? true : undefined}
+      >
       <header className="editor-toolbar">
         <strong>{project.name}</strong>
         <div className="toolbar-actions">
@@ -42,7 +98,7 @@ export default function App() {
             aria-controls="assets-drawer"
             aria-expanded={drawer === 'assets'}
             aria-label="開啟素材庫"
-            onClick={() => setDrawer(drawer === 'assets' ? null : 'assets')}
+            onClick={(event) => openDrawer('assets', event.currentTarget)}
             type="button"
           >
             素材
@@ -51,7 +107,7 @@ export default function App() {
             aria-controls="properties-drawer"
             aria-expanded={drawer === 'properties'}
             aria-label="開啟圖層與屬性"
-            onClick={() => setDrawer(drawer === 'properties' ? null : 'properties')}
+            onClick={(event) => openDrawer('properties', event.currentTarget)}
             type="button"
           >
             圖層
@@ -67,32 +123,34 @@ export default function App() {
             <small>互動畫布將在下一階段提供</small>
           </div>
         </main>
-        <aside aria-label="圖層與屬性" className="desktop-panel right-panel">{properties}</aside>
+        <aside aria-label="圖層與屬性" className="desktop-panel right-panel">{desktopProperties}</aside>
+      </div>
       </div>
 
       {drawer && (
-        <div className="drawer-backdrop" onMouseDown={() => setDrawer(null)}>
+        <div className="drawer-backdrop" onMouseDown={closeDrawer}>
           <section
             aria-label={drawer === 'assets' ? '素材庫' : '圖層與屬性'}
             aria-modal="true"
             className="drawer"
             id={`${drawer}-drawer`}
+            onKeyDown={handleDrawerKeyDown}
             onMouseDown={(event) => event.stopPropagation()}
+            ref={drawerRef}
             role="dialog"
           >
             <button
               aria-label={drawer === 'assets' ? '關閉素材庫' : '關閉圖層與屬性'}
               className="drawer-close"
-              onClick={() => setDrawer(null)}
+              onClick={closeDrawer}
               type="button"
             >
               ×
             </button>
-            {drawer === 'assets' ? assets : properties}
+            {drawer === 'assets' ? assets : drawerProperties}
           </section>
         </div>
       )}
     </div>
   )
 }
-
