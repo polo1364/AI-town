@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { EditorCanvas } from '../canvas/EditorCanvas'
 import { useEditorStore } from '../editor/editorStore'
 import { AssetLibrary } from '../panels/AssetLibrary'
 import { LayerPanel } from '../panels/LayerPanel'
@@ -132,10 +133,7 @@ export default function App() {
       <div className="editor-grid">
         <aside aria-label="素材庫" className="desktop-panel left-panel">{assets}</aside>
         <main aria-label="地圖畫布" className="canvas-area" ref={canvasRef} tabIndex={-1}>
-          <div className="canvas-placeholder">
-            <span>地圖畫布</span>
-            <small>互動畫布將在下一階段提供</small>
-          </div>
+          <EditorCanvas activeAssetId={activeAssetId} />
         </main>
         <aside aria-label="圖層與屬性" className="desktop-panel right-panel">{desktopProperties}</aside>
       </div>

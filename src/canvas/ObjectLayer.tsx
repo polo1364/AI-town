@@ -1,0 +1,65 @@
+import type Konva from 'konva'
+import { Group, Image as KonvaImage, Layer, Rect } from 'react-konva'
+
+import { getAsset } from '../assets/manifest'
+import type { HalfGridPoint, MapObject } from '../domain/mapProject'
+import { useAssetImage } from './assetImage'
+
+interface ObjectLayerProps {
+  objects: readonly MapObject[]
+  gridSize: number
+  onDragStart(object: MapObject): void
+  onDragMove(objectId: string, position: HalfGridPoint): void
+  onDragEnd(object: MapObject, position: HalfGridPoint): void
+  onSelect(objectId: string): void
+}
+
+const pixelsToHalfGrid = (value: number, gridSize: number) => Math.round(value / (gridSize / 2))
+
+function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, onSelect }: {
+  object: MapObject
+  gridSize: number
+  onDragStart(object: MapObject): void
+  onDragMove(objectId: string, position: HalfGridPoint): void
+  onDragEnd(object: MapObject, position: HalfGridPoint): void
+  onSelect(objectId: string): void
+}) {
+  const asset = getAsset(object.assetId)
+  const image = useAssetImage(asset.src)
+  const halfGrid = gridSize / 2
+  const width = asset.sizeInHalfGrid.width * halfGrid
+  const height = asset.sizeInHalfGrid.height * halfGrid
+  const snappedPosition = (event: Konva.KonvaEventObject<DragEvent>): HalfGridPoint => ({
+    x: pixelsToHalfGrid(event.target.x(), gridSize),
+    y: pixelsToHalfGrid(event.target.y(), gridSize),
+  })
+
+  return (
+    <Group
+      draggable={!object.locked}
+      id={object.id}
+      onClick={() => onSelect(object.id)}
+      onDragStart={() => onDragStart(object)}
+      onDragMove={(event) => onDragMove(object.id, snappedPosition(event))}
+      onDragEnd={(event) => onDragEnd(object, snappedPosition(event))}
+      x={(object.position.x - asset.anchor.x) * halfGrid}
+      y={(object.position.y - asset.anchor.y) * halfGrid}
+    >
+      {image ? (
+        <KonvaImage image={image} width={width} height={height} />
+      ) : (
+        <Rect width={width} height={height} fill="#7f1d1d" stroke="#fca5a5" />
+      )}
+    </Group>
+  )
+}
+
+export function ObjectLayer(props: ObjectLayerProps) {
+  return (
+    <Layer name="objects">
+      {props.objects.filter(({ visible }) => visible).map((object) => (
+        <EditorObject {...props} key={object.id} object={object} />
+      ))}
+    </Layer>
+  )
+}

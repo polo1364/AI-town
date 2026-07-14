@@ -70,18 +70,12 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .property-summary dt { color: #9ca3af; }
 .property-summary dd { margin: 0; overflow-wrap: anywhere; text-align: right; }
 .canvas-area { min-width: 0; min-height: 420px; padding: 20px; display: grid; background: #0f172a; }
-.canvas-placeholder {
-  display: grid;
-  place-content: center;
-  gap: 8px;
-  text-align: center;
-  border: 1px dashed #475569;
-  border-radius: 10px;
-  color: #cbd5e1;
-  background-image: linear-gradient(#1e293b 1px, transparent 1px), linear-gradient(90deg, #1e293b 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-.canvas-placeholder small { color: #94a3b8; }
+.editor-canvas { position: relative; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid #475569; border-radius: 10px; background: #0b1220; }
+.editor-canvas > .konvajs-content { width: 100%; height: 100%; }
+.canvas-tools { position: absolute; z-index: 2; top: 8px; right: 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: calc(100% - 16px); }
+.canvas-tools button { min-height: 36px; padding: 6px 9px; color: #cbd5e1; border: 1px solid #475569; border-radius: 5px; background: rgb(15 23 42 / .9); }
+.canvas-tools button[aria-pressed="true"] { color: #fff; border-color: #60a5fa; background: #1e3a5f; }
+.canvas-status { margin: auto; color: #94a3b8; }
 .drawer-backdrop { display: none; }
 
 @media (max-width: 900px) {
@@ -91,6 +85,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .editor-grid { grid-template-columns: minmax(0, 1fr); }
   .desktop-panel { display: none; }
   .canvas-area { min-height: calc(100svh - 112px); padding: 10px; }
+  .canvas-tools { left: 8px; right: 8px; justify-content: flex-start; }
   .drawer-backdrop {
     position: fixed;
     inset: 0;
