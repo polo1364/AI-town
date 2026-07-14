@@ -24,6 +24,16 @@ function fixtureProject(name = 'Fixture'): MapProject {
   }
 }
 
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, reject, resolve }
+}
+
 beforeEach(async () => {
   await deleteDB(DB_NAME)
 })
@@ -114,5 +124,62 @@ describe('autosave coordinator', () => {
     expect(save).toHaveBeenNthCalledWith(2, project)
     expect(coordinator.getState()).toEqual({ status: 'saved', error: null })
     expect(states).toContain('error')
+  })
+
+  it('serializes overlapping saves and ignores stale failure when a newer snapshot exists', async () => {
+    vi.useFakeTimers()
+    const first = deferred<void>()
+    const second = deferred<void>()
+    const save = vi.fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+    const coordinator = createAutosaveCoordinator(save)
+
+    coordinator.schedule(fixtureProject('A'))
+    await vi.advanceTimersByTimeAsync(500)
+    coordinator.schedule(fixtureProject('B'))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(save).toHaveBeenCalledTimes(1)
+
+    first.reject(new Error('stale A failure'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(save).toHaveBeenNthCalledWith(2, expect.objectContaining({ name: 'B' }))
+    expect(coordinator.getState()).toEqual({ status: 'saving', error: null })
+
+    second.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(coordinator.getState()).toEqual({ status: 'saved', error: null })
+  })
+
+  it('retries the latest failed snapshot after an older save completes', async () => {
+    vi.useFakeTimers()
+    const first = deferred<void>()
+    const second = deferred<void>()
+    const retry = deferred<void>()
+    const save = vi.fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+      .mockReturnValueOnce(retry.promise)
+    const coordinator = createAutosaveCoordinator(save)
+
+    coordinator.schedule(fixtureProject('A'))
+    await vi.advanceTimersByTimeAsync(500)
+    coordinator.schedule(fixtureProject('B'))
+    await vi.advanceTimersByTimeAsync(500)
+    first.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+    second.reject(new Error('B failed'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(coordinator.getState()).toEqual({ status: 'error', error: 'B failed' })
+
+    const retryPromise = coordinator.retry()
+    expect(save).toHaveBeenNthCalledWith(3, expect.objectContaining({ name: 'B' }))
+    retry.resolve()
+    await retryPromise
+    expect(coordinator.getState()).toEqual({ status: 'saved', error: null })
   })
 })

@@ -42,3 +42,12 @@
 - Browser automation 的安全層拒絕 `fileChooser.setFiles`，因此 import confirmation 由 RTL test 覆蓋；未在 browser smoke 自動選取本機檔案。
 - Browser runtime 未捕捉到程式化 Blob download event；pretty JSON 與 export boundary 由 unit test 覆蓋，桌機/手機 UI 均確認 Export control 可見。
 - Vite 仍回報主 bundle 約 593 kB 的既有 size warning；本任務未做無關的 code splitting。
+
+## Autosave Race Follow-up
+
+- Root cause: timer/retry could call `persistPending` while an older save was still in flight, and every completion unconditionally published global status.
+- Fix: serialize saves through one in-flight drain. A stale completion with a newer pending snapshot publishes no terminal state and immediately drains the latest snapshot.
+- Retry retains and saves the latest failed snapshot; it cannot overlap an active save.
+- Added deterministic deferred-promise tests for stale A failure with B pending, and B failure followed by retry of B.
+- Fresh verification: focused persistence 12/12, full suite 57/57, build and oxlint passed.
+- Browser smoke: editor rendered with persistence controls and no console warnings/errors.

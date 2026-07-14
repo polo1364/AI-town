@@ -15,6 +15,7 @@ export function createAutosaveCoordinator(
 ) {
   let timer: ReturnType<typeof setTimeout> | null = null
   let pending: MapProject | null = null
+  let inFlight: Promise<void> | null = null
   let state: AutosaveState = { status: 'idle', error: null }
 
   const updateState = (next: AutosaveState) => {
@@ -23,19 +24,32 @@ export function createAutosaveCoordinator(
   }
 
   const persistPending = async () => {
+    if (inFlight) return inFlight
     if (!pending) return
     const snapshot = pending
-    updateState({ status: 'saving', error: null })
-    try {
-      await save(snapshot)
-      if (pending === snapshot) pending = null
-      updateState({ status: 'saved', error: null })
-    } catch (error) {
-      updateState({
-        status: 'error',
-        error: error instanceof Error ? error.message : 'Unable to save project',
-      })
-    }
+    pending = null
+    inFlight = (async () => {
+      let drainNext = false
+      updateState({ status: 'saving', error: null })
+      try {
+        await save(snapshot)
+        drainNext = pending !== null
+        if (!drainNext) updateState({ status: 'saved', error: null })
+      } catch (error) {
+        drainNext = pending !== null
+        if (!drainNext) {
+          pending = snapshot
+          updateState({
+            status: 'error',
+            error: error instanceof Error ? error.message : 'Unable to save project',
+          })
+        }
+      } finally {
+        inFlight = null
+        if (drainNext) await persistPending()
+      }
+    })()
+    return inFlight
   }
 
   return {
