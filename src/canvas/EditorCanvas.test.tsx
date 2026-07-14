@@ -68,13 +68,18 @@ vi.mock('react-konva', () => ({
   Text: ({ text }: { text: string }) => <span data-testid="konva-text">{text}</span>,
 }))
 
+vi.mock('./assetImage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./assetImage')>()
+  return { ...actual, useAssetImage: vi.fn(() => null) }
+})
+
 afterEach(cleanup)
 
 import { getAsset } from '../assets/manifest'
 import App from '../app/App'
 import type { MapProject } from '../domain/mapProject'
 import { useEditorStore } from '../editor/editorStore'
-import { loadAssetImage } from './assetImage'
+import { loadAssetImage, useAssetImage } from './assetImage'
 import {
   brushTileKeys,
   eraseTerrain,
@@ -177,7 +182,10 @@ function missingAssetProject(): MapProject {
 }
 
 describe('canvas interaction', () => {
-  beforeEach(() => useEditorStore.getState().loadProject(fixtureProject()))
+  beforeEach(() => {
+    vi.mocked(useAssetImage).mockReturnValue(null)
+    useEditorStore.getState().loadProject(fixtureProject())
+  })
 
   it('renders dedicated terrain, object, selection, and diagnostic layers', () => {
     render(<EditorCanvas activeAssetId="grass" />)
@@ -196,6 +204,15 @@ describe('canvas interaction', () => {
   })
 
   it('labels unknown terrain and object asset IDs', () => {
+    useEditorStore.getState().loadProject(missingAssetProject())
+    render(<EditorCanvas activeAssetId="grass" />)
+
+    expect(screen.getByTestId('layer-terrain').textContent).toContain('missing-terrain')
+    expect(screen.getByTestId('layer-objects').textContent).toContain('missing-object')
+  })
+
+  it('keeps unknown asset labels after the placeholder image loads', () => {
+    vi.mocked(useAssetImage).mockReturnValue({} as HTMLImageElement)
     useEditorStore.getState().loadProject(missingAssetProject())
     render(<EditorCanvas activeAssetId="grass" />)
 

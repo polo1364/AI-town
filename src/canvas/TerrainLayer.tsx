@@ -18,10 +18,14 @@ function TerrainTile({ assetId, tileKey, gridSize }: {
   const asset = getAsset(assetId)
   const image = useAssetImage(asset.src)
   const position = { x: x * gridSize, y: y * gridSize }
-  if (!image) {
-    return (
-      <>
+  return (
+    <>
+      {image ? (
+        <KonvaImage {...position} width={gridSize} height={gridSize} image={image} listening={false} />
+      ) : (
         <Rect {...position} width={gridSize} height={gridSize} fill="#7f1d1d" listening={false} />
+      )}
+      {(!image || asset.kind === 'placeholder') && (
         <Text
           {...position}
           align="center"
@@ -36,10 +40,9 @@ function TerrainTile({ assetId, tileKey, gridSize }: {
           width={gridSize}
           wrap="none"
         />
-      </>
-    )
-  }
-  return <KonvaImage {...position} width={gridSize} height={gridSize} image={image} listening={false} />
+      )}
+    </>
+  )
 }
 
 export function TerrainLayer({ scene, gridSize }: TerrainLayerProps) {

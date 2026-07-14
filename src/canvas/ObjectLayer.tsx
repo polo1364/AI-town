@@ -45,11 +45,10 @@ function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, on
       x={(object.position.x - asset.anchor.x) * halfGrid}
       y={(object.position.y - asset.anchor.y) * halfGrid}
     >
-      {image ? (
-        <KonvaImage image={image} width={width} height={height} />
-      ) : (
-        <>
+      {image ? <KonvaImage image={image} width={width} height={height} /> : (
           <Rect width={width} height={height} fill="#7f1d1d" stroke="#fca5a5" />
+      )}
+      {(!image || asset.kind === 'placeholder') && (
           <Text
             align="center"
             ellipsis
@@ -62,7 +61,6 @@ function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, on
             width={width}
             wrap="none"
           />
-        </>
       )}
     </Group>
   )
