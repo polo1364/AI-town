@@ -21,6 +21,10 @@ const project = (): MapProject => ({
 const codes = (value: MapProject) => validateProject(value, assets).map(({ code }) => code)
 
 describe('project validation', () => {
+  it('uses the built-in asset manifest through the public one-argument contract', () => {
+    expect(validateProject(project())).not.toContainEqual(expect.objectContaining({ code: 'ASSET_MISSING' }))
+  })
+
   it('reports broken portal targets as actionable errors', () => {
     const value = project()
     value.scenes[0].portals.push({ id: 'broken', position: { x: 2, y: 2 }, targetSceneId: 'missing', targetSpawnId: 'nope' })
@@ -35,11 +39,35 @@ describe('project validation', () => {
     expect(codes(value)).toContain('INDOOR_RETURN_PORTAL_MISSING')
   })
 
-  it('reports duplicate IDs deterministically', () => {
+  it('allows IDs to be reused across scenes and entity kinds', () => {
     const value = project()
-    value.scenes[0].objects.push(object(), object({ name: 'Duplicate' }))
+    for (const scene of value.scenes) {
+      scene.objects.push(object({ id: 'shared' }))
+      scene.spawnPoints[0].id = 'shared'
+      if (scene.portals[0]) scene.portals[0].id = 'shared'
+    }
+    value.scenes[0].portals.push({ id: 'shared', position: { x: 1, y: 1 }, targetSceneId: 'indoor', targetSpawnId: 'shared' })
+    expect(codes(value)).not.toContain('DUPLICATE_ID')
+  })
+
+  it.each([
+    ['object', (value: MapProject) => value.scenes[0].objects.push(object(), object({ name: 'Duplicate' }))],
+    ['spawn', (value: MapProject) => value.scenes[0].spawnPoints.push({ id: 'outside', position: { x: 1, y: 1 } })],
+    ['portal', (value: MapProject) => {
+      const portal = { id: 'door', position: { x: 1, y: 1 }, targetSceneId: 'indoor', targetSpawnId: 'inside' }
+      value.scenes[0].portals.push(portal, { ...portal })
+    }],
+  ])('reports duplicate %s IDs within one scene', (_kind, mutate) => {
+    const value = project()
+    mutate(value)
     expect(codes(value)).toContain('DUPLICATE_ID')
     expect(validateProject(value, assets)).toEqual(validateProject(value, assets))
+  })
+
+  it('reports scene IDs duplicated project-wide', () => {
+    const value = project()
+    value.scenes[1].id = value.scenes[0].id
+    expect(codes(value)).toContain('DUPLICATE_ID')
   })
 
   it.each([

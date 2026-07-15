@@ -1,4 +1,4 @@
-import type { AssetDefinition } from '../assets/manifest'
+import { assets as builtInAssets, type AssetDefinition } from '../assets/manifest'
 import type { HalfGridPoint, MapProject, MapScene } from '../domain/mapProject'
 import { buildWalkGrid, findPath } from '../preview/navigation'
 
@@ -18,22 +18,31 @@ const inScene = (scene: MapScene, point: HalfGridPoint) => (
 
 export function validateProject(
   project: MapProject,
-  manifest: readonly AssetDefinition[],
+  manifest: readonly AssetDefinition[] = builtInAssets,
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   const assets = new Map(manifest.map((asset) => [asset.id, asset]))
   const scenes = new Map(project.scenes.map((scene) => [scene.id, scene]))
-  const seenIds = new Set<string>()
-  const addDuplicate = (id: string, sceneId: string, objectId?: string) => {
-    if (seenIds.has(id)) issues.push({ severity: 'error', code: 'DUPLICATE_ID', message: `Duplicate ID: ${id}`, sceneId, objectId })
-    else seenIds.add(id)
-  }
-
+  const sceneIds = new Set<string>()
   for (const scene of project.scenes) {
-    addDuplicate(scene.id, scene.id)
-    for (const object of scene.objects) addDuplicate(object.id, scene.id, object.id)
-    for (const spawn of scene.spawnPoints) addDuplicate(spawn.id, scene.id)
-    for (const portal of scene.portals) addDuplicate(portal.id, scene.id)
+    if (sceneIds.has(scene.id)) issues.push({ severity: 'error', code: 'DUPLICATE_ID', message: `Duplicate scene ID: ${scene.id}`, sceneId: scene.id })
+    else sceneIds.add(scene.id)
+
+    const objectIds = new Set<string>()
+    for (const object of scene.objects) {
+      if (objectIds.has(object.id)) issues.push({ severity: 'error', code: 'DUPLICATE_ID', message: `Duplicate object ID: ${object.id}`, sceneId: scene.id, objectId: object.id })
+      else objectIds.add(object.id)
+    }
+    const spawnIds = new Set<string>()
+    for (const spawn of scene.spawnPoints) {
+      if (spawnIds.has(spawn.id)) issues.push({ severity: 'error', code: 'DUPLICATE_ID', message: `Duplicate spawn ID: ${spawn.id}`, sceneId: scene.id })
+      else spawnIds.add(spawn.id)
+    }
+    const portalIds = new Set<string>()
+    for (const portal of scene.portals) {
+      if (portalIds.has(portal.id)) issues.push({ severity: 'error', code: 'DUPLICATE_ID', message: `Duplicate portal ID: ${portal.id}`, sceneId: scene.id })
+      else portalIds.add(portal.id)
+    }
   }
 
   for (const scene of project.scenes) {
