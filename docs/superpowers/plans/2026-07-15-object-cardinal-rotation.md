@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add persistent 0°/90°/180°/270° object rotation with matching canvas rendering, selection bounds, collision navigation, undo/redo, and mobile-safe controls.
+**Goal:** Add persistent 0°/90°/180°/270° object direction using purpose-generated directional furniture images, matching selection bounds, collision navigation, undo/redo, and mobile-safe controls.
 
-**Architecture:** Store a required `CardinalRotation` on every normalized `MapObject`, while the Zod schema defaults missing legacy values to `0`. A focused geometry module owns all cardinal point and rectangle transforms; the canvas, navigation grid, and property panel consume those helpers instead of duplicating rotation math.
+**Architecture:** Store a required `CardinalRotation` on every normalized `MapObject`, while the Zod schema defaults missing legacy values to `0`. A focused geometry module owns cardinal transforms. Eight directional furniture definitions map each direction to a purpose-generated image; the canvas selects that source without rotating pixels, while navigation and validation consume the shared geometry.
 
 **Tech Stack:** TypeScript 6, React 19, Zustand command history, Zod 4, React-Konva/Konva, Vitest, Testing Library, Playwright.
 
@@ -13,7 +13,9 @@
 - Only `0 | 90 | 180 | 270` are valid rotations.
 - Missing rotation in legacy JSON normalizes to `0`; new exports include the field.
 - Rotation keeps the object's anchor world position fixed.
-- Image, selection bounds, custom/default collision, validation, and navigation use the same rotation.
+- Counter, display case, espresso machine, sofa, bookshelf, cabinet, square table, and chair each have purpose-generated 0°/90°/180°/270° images.
+- Round table, rug, plants, and lights reuse their original image; their bitmap is not rotated.
+- Selection bounds, custom/default collision, validation, and navigation use the object's direction.
 - Rotation supports undo, redo, autosave, desktop, and 390px mobile controls.
 - Do not add arbitrary angles, scaling, mirroring, animation, dependencies, or unrelated refactors.
 
@@ -142,7 +144,7 @@ expect(rotateCollisionRect(
   { x: 0, y: 1, width: 4, height: 1 },
   { x: 2, y: 2 },
   90,
-)).toEqual({ x: 1, y: 0, width: 1, height: 4 })
+)).toEqual({ x: 0, y: -2, width: 1, height: 4 })
 ```
 
 - [ ] **Step 2: Run tests and verify RED**
@@ -194,7 +196,82 @@ git add src/domain/rotation.ts src/domain/rotation.test.ts src/preview src/valid
 git commit -m "feat: rotate object collision geometry"
 ```
 
-### Task 3: Canvas rotation with fixed anchor and selection bounds
+### Task 3: Purpose-generated four-direction furniture images
+
+**Files:**
+- Create: `src/assets/cafe/directions/cafe-counter-{0,90,180,270}.png`
+- Create: `src/assets/cafe/directions/cafe-display-case-{0,90,180,270}.png`
+- Create: `src/assets/cafe/directions/cafe-machine-{0,90,180,270}.png`
+- Create: `src/assets/cafe/directions/cafe-sofa-{0,90,180,270}.png`
+- Create: `src/assets/cafe/directions/cafe-bookshelf-{0,90,180,270}.png`
+- Create: `src/assets/cafe/directions/cafe-cabinet-{0,90,180,270}.png`
+- Create: `src/assets/cafe/directions/cafe-square-table-{0,90,180,270}.png`
+- Create: `src/assets/cafe/directions/cafe-chair-{0,90,180,270}.png`
+- Modify: `src/assets/manifest.ts`
+- Modify: `src/assets/manifest.test.ts`
+
+**Interfaces:**
+- Produces: `AssetDefinition.directionalSources?: Partial<Record<CardinalRotation, string>>`
+- Produces: `getAssetSource(asset: AssetDefinition, rotation: CardinalRotation): string`
+
+- [ ] **Step 1: Write failing manifest tests**
+
+Assert exactly the eight named furniture assets expose all four directional source keys, symmetric assets expose none, and `getAssetSource` selects the requested source or base `src`:
+
+```ts
+expect(Object.keys(getAsset('cafe-counter').directionalSources ?? {}).sort()).toEqual(['0', '180', '270', '90'])
+expect(getAsset('cafe-round-table').directionalSources).toBeUndefined()
+expect(getAssetSource(getAsset('cafe-counter'), 90)).toContain('cafe-counter-90')
+expect(getAssetSource(getAsset('cafe-round-table'), 90)).toBe(getAsset('cafe-round-table').src)
+```
+
+- [ ] **Step 2: Run manifest test and verify RED**
+
+Run: `npm test -- src/assets/manifest.test.ts`
+
+Expected: FAIL because directional sources and resolver do not exist.
+
+- [ ] **Step 3: Generate and process direction sheets**
+
+For each of the eight assets, use its existing 0° PNG as the visual reference. Generate a four-view sprite sheet with the same warm handcrafted pixel-art palette, orthographic top-down game perspective, proportions, lighting direction, transparent-ready silhouette, and no labels or shadows outside the object. Views must be ordered 0°, 90°, 180°, 270° and depict the object rebuilt from each side rather than rotating the bitmap.
+
+Crop each sheet into four equal canvases, remove the chroma background with the existing image-generation chroma-key script, and save under `src/assets/cafe/directions/`. Keep consistent canvas dimensions within each asset family. Visually inspect at least counter, chair, sofa, and bookshelf sheets before manifest integration.
+
+- [ ] **Step 4: Add manifest direction maps and resolver**
+
+```ts
+export interface AssetDefinition {
+  id: string
+  name: string
+  category: AssetCategory
+  src: string
+  sizeInHalfGrid: { width: number; height: number }
+  anchor: HalfGridPoint
+  defaultCollision: CollisionRect[]
+  kind: 'asset' | 'placeholder'
+  directionalSources?: Partial<Record<CardinalRotation, string>>
+}
+
+export const getAssetSource = (asset: AssetDefinition, rotation: CardinalRotation) =>
+  asset.directionalSources?.[rotation] ?? asset.src
+```
+
+Import the 32 direction images explicitly. Add a complete four-key map only to the eight agreed furniture assets. Keep all other definitions unchanged.
+
+- [ ] **Step 5: Run focused tests and build**
+
+Run: `npm test -- src/assets/manifest.test.ts && npm run build`
+
+Expected: test PASS and build exits 0; existing bundle/image-size warnings are allowed.
+
+- [ ] **Step 6: Commit**
+
+```powershell
+git add src/assets
+git commit -m "feat: add four-direction cafe furniture"
+```
+
+### Task 4: Canvas direction images with fixed anchor and selection bounds
 
 **Files:**
 - Modify: `src/canvas/ObjectLayer.tsx`
@@ -203,17 +280,16 @@ git commit -m "feat: rotate object collision geometry"
 - Modify: `src/canvas/EditorCanvas.test.tsx`
 
 **Interfaces:**
-- Consumes: `MapObject.rotation`, `rotatedBounds(...)`
+- Consumes: `MapObject.rotation`, `rotatedBounds(...)`, `getAssetSource(...)`
 - Preserves: drag callbacks continue returning the object's anchor world position
 
 - [ ] **Step 1: Write failing canvas tests**
 
-Render a non-square object with `rotation: 90`, assert its Konva group has rotation 90 and remains positioned at `position * halfGrid`. Assert the selection rectangle uses swapped dimensions and transformed offsets. Add a drag assertion proving rotation does not change the committed anchor position.
+Render a directional non-square object with `rotation: 90`, assert it loads the 90° source without applying Konva bitmap rotation and remains positioned from the transformed anchor bounds. Assert the selection rectangle uses swapped dimensions and transformed offsets. Add a drag assertion proving direction does not change the committed anchor position. Also assert a symmetric asset at 90° loads its original source.
 
 ```ts
-expect(objectGroup.props.rotation).toBe(90)
-expect(objectGroup.props.x).toBe(object.position.x * halfGrid)
-expect(objectGroup.props.y).toBe(object.position.y * halfGrid)
+expect(useAssetImage).toHaveBeenCalledWith(getAsset('cafe-sofa').directionalSources?.[90])
+expect(objectImage.props.rotation).toBeUndefined()
 expect(selectionRect.props.width).toBe(asset.sizeInHalfGrid.height * halfGrid)
 expect(selectionRect.props.height).toBe(asset.sizeInHalfGrid.width * halfGrid)
 ```
@@ -224,27 +300,24 @@ Run: `npm test -- src/canvas/ObjectLayer.test.tsx src/canvas/EditorCanvas.test.t
 
 Expected: FAIL because canvas objects and selection bounds ignore rotation.
 
-- [ ] **Step 3: Rotate object content around the anchor**
+- [ ] **Step 3: Select the direction source and preserve the world anchor**
 
-Position the draggable group at the anchor world coordinate and offset the image inside it by the unrotated anchor. Rotation belongs on the group:
+Resolve the image with `getAssetSource(asset, object.rotation)`. Do not apply Konva rotation to the bitmap. Use `rotatedBounds` to position the direction image's bounding canvas around the unchanged object anchor:
 
 ```tsx
 <Group
-  rotation={object.rotation}
-  x={object.position.x * halfGrid}
-  y={object.position.y * halfGrid}
+  x={(object.position.x + bounds.x) * halfGrid}
+  y={(object.position.y + bounds.y) * halfGrid}
 >
   <KonvaImage
-    x={-asset.anchor.x * halfGrid}
-    y={-asset.anchor.y * halfGrid}
-    width={width}
-    height={height}
+    width={bounds.width * halfGrid}
+    height={bounds.height * halfGrid}
     image={image}
   />
 </Group>
 ```
 
-Update drag snapping so group coordinates convert directly to half-grid anchor coordinates; do not re-add `asset.anchor`.
+Update drag snapping so the top-left group coordinate is converted back to the unchanged anchor by subtracting the rotated `bounds.x`/`bounds.y` offset. A drag ending at the same visual anchor must return the original `object.position`.
 
 - [ ] **Step 4: Render transformed selection bounds**
 
@@ -263,7 +336,7 @@ git add src/canvas
 git commit -m "feat: render anchored object rotation"
 ```
 
-### Task 4: Property controls, history, persistence, and responsive E2E
+### Task 5: Property controls, history, persistence, and responsive E2E
 
 **Files:**
 - Modify: `src/panels/PropertyPanel.tsx`
