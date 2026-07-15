@@ -7,6 +7,23 @@ import portalSrc from './placeholders/portal.svg'
 import roadSrc from './placeholders/road.svg'
 import spawnSrc from './placeholders/spawn.svg'
 import tableSrc from './placeholders/table.svg'
+import cafeBookshelfSrc from './cafe/cafe-bookshelf.png'
+import cafeCabinetSrc from './cafe/cafe-cabinet.png'
+import cafeChairSrc from './cafe/cafe-chair.png'
+import cafeCounterSrc from './cafe/cafe-counter.png'
+import cafeDisplayCaseSrc from './cafe/cafe-display-case.png'
+import cafeMachineSrc from './cafe/cafe-machine.png'
+import cafePendantLightSrc from './cafe/cafe-pendant-light.png'
+import cafePlantSrc from './cafe/cafe-plant.png'
+import cafeRoomShellSrc from './cafe/cafe-room-shell.png'
+import cafeRoundTableSrc from './cafe/cafe-round-table.png'
+import cafeRugSrc from './cafe/cafe-rug.png'
+import cafeSmallPlantSrc from './cafe/cafe-small-plant.png'
+import cafeSofaSrc from './cafe/cafe-sofa.png'
+import cafeSquareTableSrc from './cafe/cafe-square-table.png'
+import cafeWallLightSrc from './cafe/cafe-wall-light.png'
+import warmWallSrc from './cafe/warm-wall.png'
+import woodFloorSrc from './cafe/wood-floor.png'
 
 export type AssetCategory =
   | 'terrain'
@@ -35,6 +52,7 @@ const asset = (
   src: string,
   width = 2,
   height = 2,
+  defaultCollision: CollisionRect[] = [],
 ): AssetDefinition => ({
   id,
   name,
@@ -42,11 +60,39 @@ const asset = (
   src,
   sizeInHalfGrid: { width, height },
   anchor: { x: 0, y: 0 },
-  defaultCollision: [],
+  defaultCollision,
   kind: 'asset',
 })
 
+const solid = (width: number, height: number): CollisionRect[] => [{
+  x: 0,
+  y: Math.max(0, height - 2),
+  width,
+  height: Math.min(2, height),
+}]
+
+export const cafeAssets: readonly AssetDefinition[] = [
+  asset('wood-floor', '胡桃木地板', 'terrain', woodFloorSrc),
+  asset('warm-wall', '奶油木牆', 'terrain', warmWallSrc),
+  asset('cafe-room-shell', '咖啡館室內', 'building', cafeRoomShellSrc, 64, 43),
+  asset('cafe-counter', 'L 型咖啡櫃台', 'furniture', cafeCounterSrc, 16, 8, solid(16, 8)),
+  asset('cafe-display-case', '甜點展示櫃', 'furniture', cafeDisplayCaseSrc, 8, 6, solid(8, 6)),
+  asset('cafe-machine', '咖啡機工作站', 'furniture', cafeMachineSrc, 6, 6, solid(6, 6)),
+  asset('cafe-round-table', '雙人圓桌', 'furniture', cafeRoundTableSrc, 6, 6, solid(6, 6)),
+  asset('cafe-square-table', '方形咖啡桌', 'furniture', cafeSquareTableSrc, 6, 6, solid(6, 6)),
+  asset('cafe-chair', '綠絨單椅', 'furniture', cafeChairSrc, 3, 4, solid(3, 4)),
+  asset('cafe-sofa', '綠絨雙人沙發', 'furniture', cafeSofaSrc, 8, 5, solid(8, 5)),
+  asset('cafe-bookshelf', '胡桃木書櫃', 'furniture', cafeBookshelfSrc, 5, 10, solid(5, 10)),
+  asset('cafe-cabinet', '收納矮櫃', 'furniture', cafeCabinetSrc, 8, 5, solid(8, 5)),
+  asset('cafe-pendant-light', '黃銅吊燈', 'decor', cafePendantLightSrc, 3, 5),
+  asset('cafe-wall-light', '黃銅壁燈', 'decor', cafeWallLightSrc, 3, 4),
+  asset('cafe-plant', '大型觀葉盆栽', 'decor', cafePlantSrc, 5, 7, solid(5, 7)),
+  asset('cafe-small-plant', '桌上小盆栽', 'decor', cafeSmallPlantSrc, 3, 3),
+  asset('cafe-rug', '綠色入口地毯', 'decor', cafeRugSrc, 10, 5),
+]
+
 export const assets: readonly AssetDefinition[] = [
+  ...cafeAssets,
   asset('grass', 'Grass', 'terrain', grassSrc),
   asset('road', 'Road', 'terrain', roadSrc),
   asset('house', 'House', 'building', houseSrc, 6, 6),
