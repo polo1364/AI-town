@@ -85,6 +85,15 @@ afterEach(() => {
 })
 
 describe('responsive editor panels', () => {
+  it('renders real cafe thumbnails and category filters', () => {
+    render(<App />)
+
+    expect(screen.getByRole('img', { name: 'L 型咖啡櫃台' })).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '家具' }))
+    expect(screen.getByRole('img', { name: '綠絨雙人沙發' })).not.toBeNull()
+    expect(screen.queryByRole('img', { name: '大型觀葉盆栽' })).toBeNull()
+  })
+
   it('renders the three accessible desktop regions', () => {
     render(<App />)
 

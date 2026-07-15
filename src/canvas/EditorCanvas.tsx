@@ -80,10 +80,10 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
     if (!scene) return []
     const lines = []
     for (let x = 0; x <= scene.width; x += 1) {
-      lines.push(<Line key={`x:${x}`} points={[x * gridSize, 0, x * gridSize, scene.height * gridSize]} stroke="#334155" strokeWidth={1} />)
+      lines.push(<Line key={`x:${x}`} opacity={0.28} points={[x * gridSize, 0, x * gridSize, scene.height * gridSize]} stroke="#8f8a78" strokeWidth={1} />)
     }
     for (let y = 0; y <= scene.height; y += 1) {
-      lines.push(<Line key={`y:${y}`} points={[0, y * gridSize, scene.width * gridSize, y * gridSize]} stroke="#334155" strokeWidth={1} />)
+      lines.push(<Line key={`y:${y}`} opacity={0.28} points={[0, y * gridSize, scene.width * gridSize, y * gridSize]} stroke="#8f8a78" strokeWidth={1} />)
     }
     return lines
   }, [gridSize, scene])
@@ -242,7 +242,7 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
             <Rect
               dash={[5, 3]}
               height={selectedAsset.sizeInHalfGrid.height * gridSize / 2}
-              stroke="#60a5fa"
+              stroke="#4ca996"
               strokeWidth={2}
               width={selectedAsset.sizeInHalfGrid.width * gridSize / 2}
               x={(selectedObject.position.x - selectedAsset.anchor.x) * gridSize / 2}

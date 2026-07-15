@@ -29,7 +29,7 @@ const interact = (
   facing: Interaction['facing'],
 ): Interaction => ({ action, standAt, facing })
 
-export function createCafeProject(projectId = crypto.randomUUID()): MapProject {
+export function createCafeProject(projectId: string = crypto.randomUUID()): MapProject {
   return {
     schemaVersion: 1,
     projectId,

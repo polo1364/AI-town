@@ -47,7 +47,7 @@ function TerrainTile({ assetId, tileKey, gridSize }: {
 
 export function TerrainLayer({ scene, gridSize }: TerrainLayerProps) {
   return (
-    <Layer name="terrain" listening={false}>
+    <Layer imageSmoothingEnabled={false} name="terrain" listening={false}>
       {scene.tileLayers.flatMap((layer) => Object.entries(layer.tiles).map(([key, assetId]) => (
         <TerrainTile assetId={assetId} gridSize={gridSize} key={`${layer.id}:${key}`} tileKey={key} />
       )))}

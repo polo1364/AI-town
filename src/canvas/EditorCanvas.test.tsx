@@ -35,8 +35,8 @@ vi.mock('react-konva', () => ({
       >{children}</div>
     )
   },
-  Layer: ({ children, name }: { children: ReactNode; name?: string }) => (
-    <div data-testid={`layer-${name}`}>{children}</div>
+  Layer: ({ children, imageSmoothingEnabled, name }: { children: ReactNode; imageSmoothingEnabled?: boolean; name?: string }) => (
+    <div data-image-smoothing={String(imageSmoothingEnabled)} data-testid={`layer-${name}`}>{children}</div>
   ),
   Group: ({
     children,
@@ -199,6 +199,8 @@ describe('canvas interaction', () => {
     expect(screen.getByTestId('layer-objects')).toBeTruthy()
     expect(screen.getByTestId('layer-selection')).toBeTruthy()
     expect(screen.getByTestId('layer-diagnostics')).toBeTruthy()
+    expect(screen.getByTestId('layer-terrain').getAttribute('data-image-smoothing')).toBe('false')
+    expect(screen.getByTestId('layer-objects').getAttribute('data-image-smoothing')).toBe('false')
   })
 
   it('labels known terrain and object assets when their images fail', () => {

@@ -75,7 +75,7 @@ function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, on
 
 export function ObjectLayer(props: ObjectLayerProps) {
   return (
-    <Layer name="objects">
+    <Layer imageSmoothingEnabled={false} name="objects">
       {props.objects.filter(({ visible }) => visible).map((object) => (
         <EditorObject {...props} key={object.id} object={object} />
       ))}
