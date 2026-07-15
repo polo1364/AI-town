@@ -8,11 +8,15 @@ test('uses touch-sized drawers and keeps the canvas visible', async ({ page }) =
   await page.goto('/')
   await expect(page.locator('.desktop-panel').first()).toBeHidden()
 
-  const primaryControls = page.locator('.editor-toolbar button:visible, .mobile-panel-actions button:visible')
+  const primaryControls = page.locator('.editor-toolbar button:visible, .canvas-tools button:visible')
+  const expectedPrimaryCount = await page.locator('.editor-toolbar button:visible, .canvas-tools button:visible').count()
+  expect(await primaryControls.count()).toBe(expectedPrimaryCount)
   for (let index = 0; index < await primaryControls.count(); index += 1) {
-    const box = await primaryControls.nth(index).boundingBox()
-    expect(box?.width).toBeGreaterThanOrEqual(44)
-    expect(box?.height).toBeGreaterThanOrEqual(44)
+    const control = primaryControls.nth(index)
+    const label = await control.getAttribute('aria-label') ?? (await control.textContent())?.trim() ?? `primary control ${index}`
+    const box = await control.boundingBox()
+    expect(box?.width, `${label} width`).toBeGreaterThanOrEqual(44)
+    expect(box?.height, `${label} height`).toBeGreaterThanOrEqual(44)
   }
 
   await page.locator('.mobile-panel-actions button').first().click()

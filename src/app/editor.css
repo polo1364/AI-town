@@ -111,6 +111,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .drawer-close { float: right; margin-bottom: 12px; }
   .drawer .panel-content, .drawer .panel-section { clear: both; }
   button, input, .icon-button { min-width: 44px; min-height: 44px; }
+  .canvas-tools button { min-width: 44px; min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
