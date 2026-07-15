@@ -60,6 +60,19 @@ describe('project files', () => {
 })
 
 describe('project repository', () => {
+  it('loads a cardinal rotation saved through the repository', async () => {
+    const project = fixtureProject()
+    project.scenes[0].objects = [{
+      id: 'sofa', assetId: 'cafe-sofa', name: 'Sofa', position: { x: 2, y: 2 },
+      layerId: 'objects', visible: true, locked: false, collision: [], interaction: null, rotation: 90,
+    }]
+
+    await saveProject(project)
+
+    const loaded = await loadProject(project.projectId)
+    expect(loaded?.scenes[0].objects[0].rotation).toBe(90)
+  })
+
   it('validates before writing', async () => {
     await expect(saveProject({ ...fixtureProject(), schemaVersion: 99 } as unknown as MapProject))
       .rejects.toThrow('Unsupported map project')

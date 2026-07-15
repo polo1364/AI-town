@@ -45,12 +45,19 @@ describe('persistence UI', () => {
     expect(saveProject).not.toHaveBeenCalled()
 
     act(() => useEditorStore.getState().execute(
-      updateObject('outdoor', 'table', { name: 'Table' }, { name: 'Desk' }),
+      updateObject('outdoor', 'table', { rotation: 0 }, { rotation: 90 }),
     ))
     await vi.advanceTimersByTimeAsync(499)
     expect(saveProject).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
-    expect(saveProject).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fixture' }))
+    expect(saveProject).toHaveBeenCalledWith(expect.objectContaining({
+      scenes: expect.arrayContaining([
+        expect.objectContaining({
+          id: 'outdoor',
+          objects: expect.arrayContaining([expect.objectContaining({ id: 'table', rotation: 90 })]),
+        }),
+      ]),
+    }))
   })
 
   it('asks for confirmation before replacing the active project', async () => {

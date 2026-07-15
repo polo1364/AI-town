@@ -9,8 +9,12 @@ test('opens, edits, and exports the furnished pixel cafe', async ({ page }) => {
   await expect(page.getByRole('img', { name: '綠絨雙人沙發', exact: true })).toBeVisible()
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-object-count', '24')
   await page.getByRole('button', { name: '選取物件 綠絨雙人沙發', exact: true }).click()
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-asset-source', /cafe-sofa-0/)
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-bounds', '12x8')
   await page.getByRole('button', { name: '右 90°', exact: true }).click()
   await expect(page.getByRole('button', { name: '右 90°', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-asset-source', /cafe-sofa-90/)
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-bounds', '8x12')
   await expect(page.getByRole('textbox', { name: 'X 座標', exact: true })).toBeVisible()
   await selectAndAdd(page, 'cafe-small-plant')
 
@@ -38,13 +42,21 @@ test('opens, edits, and exports the furnished pixel cafe', async ({ page }) => {
   expect(indoor.spawnPoints.length).toBeGreaterThan(0)
   expect(indoor.objects.some((object: { interaction: unknown }) => object.interaction !== null)).toBe(true)
 
+  await page.getByRole('button', { name: '上 0°', exact: true }).click()
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-asset-source', /cafe-sofa-0/)
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-bounds', '12x8')
+  json.name = `${json.name} imported`
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByLabel('匯入專案').setInputFiles({
     name: 'rotated-cafe.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)),
   })
+  await expect(page.getByText(json.name, { exact: true })).toBeVisible()
+  await expect(page.locator('.editor-canvas')).not.toHaveAttribute('data-selected-bounds', /.+/)
   await page.getByRole('button', { name: '咖啡館室內', exact: true }).click()
   await page.getByRole('button', { name: '選取物件 綠絨雙人沙發', exact: true }).click()
   await expect(page.getByRole('button', { name: '右 90°', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-asset-source', /cafe-sofa-90/)
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-bounds', '8x12')
   expect(errors).toEqual([])
 })
 

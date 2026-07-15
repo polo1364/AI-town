@@ -2,7 +2,7 @@ import type Konva from 'konva'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Layer, Line, Rect, Stage, Text } from 'react-konva'
 
-import { assets, getAsset } from '../assets/manifest'
+import { assets, getAsset, getAssetSource } from '../assets/manifest'
 import type { HalfGridPoint } from '../domain/mapProject'
 import { rotatedBounds } from '../domain/rotation'
 import { paintTiles } from '../editor/commands'
@@ -161,6 +161,12 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
       data-object-count={scene.objects.length}
       data-path-length={pathPreview.path?.length ?? 0}
       data-path-status={pathPreview.path ? 'found' : 'none'}
+      data-selected-asset-source={selectedObject && selectedAsset
+        ? getAssetSource(selectedAsset, selectedObject.rotation)
+        : undefined}
+      data-selected-bounds={selectedBounds
+        ? `${selectedBounds.width}x${selectedBounds.height}`
+        : undefined}
       ref={containerRef}
     >
       <div aria-label="Terrain tools" className="canvas-tools" role="toolbar">
