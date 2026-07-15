@@ -17,13 +17,19 @@ export function PropertyPanel({ headingId = 'properties-heading' }: PropertyPane
   )
   const execute = useEditorStore((state) => state.execute)
   const [name, setName] = useState('')
+  const [x, setX] = useState('')
+  const [y, setY] = useState('')
 
-  useEffect(() => setName(object?.name ?? ''), [object?.id, object?.name])
+  useEffect(() => {
+    setName(object?.name ?? '')
+    setX(object ? String(object.position.x) : '')
+    setY(object ? String(object.position.y) : '')
+  }, [object?.id, object?.name, object?.position.x, object?.position.y])
 
   if (!object || !selectedObjectId) {
     return (
       <section className="panel-section" aria-labelledby={headingId}>
-        <h2 id={headingId}>屬性</h2>
+        <h2 id={headingId}>屬性面板</h2>
         <p className="empty-state">請先選取一個物件。</p>
       </section>
     )
@@ -43,9 +49,25 @@ export function PropertyPanel({ headingId = 'properties-heading' }: PropertyPane
     ))
   }
 
+  const commitPosition = () => {
+    const next = { x: Number(x), y: Number(y) }
+    if (!Number.isInteger(next.x) || !Number.isInteger(next.y)) {
+      setX(String(object.position.x))
+      setY(String(object.position.y))
+      return
+    }
+    if (next.x === object.position.x && next.y === object.position.y) return
+    execute(updateObject(
+      activeSceneId,
+      selectedObjectId,
+      { position: object.position },
+      { position: next },
+    ))
+  }
+
   return (
     <section className="panel-section" aria-labelledby={headingId}>
-      <h2 id={headingId}>屬性</h2>
+      <h2 id={headingId}>屬性面板</h2>
       <label className="field">
         <span>名稱</span>
         <input
@@ -58,9 +80,20 @@ export function PropertyPanel({ headingId = 'properties-heading' }: PropertyPane
           value={name}
         />
       </label>
+      <div className="field-row">
+        <label className="field">
+          <span>X</span>
+          <input aria-label="X 座標" inputMode="numeric" onBlur={commitPosition} onChange={(event) => setX(event.target.value)} value={x} />
+        </label>
+        <label className="field">
+          <span>Y</span>
+          <input aria-label="Y 座標" inputMode="numeric" onBlur={commitPosition} onChange={(event) => setY(event.target.value)} value={y} />
+        </label>
+      </div>
       <dl className="property-summary">
         <div><dt>素材</dt><dd>{object.assetId}</dd></div>
-        <div><dt>位置</dt><dd>{object.position.x}, {object.position.y}</dd></div>
+        <div><dt>碰撞區</dt><dd>{object.collision.length}</dd></div>
+        <div><dt>互動</dt><dd>{object.interaction?.action ?? '無'}</dd></div>
       </dl>
     </section>
   )

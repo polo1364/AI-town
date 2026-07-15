@@ -43,7 +43,6 @@ export default function App() {
   )
   const assetIds = useMemo(() => Array.from(new Set([
     ...assetManifest.map(({ id }) => id),
-    ...project.assetPackIds,
     ...project.scenes.flatMap((scene) => scene.objects.map(({ assetId }) => assetId)),
   ])), [project])
   sessionIdsRef.current.reserve(project.scenes.flatMap((scene) => [
@@ -242,19 +241,24 @@ export default function App() {
         className="editor-background"
         inert={drawer ? true : undefined}
       >
+      <div className="window-titlebar">
+        <span className="window-lights" aria-hidden="true"><i /><i /><i /></span>
+        <strong>AI 小鎮・網頁地圖編輯器</strong>
+        <span className="autosave-indicator">{autosaveState.status === 'saving' ? '儲存中…' : '已自動儲存'}</span>
+      </div>
       <header className="editor-toolbar">
-        <strong>{project.name}</strong>
-        <div aria-label="Scenes" className="scene-switcher" role="group">
+        <strong className="project-title"><span>室內模組搭建器</span><small>{project.name}</small></strong>
+        <div aria-label="場景" className="scene-switcher" role="group">
           {project.scenes.map((scene) => (
             <button aria-pressed={scene.id === activeSceneId} key={scene.id} onClick={() => setActiveScene(scene.id)} type="button">{scene.name}</button>
           ))}
         </div>
         <div className="toolbar-actions">
           <label className="toolbar-file-button">
-            Import
-            <input accept="application/json,.json" aria-label="Import project" onChange={handleImport} type="file" />
+            匯入
+            <input accept="application/json,.json" aria-label="匯入專案" onChange={handleImport} type="file" />
           </label>
-          <button disabled={exportBlocked} onClick={handleExport} title={exportBlocked ? 'Fix validation errors before exporting' : undefined} type="button">Export</button>
+          <button className="primary-action" disabled={exportBlocked} onClick={handleExport} title={exportBlocked ? '請先修正驗證錯誤' : undefined} type="button">匯出 JSON</button>
           <button disabled={!canUndo} onClick={undo} type="button">復原</button>
           <button disabled={!canRedo} onClick={redo} type="button">重做</button>
         </div>
@@ -284,7 +288,7 @@ export default function App() {
         <div className="persistence-error" role="alert">
           <span>{fileError ?? autosaveState.error}</span>
           {autosaveState.status === 'error' && (
-            <button onClick={() => void autosave.retry()} type="button">Retry save</button>
+            <button onClick={() => void autosave.retry()} type="button">重試儲存</button>
           )}
         </div>
       )}

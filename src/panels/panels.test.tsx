@@ -141,6 +141,23 @@ describe('responsive editor panels', () => {
     expect(useEditorStore.getState().project.scenes[0].objects[0].name).toBe('Dining table')
   })
 
+  it('edits coordinates and provides reversible duplicate and delete controls', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '選取物件 Table' }))
+
+    const xInput = screen.getByRole('textbox', { name: 'X 座標' })
+    fireEvent.change(xInput, { target: { value: '6' } })
+    fireEvent.blur(xInput)
+    expect(useEditorStore.getState().project.scenes[0].objects[0].position.x).toBe(6)
+
+    fireEvent.click(screen.getByRole('button', { name: '複製 Table' }))
+    expect(useEditorStore.getState().project.scenes[0].objects).toHaveLength(2)
+
+    fireEvent.click(screen.getByRole('button', { name: '刪除 Table' }))
+    expect(useEditorStore.getState().project.scenes[0].objects).toHaveLength(1)
+    expect(useEditorStore.getState().project.scenes[0].objects[0].name).toBe('Table 複製')
+  })
+
   it('exposes mobile panel toggles as modal drawers', () => {
     render(<App />)
 

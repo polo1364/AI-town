@@ -59,7 +59,7 @@ describe('persistence UI', () => {
     render(<App />)
     const file = new File([JSON.stringify(replacement)], 'map.json', { type: 'application/json' })
 
-    fireEvent.change(screen.getByLabelText('Import project'), { target: { files: [file] } })
+    fireEvent.change(screen.getByLabelText('匯入專案'), { target: { files: [file] } })
     await act(async () => vi.runAllTimersAsync())
 
     expect(confirm).toHaveBeenCalled()
@@ -74,7 +74,7 @@ describe('persistence UI', () => {
 
     expect(useEditorStore.getState().project.name).toBe('Changed')
     expect(screen.getByText('storage unavailable')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Retry save' }))
+    fireEvent.click(screen.getByRole('button', { name: '重試儲存' }))
     await act(async () => Promise.resolve())
     expect(saveProject).toHaveBeenCalledTimes(2)
   })

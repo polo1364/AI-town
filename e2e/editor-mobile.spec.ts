@@ -8,7 +8,7 @@ test('uses touch-sized drawers and keeps the canvas visible', async ({ page }) =
   await page.goto('/')
   await expect(page.locator('.desktop-panel').first()).toBeHidden()
 
-  const requiredPrimaryControls = ['Outdoor', 'Indoor', 'Export', 'brush', 'rectangle', 'fill', 'erase']
+  const requiredPrimaryControls = ['小鎮廣場', '咖啡館室內', 'brush', 'rectangle', 'fill', 'erase']
   const primaryControls = page.locator('.editor-toolbar button:visible, .canvas-tools button:visible')
   for (const name of requiredPrimaryControls) await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   for (let index = 0; index < await primaryControls.count(); index += 1) {
@@ -27,11 +27,9 @@ test('uses touch-sized drawers and keeps the canvas visible', async ({ page }) =
     expect(box?.width).toBeGreaterThanOrEqual(44)
     expect(box?.height).toBeGreaterThanOrEqual(44)
   }
-  await page.locator('.drawer .asset-button').filter({ hasText: 'house' }).click()
-  await page.locator('.drawer').getByRole('button', { name: 'Add selected asset' }).click()
   await page.locator('.drawer-close').click()
   await expect(page.locator('.editor-canvas')).toBeVisible()
-  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-object-count', '1')
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-object-count', /[1-9]\d*/)
   await expect(page.locator('.konvajs-content canvas').last()).toBeVisible()
 
   await page.locator('.mobile-panel-actions button').nth(1).click()

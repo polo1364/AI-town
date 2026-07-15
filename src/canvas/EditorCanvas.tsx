@@ -20,6 +20,14 @@ import {
 
 export type TerrainTool = 'pan' | 'brush' | 'rectangle' | 'erase' | 'fill'
 
+const toolLabels: Record<TerrainTool, string> = {
+  pan: '移動畫布',
+  brush: '筆刷',
+  rectangle: '矩形',
+  erase: '橡皮擦',
+  fill: '填滿',
+}
+
 interface EditorCanvasProps {
   activeAssetId: string | null
 }
@@ -31,7 +39,7 @@ export function snapToHalfGrid(pixel: number, gridSize: number): number {
 export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const strokeRef = useRef<{ start: HalfGridPoint; points: HalfGridPoint[] } | null>(null)
-  const [size, setSize] = useState({ width: 800, height: 600 })
+  const [size, setSize] = useState({ width: 0, height: 0 })
   const [tool, setTool] = useState<TerrainTool>('pan')
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 })
   const [previewSpawnId, setPreviewSpawnId] = useState('')
@@ -66,6 +74,21 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
     observer.observe(container)
     return () => observer.disconnect()
   }, [])
+
+  useEffect(() => {
+    if (!scene || size.width < 100 || size.height < 100) return
+    const sceneWidth = scene.width * gridSize
+    const sceneHeight = scene.height * gridSize
+    const scale = Math.min(1, Math.max(0.35, Math.min(
+      (size.width - 24) / sceneWidth,
+      (size.height - 24) / sceneHeight,
+    )))
+    setView({
+      scale,
+      x: Math.round((size.width - sceneWidth * scale) / 2),
+      y: Math.round((size.height - sceneHeight * scale) / 2),
+    })
+  }, [gridSize, scene?.id, scene?.height, scene?.width, size.height, size.width])
 
   const selectedObject = scene?.objects.find(({ id }) => id === selectedObjectId)
   const selectedAsset = selectedObject ? getAsset(selectedObject.assetId) : null
@@ -134,19 +157,20 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
       <div aria-label="Terrain tools" className="canvas-tools" role="toolbar">
         {(['pan', 'brush', 'rectangle', 'erase', 'fill'] as const).map((candidate) => (
           <button
+            aria-label={candidate}
             aria-pressed={tool === candidate}
             key={candidate}
             onClick={() => setTool(candidate)}
             type="button"
-          >{candidate}</button>
+          >{toolLabels[candidate]}</button>
         ))}
-        <label className="preview-select">Spawn
+        <label className="preview-select">出生點
           <select aria-label="Preview spawn" onChange={(event) => setPreviewSpawnId(event.target.value)} value={previewSpawnId}>
             <option value="">None</option>
             {scene.spawnPoints.map((spawn) => <option key={spawn.id} value={spawn.id}>{spawn.id}</option>)}
           </select>
         </label>
-        <label className="preview-select">Interaction
+        <label className="preview-select">互動
           <select aria-label="Preview interaction" onChange={(event) => setPreviewObjectId(event.target.value)} value={previewObjectId}>
             <option value="">None</option>
             {interactions.map((object) => <option key={object.id} value={object.id}>{object.name}</option>)}

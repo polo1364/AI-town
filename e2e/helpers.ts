@@ -10,13 +10,13 @@ export function captureUnhandledErrors(page: Page): string[] {
 }
 
 export async function selectAndAdd(page: Page, assetId: string) {
-  await page.locator('.asset-button').filter({ hasText: assetId }).first().click()
-  await page.getByRole('button', { name: 'Add selected asset' }).first().click()
+  await page.getByRole('button', { name: `選取素材 ${assetId}`, exact: true }).click()
+  await page.getByRole('button', { name: '放置選取素材', exact: true }).click()
 }
 
 export async function exportProjectJson(page: Page) {
   const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export' }).click()
+  await page.getByRole('button', { name: '匯出 JSON', exact: true }).click()
   const path = await (await downloadPromise).path()
   if (!path) throw new Error('Export download did not produce a file')
   return JSON.parse(await (await import('node:fs/promises')).readFile(path, 'utf8'))

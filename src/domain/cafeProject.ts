@@ -44,9 +44,14 @@ export function createCafeProject(projectId: string = crypto.randomUUID()): MapP
         width: 20,
         height: 15,
         tileLayers: [{ id: 'terrain', name: '地面', tiles: {} }],
-        objects: [],
+        objects: [cafeObject('town-cafe-door', 'portal', '咖啡館入口', { x: 4, y: 6 })],
         spawnPoints: [{ id: 'town-spawn', position: { x: 4, y: 4 } }],
-        portals: [],
+        portals: [{
+          id: 'town-cafe-door',
+          position: { x: 4, y: 6 },
+          targetSceneId: 'cafe-interior',
+          targetSpawnId: 'cafe-entrance',
+        }],
       },
       {
         id: 'cafe-interior',
@@ -91,9 +96,15 @@ export function createCafeProject(projectId: string = crypto.randomUUID()): MapP
           cafeObject('pendant-b', 'cafe-pendant-light', '黃銅吊燈 B', { x: 36, y: 8 }),
           cafeObject('wall-light-a', 'cafe-wall-light', '壁燈 A', { x: 3, y: 16 }),
           cafeObject('wall-light-b', 'cafe-wall-light', '壁燈 B', { x: 58, y: 16 }),
+          cafeObject('cafe-exit', 'portal', '咖啡館出口', { x: 31, y: 44 }),
         ],
         spawnPoints: [{ id: 'cafe-entrance', position: { x: 32, y: 43 } }],
-        portals: [],
+        portals: [{
+          id: 'cafe-exit',
+          position: { x: 31, y: 44 },
+          targetSceneId: 'town-square',
+          targetSpawnId: 'town-spawn',
+        }],
       },
     ],
   }

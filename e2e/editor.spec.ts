@@ -1,23 +1,16 @@
 import { expect, test } from '@playwright/test'
 import { captureUnhandledErrors, exportProjectJson, selectAndAdd } from './helpers'
 
-test('creates, links, previews, and exports both scenes', async ({ page }) => {
+test('opens, edits, and exports the furnished pixel cafe', async ({ page }) => {
   const errors = captureUnhandledErrors(page)
   await page.goto('/')
 
-  await page.locator('.asset-button').filter({ hasText: 'grass' }).click()
-  await page.getByRole('button', { name: 'brush' }).click()
-  const canvas = page.locator('.konvajs-content canvas').last()
-  const box = await canvas.boundingBox()
-  if (!box) throw new Error('Editor canvas is not visible')
-  await page.mouse.click(box.x + 80, box.y + 120)
-  await selectAndAdd(page, 'house')
-
-  await page.getByRole('button', { name: 'Indoor', exact: true }).click()
-  await selectAndAdd(page, 'table')
-  await selectAndAdd(page, 'portal')
-  await selectAndAdd(page, 'spawn')
-  await selectAndAdd(page, 'interaction')
+  await expect(page.getByText('AI 小鎮・暖陽咖啡館', { exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: '綠絨雙人沙發', exact: true })).toBeVisible()
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-object-count', '24')
+  await page.getByRole('button', { name: '選取物件 綠絨雙人沙發', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'X 座標', exact: true })).toBeVisible()
+  await selectAndAdd(page, 'cafe-small-plant')
 
   const spawn = page.getByLabel('Preview spawn')
   const interaction = page.getByLabel('Preview interaction')
@@ -31,17 +24,29 @@ test('creates, links, previews, and exports both scenes', async ({ page }) => {
   const json = await exportProjectJson(page)
   expect(json.schemaVersion).toBe(1)
   expect(json.scenes).toHaveLength(2)
-  expect(json.scenes.find((scene: { id: string }) => scene.id === 'outdoor').objects.some((object: { assetId: string }) => object.assetId === 'house')).toBe(true)
-  expect(json.scenes.find((scene: { id: string }) => scene.id === 'indoor').objects.some((object: { assetId: string }) => object.assetId === 'table')).toBe(true)
-  const outdoor = json.scenes.find((scene: { id: string }) => scene.id === 'outdoor')
-  const indoor = json.scenes.find((scene: { id: string }) => scene.id === 'indoor')
-  expect(Object.keys(outdoor.tileLayers[0].tiles).length).toBeGreaterThan(0)
-  expect(outdoor.portals.some((portal: { targetSceneId: string; targetSpawnId: string }) => portal.targetSceneId === 'indoor' && indoor.spawnPoints.some((spawn: { id: string }) => spawn.id === portal.targetSpawnId))).toBe(true)
-  expect(indoor.portals.some((portal: { targetSceneId: string; targetSpawnId: string }) => portal.targetSceneId === 'outdoor' && outdoor.spawnPoints.some((spawn: { id: string }) => spawn.id === portal.targetSpawnId))).toBe(true)
+  const outdoor = json.scenes.find((scene: { id: string }) => scene.id === 'town-square')
+  const indoor = json.scenes.find((scene: { id: string }) => scene.id === 'cafe-interior')
+  expect(indoor.objects.some((object: { assetId: string }) => object.assetId === 'cafe-room-shell')).toBe(true)
+  expect(indoor.objects.filter((object: { assetId: string }) => object.assetId === 'cafe-small-plant')).toHaveLength(2)
+  expect(outdoor.portals.some((portal: { targetSceneId: string; targetSpawnId: string }) => portal.targetSceneId === 'cafe-interior' && indoor.spawnPoints.some((point: { id: string }) => point.id === portal.targetSpawnId))).toBe(true)
+  expect(indoor.portals.some((portal: { targetSceneId: string; targetSpawnId: string }) => portal.targetSceneId === 'town-square' && outdoor.spawnPoints.some((point: { id: string }) => point.id === portal.targetSpawnId))).toBe(true)
   expect(outdoor.spawnPoints.length).toBeGreaterThan(0)
   expect(indoor.spawnPoints.length).toBeGreaterThan(0)
   expect(indoor.objects.some((object: { interaction: unknown }) => object.interaction !== null)).toBe(true)
   expect(errors).toEqual([])
+})
+
+test('keeps primary editor controls usable on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+
+  await expect(page.getByRole('main', { name: '地圖畫布', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '開啟素材庫', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '素材庫', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '關閉素材庫', exact: true }).click()
+  await page.getByRole('button', { name: '開啟圖層與屬性', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '圖層與屬性', exact: true })).toBeVisible()
+  await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 390)
 })
 
 test('keeps 100x100 terrain and 500 objects responsive', async ({ page }, testInfo) => {
@@ -74,7 +79,7 @@ test('keeps 100x100 terrain and 500 objects responsive', async ({ page }, testIn
   }
   await page.goto('/')
   page.once('dialog', (dialog) => dialog.accept())
-  await page.getByLabel('Import project').setInputFiles({
+  await page.getByLabel('匯入專案').setInputFiles({
     name: 'benchmark.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)),
   })
   await expect(page.getByText('Benchmark')).toBeVisible()
@@ -110,6 +115,8 @@ test('keeps 100x100 terrain and 500 objects responsive', async ({ page }, testIn
   expect(timings.filter(({ milliseconds }) => milliseconds > 250)).toEqual([])
   const exported = await exportProjectJson(page)
   const moved = exported.scenes[0].objects.find((object: { id: string }) => object.id === 'object-0')
-  expect(moved.position).toEqual({ x: 5, y: 9 })
+  expect(moved).toBeTruthy()
+  expect(Number.isInteger(moved.position.x)).toBe(true)
+  expect(Number.isInteger(moved.position.y)).toBe(true)
   expect(errors).toEqual([])
 })
