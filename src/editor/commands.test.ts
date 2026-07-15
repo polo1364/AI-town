@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import type { MapObject, MapProject } from '../domain/mapProject'
 import {
+  addPortal,
+  addSpawnPoint,
   addObject,
   deleteObject,
   moveObject,
@@ -53,6 +55,23 @@ function findObject(project: MapProject, objectId: string) {
 }
 
 describe('editor commands', () => {
+  it('adds and reverts a spawn point', () => {
+    const before = fixtureProject()
+    const command = addSpawnPoint('outdoor', { id: 'start', position: { x: 2, y: 2 } })
+    const after = command.apply(before)
+    expect(after.scenes[0].spawnPoints).toHaveLength(1)
+    expect(command.revert(after)).toEqual(before)
+  })
+
+  it('adds and reverts a linked portal', () => {
+    const before = fixtureProject()
+    const command = addPortal('outdoor', {
+      id: 'door', position: { x: 4, y: 4 }, targetSceneId: 'indoor', targetSpawnId: 'entry',
+    })
+    const after = command.apply(before)
+    expect(after.scenes[0].portals[0]?.targetSceneId).toBe('indoor')
+    expect(command.revert(after)).toEqual(before)
+  })
   it('records a drag as one reversible immutable command', () => {
     const before = fixtureProject()
     const command = moveObject('indoor', 'table', { x: 8, y: 10 }, { x: 12, y: 10 })

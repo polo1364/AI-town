@@ -58,7 +58,7 @@ function createScene(id: string, name: string, kind: SceneKind): MapScene {
     kind,
     width: 20,
     height: 15,
-    tileLayers: [],
+    tileLayers: [{ id: 'terrain', name: 'Terrain', tiles: {} }],
     objects: [],
     spawnPoints: [],
     portals: [],

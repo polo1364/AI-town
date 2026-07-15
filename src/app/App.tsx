@@ -7,6 +7,8 @@ import { LayerPanel } from '../panels/LayerPanel'
 import { PropertyPanel } from '../panels/PropertyPanel'
 import { ValidationPanel } from '../panels/ValidationPanel'
 import { assets as assetManifest } from '../assets/manifest'
+import { getAsset } from '../assets/manifest'
+import { addObject, addPortal, addSpawnPoint, batchCommands } from '../editor/commands'
 import { validateProject } from '../validation/projectValidation'
 import { createAutosaveCoordinator, type AutosaveState } from '../persistence/autosaveCoordinator'
 import { exportProject, importProject } from '../persistence/projectFiles'
@@ -20,6 +22,9 @@ export default function App() {
   const loadProject = useEditorStore((state) => state.loadProject)
   const undo = useEditorStore((state) => state.undo)
   const redo = useEditorStore((state) => state.redo)
+  const execute = useEditorStore((state) => state.execute)
+  const activeSceneId = useEditorStore((state) => state.activeSceneId)
+  const setActiveScene = useEditorStore((state) => state.setActiveScene)
   const canUndo = useEditorStore((state) => state.past.length > 0)
   const canRedo = useEditorStore((state) => state.future.length > 0)
   const [activeAssetId, setActiveAssetId] = useState<string | null>(null)
@@ -35,9 +40,56 @@ export default function App() {
     [],
   )
   const assetIds = useMemo(() => Array.from(new Set([
+    ...assetManifest.map(({ id }) => id),
     ...project.assetPackIds,
     ...project.scenes.flatMap((scene) => scene.objects.map(({ assetId }) => assetId)),
   ])), [project])
+  const addSelectedAsset = () => {
+    if (!activeAssetId) return
+    const scene = project.scenes.find(({ id }) => id === activeSceneId)
+    if (!scene) return
+    const definition = getAsset(activeAssetId)
+    const sequence = scene.objects.length + scene.spawnPoints.length + scene.portals.length + 1
+    const position = { x: 2 + sequence * 2, y: 6 }
+    if (definition.category === 'terrain') return
+    if (definition.category === 'spawn') {
+      execute(addSpawnPoint(scene.id, { id: `${scene.id}-spawn-${sequence}`, position }))
+      return
+    }
+    const object = {
+      id: `${activeAssetId}-${scene.id}-${sequence}`,
+      assetId: activeAssetId,
+      name: `${definition.name} ${sequence}`,
+      position,
+      layerId: 'objects',
+      visible: true,
+      locked: false,
+      collision: definition.defaultCollision,
+      interaction: definition.category === 'interaction'
+        ? { action: 'interact', standAt: { x: position.x - 1, y: position.y }, facing: 'right' as const }
+        : null,
+    }
+    const commands = [addObject(scene.id, object)]
+    if (definition.category === 'portal') {
+      const target = project.scenes.find(({ id }) => id !== scene.id)
+      if (!target) return
+      const targetSpawnId = target.spawnPoints[0]?.id ?? `${target.id}-portal-spawn`
+      if (target.spawnPoints.length === 0) {
+        commands.push(addSpawnPoint(target.id, { id: targetSpawnId, position: { x: 2, y: 2 } }))
+      }
+      const currentSpawnId = scene.spawnPoints[0]?.id ?? `${scene.id}-portal-spawn`
+      if (scene.spawnPoints.length === 0) {
+        commands.push(addSpawnPoint(scene.id, { id: currentSpawnId, position: { x: 2, y: 2 } }))
+      }
+      commands.push(addPortal(scene.id, {
+        id: `portal-${scene.id}-${sequence}`, position, targetSceneId: target.id, targetSpawnId,
+      }))
+      commands.push(addPortal(target.id, {
+        id: `portal-${target.id}-${sequence}`, position: { x: 4, y: 2 }, targetSceneId: scene.id, targetSpawnId: currentSpawnId,
+      }))
+    }
+    execute(batchCommands(`Add ${definition.name}`, commands))
+  }
   const validationIssues = useMemo(() => validateProject(project, assetManifest), [project])
   const exportBlocked = validationIssues.some(({ severity }) => severity === 'error')
   const assets = (
@@ -45,6 +97,7 @@ export default function App() {
       activeAssetId={activeAssetId}
       assetIds={assetIds}
       onSelectAsset={setActiveAssetId}
+      onAddAsset={addSelectedAsset}
     />
   )
   const desktopProperties = (
@@ -166,6 +219,11 @@ export default function App() {
       >
       <header className="editor-toolbar">
         <strong>{project.name}</strong>
+        <div aria-label="Scenes" className="scene-switcher" role="group">
+          {project.scenes.map((scene) => (
+            <button aria-pressed={scene.id === activeSceneId} key={scene.id} onClick={() => setActiveScene(scene.id)} type="button">{scene.name}</button>
+          ))}
+        </div>
         <div className="toolbar-actions">
           <label className="toolbar-file-button">
             Import

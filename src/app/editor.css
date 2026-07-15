@@ -23,7 +23,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   border-bottom: 1px solid #374151;
   background: #1f2937;
 }
-.toolbar-actions, .mobile-panel-actions { display: flex; gap: 8px; }
+.toolbar-actions, .mobile-panel-actions, .scene-switcher { display: flex; gap: 8px; }
 .editor-toolbar button, .drawer-close, .toolbar-file-button {
   padding: 8px 12px;
   color: #e5e7eb;
@@ -60,6 +60,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   background: #111827;
   overflow-wrap: anywhere;
 }
+.add-asset-button { width: 100%; min-height: 44px; margin-top: 12px; }
 .asset-button[aria-pressed="true"], .layer-name[aria-pressed="true"] { border-color: #60a5fa; background: #1e3a5f; }
 .asset-preview { font-size: 1.6rem; color: #60a5fa; }
 .layer-list { margin: 0; padding: 0; list-style: none; }

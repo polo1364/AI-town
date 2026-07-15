@@ -11,6 +11,14 @@ export interface EditorCommand {
   revert(project: MapProject): MapProject
 }
 
+export function batchCommands(label: string, commands: readonly EditorCommand[]): EditorCommand {
+  return {
+    label,
+    apply: (project) => commands.reduce((current, command) => command.apply(current), project),
+    revert: (project) => [...commands].reverse().reduce((current, command) => command.revert(current), project),
+  }
+}
+
 type TileValues = Record<string, string | undefined>
 
 function updateScene(
@@ -164,6 +172,33 @@ export function addObject(sceneId: string, object: MapObject): EditorCommand {
       return insertObject(project, sceneId, object, scene.objects.length)
     },
     revert: (project) => removeObject(project, sceneId, object.id),
+  }
+}
+
+type SpawnPoint = MapScene['spawnPoints'][number]
+type Portal = MapScene['portals'][number]
+
+export function addSpawnPoint(sceneId: string, spawn: SpawnPoint): EditorCommand {
+  return {
+    label: 'Add spawn point',
+    apply: (project) => updateScene(project, sceneId, (scene) => ({
+      ...scene, spawnPoints: [...scene.spawnPoints, spawn],
+    })),
+    revert: (project) => updateScene(project, sceneId, (scene) => ({
+      ...scene, spawnPoints: scene.spawnPoints.filter(({ id }) => id !== spawn.id),
+    })),
+  }
+}
+
+export function addPortal(sceneId: string, portal: Portal): EditorCommand {
+  return {
+    label: 'Add portal',
+    apply: (project) => updateScene(project, sceneId, (scene) => ({
+      ...scene, portals: [...scene.portals, portal],
+    })),
+    revert: (project) => updateScene(project, sceneId, (scene) => ({
+      ...scene, portals: scene.portals.filter(({ id }) => id !== portal.id),
+    })),
   }
 }
 

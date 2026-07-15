@@ -2,12 +2,14 @@ interface AssetLibraryProps {
   assetIds: readonly string[]
   activeAssetId: string | null
   onSelectAsset(assetId: string): void
+  onAddAsset(): void
 }
 
 export function AssetLibrary({
   assetIds,
   activeAssetId,
   onSelectAsset,
+  onAddAsset,
 }: AssetLibraryProps) {
   return (
     <section className="panel-content">
@@ -31,7 +33,9 @@ export function AssetLibrary({
           ))}
         </div>
       )}
+      <button className="add-asset-button" disabled={!activeAssetId} onClick={onAddAsset} type="button">
+        Add selected asset
+      </button>
     </section>
   )
 }
-
