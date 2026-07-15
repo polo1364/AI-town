@@ -8,8 +8,8 @@
 
 ## 檔案
 
-- `啟動地圖編輯器.bat`
-- `關閉地圖編輯器.bat`
+- `start-map-editor.bat`：ASCII 內部啟動入口，避免 Windows Script Host 編碼差異。
+- `stop-map-editor.bat`：ASCII 內部關閉入口。
 - `開啟地圖編輯器.vbs`
 - `關閉地圖編輯器.vbs`
 - `scripts/map-editor-launcher.ps1`：集中處理啟動、停止、PID 驗證與 readiness。
@@ -18,9 +18,9 @@
 
 ## 啟動流程
 
-1. 使用者雙擊 `開啟地圖編輯器.vbs`；VBS 以 window style `0` 隱藏執行 `啟動地圖編輯器.bat`。
+1. 使用者雙擊 `開啟地圖編輯器.vbs`；VBS 以 window style `0` 隱藏執行 `start-map-editor.bat`。
 2. BAT 以 `%~dp0` 切換到所在專案並呼叫 PowerShell helper，路徑含空白時仍可使用。
-3. 檢查 `node` 與 `npm`；缺少時用 Windows 訊息框顯示繁體中文錯誤。
+3. 檢查 `node` 與 `npm`；缺少時用 Windows 訊息框顯示明確錯誤。
 4. 若 PID 檔記錄的程序仍存活，只開啟 `http://localhost:5173`，不重複啟動。
 5. 若缺少 `node_modules`，先執行 `npm install`；失敗則停止且不寫 PID。
 6. 隱藏視窗啟動 Vite，把程序 PID 寫入 `.map-editor.pid`，輸出寫入 log。
@@ -28,7 +28,7 @@
 
 ## 關閉流程
 
-1. 使用者雙擊 `關閉地圖編輯器.vbs`；VBS 隱藏執行內部關閉 BAT。
+1. 使用者雙擊 `關閉地圖編輯器.vbs`；VBS 隱藏執行 `stop-map-editor.bat`。
 2. 讀取 `.map-editor.pid`。
 3. 確認 PID 存活且命令列屬於本專案 Vite/npm 啟動鏈。
 4. 關閉該程序及其子程序，不掃描或關閉其他 Node.js 程序。

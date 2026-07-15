@@ -7,3 +7,6 @@ coverage/
 .worktrees/
 .vite-scaffold/
 *.log
+.map-editor.pid
+.map-editor.log
+.map-editor.error.log

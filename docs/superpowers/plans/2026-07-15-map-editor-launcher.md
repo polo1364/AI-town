@@ -22,8 +22,8 @@
 ### Task 1: Implement Start and Stop BAT Files
 
 **Files:**
-- Create: `啟動地圖編輯器.bat`
-- Create: `關閉地圖編輯器.bat`
+- Create: `start-map-editor.bat`
+- Create: `stop-map-editor.bat`
 - Create: `開啟地圖編輯器.vbs`
 - Create: `關閉地圖編輯器.vbs`
 - Create: `scripts/map-editor-launcher.ps1`
@@ -39,8 +39,8 @@
 Run:
 
 ```powershell
-Test-Path '.\啟動地圖編輯器.bat'
-Test-Path '.\關閉地圖編輯器.bat'
+Test-Path '.\start-map-editor.bat'
+Test-Path '.\stop-map-editor.bat'
 Test-Path '.\開啟地圖編輯器.vbs'
 Test-Path '.\關閉地圖編輯器.vbs'
 ```
@@ -82,7 +82,7 @@ Append exactly:
 - [ ] **Step 7: Commit**
 
 ```powershell
-git add .gitignore scripts '啟動地圖編輯器.bat' '關閉地圖編輯器.bat' '開啟地圖編輯器.vbs' '關閉地圖編輯器.vbs'
+git add .gitignore scripts 'start-map-editor.bat' 'stop-map-editor.bat' '開啟地圖編輯器.vbs' '關閉地圖編輯器.vbs'
 git commit -m "feat: add Windows editor launcher"
 ```
 
