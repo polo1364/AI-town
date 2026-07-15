@@ -31,6 +31,16 @@ describe('cafe asset pack', () => {
     for (const id of directionalIds) {
       expect(Object.keys(getAsset(id).directionalSources ?? {}).sort()).toEqual(['0', '180', '270', '90'])
     }
+
+    const registeredDirectionalIds = assets
+      .filter((asset) => asset.directionalSources !== undefined)
+      .map((asset) => asset.id)
+      .sort()
+
+    expect(registeredDirectionalIds).toEqual([...directionalIds].sort())
+    for (const asset of assets.filter((asset) => !directionalIds.includes(asset.id))) {
+      expect(asset.directionalSources).toBeUndefined()
+    }
   })
 
   it('keeps symmetric assets on their base source', () => {

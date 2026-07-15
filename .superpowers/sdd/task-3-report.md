@@ -73,3 +73,72 @@ Use case: stylized-concept. Asset type: four-view cafe game sprite sheet. Refere
 ## Commit
 
 - Intended commit: `feat: add four-direction cafe furniture`
+
+## Review correction (2026-07-15)
+
+### Rejection addressed
+
+- Regenerated all five affected sheets: counter, display case, machine, cabinet, and sofa.
+- Replaced 20 directional PNGs. No genuine object pixels were erased to hide clipping.
+- Removed all neighboring-cell fragments by extracting complete per-view alpha groups from the regenerated sheets.
+- Used one common scale factor per asset and centered every complete view into a 543 x 724 canvas. This keeps sofa front, sides, and back at the same real-world scale while allowing naturally narrower side views.
+- Strengthened the manifest test so the IDs discovered from `assets.filter(asset => asset.directionalSources !== undefined)` must exactly equal the eight-ID allowlist; every other asset is explicitly asserted to have no direction map.
+
+### Correction prompt and generated outputs
+
+The following exact prompt was issued once per affected asset through built-in `image_gen`, with `<SUBJECT>` replaced by the per-asset subject below and the matching existing base PNG supplied as the reference image:
+
+```text
+Use case: stylized-concept.
+Asset type: corrected four-view cafe game sprite sheet.
+Reference image: visual reference only; preserve the same <SUBJECT>, warm handcrafted detailed pixel art, materials, proportions, orthographic top-down game perspective, and upper-left lighting.
+Create exactly four equal rectangular panels in one horizontal row. Panel order left-to-right: 0/front, 90/right, 180/back, 270/left. Each is a separately rebuilt cardinal view, never a rotated bitmap.
+STRICT LAYOUT: center exactly one complete object inside each panel. Every object, including all protrusions and accessories, must stay inside the middle 70% safe zone of its panel with at least 15% blank green margin on all four sides. Use broad uninterrupted green gutters at every quarter boundary. Nothing may cross or touch a panel boundary. Keep front, side, back, and opposite side at consistent real-world scale; side views may be narrower naturally, but equal height and visual scale. Do not enlarge the front view.
+Backdrop: perfectly flat uniform solid #ff00ff chroma-key background across the whole sheet, no panel lines.
+Constraints: crisp complete silhouettes; no crop, no clipping, no neighboring fragments, no labels, numbers, arrows, text, watermark, cast/contact shadows, floor, gradient, texture, or magenta anywhere in the objects.
+```
+
+| Asset | Subject substitution | Built-in output |
+| --- | --- | --- |
+| counter | L-shaped cafe counter, walnut cabinetry, brass trim, cream stone top, pastry shelf | `C:\Users\User\.codex\generated_images\019f6631-a79f-7822-a1e6-ee0eb692ed5d\exec-f4cdd80b-17cf-4dea-ab9c-6c5b1d2798d0.png` |
+| display case | walnut and brass glass pastry display case | `C:\Users\User\.codex\generated_images\019f6631-a79f-7822-a1e6-ee0eb692ed5d\exec-4a5a4b97-d6c0-481a-8e4b-6cd5ddf3030b.png` |
+| machine | espresso machine workstation with separate grinder, walnut, dark green enamel and copper | `C:\Users\User\.codex\generated_images\019f6631-a79f-7822-a1e6-ee0eb692ed5d\exec-97749cd4-c756-44d8-b988-04b02599aa70.png` |
+| cabinet | low three-door walnut cafe cabinet with cream stone top, folded green cloth and jars | `C:\Users\User\.codex\generated_images\019f6631-a79f-7822-a1e6-ee0eb692ed5d\exec-f867a219-41f6-4ebe-8647-e09ee04996d7.png` |
+| sofa | two-seat green tufted velvet sofa with walnut frame and one ochre cushion | `C:\Users\User\.codex\generated_images\019f6631-a79f-7822-a1e6-ee0eb692ed5d\exec-cfcca61b-4409-4ffa-8049-1b1f3143c0ae.png` |
+
+The skill-required chroma helper was run against each full sheet with `--auto-key border --soft-matte --transparent-threshold 12 --opaque-threshold 220 --despill`. Complete per-view alpha groups were then safely cropped and placed into the final fixed canvas. Machine's detached grinder was deliberately grouped with its matching machine view before cropping.
+
+### Final alpha margin data
+
+Margins are `(left, top, right, bottom)` in pixels. The automated gate requires RGBA, transparent corners, a non-empty alpha bbox, and at least 20 px on every edge; the observed global minimum is 39 px.
+
+| Asset | 0 | 90 | 180 | 270 |
+| --- | --- | --- | --- | --- |
+| counter | 50,372,50,74 | 195,370,195,74 | 51,442,51,74 | 197,369,198,74 |
+| display case | 61,298,62,74 | 162,298,162,74 | 65,298,65,74 | 163,298,163,74 |
+| machine | 50,313,50,74 | 103,326,103,74 | 60,340,61,74 | 106,326,106,74 |
+| cabinet | 50,348,50,74 | 191,342,191,74 | 78,350,78,74 | 181,342,181,74 |
+| sofa | 50,341,50,74 | 177,331,178,74 | 69,394,69,74 | 178,332,179,74 |
+
+The same gate passed all 32 direction PNGs; unaffected assets also retain at least 39 px on all edges.
+
+### Original-size visual review
+
+All 20 regenerated final PNGs were opened with `view_image` at original resolution.
+
+- Counter: all four complete, centered, no edge contact; L-handedness and front/back details remain distinct.
+- Display case: front, narrow right, service back, and narrow left are complete; no fragments remain.
+- Machine: all four complete including grinder and projecting handles; no crop at any edge and no adjacent view fragments.
+- Cabinet: complete front/back and both narrow sides; jars and folded cloth stay attached to the correct view.
+- Sofa: front and back widths are consistent; both side views share the same height/scale; no right-edge crop or neighboring fragment.
+
+### Correction verification
+
+- Manifest test sensitivity RED: temporarily assigning a direction map to `cafe-round-table` caused the exact-ID allowlist assertion to fail with the unexpected ninth ID; the temporary production change was immediately reverted.
+- `python` alpha/margin gate: `32/32 passed; global minimum margin=39px`.
+- `npm test -- src/assets/manifest.test.ts`: 4/4 passed.
+- `npm run build`: exit 0; only the existing Vite chunk-size warning was emitted.
+
+### Follow-up commit
+
+- Intended commit: `fix: correct directional furniture sprite margins`
