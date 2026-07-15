@@ -78,6 +78,33 @@ describe('project validation', () => {
   })
 
   it.each([
+    ['PORTAL_OBJECT_MISSING', (value: MapProject) => value.scenes[1].objects = []],
+    ['PORTAL_METADATA_MISSING', (value: MapProject) => {
+      value.scenes[1].objects = [object({ id: 'orphan-door', assetId: 'portal' })]
+    }],
+    ['PORTAL_OBJECT_ASSET_INVALID', (value: MapProject) => {
+      value.scenes[1].objects = [object({ id: 'return', assetId: 'table', position: { x: 0, y: 0 } })]
+    }],
+    ['PORTAL_POSITION_MISMATCH', (value: MapProject) => {
+      value.scenes[1].objects = [object({ id: 'return', assetId: 'portal', position: { x: 2, y: 0 } })]
+    }],
+  ])('reports %s as an export-blocking portal pairing error', (code, mutate) => {
+    const value = project()
+    mutate(value)
+    expect(validateProject(value, assets)).toContainEqual(expect.objectContaining({ code, severity: 'error' }))
+  })
+
+  it('accepts valid reciprocal portal object and metadata pairs', () => {
+    const value = project()
+    value.scenes[0].portals = [{ id: 'enter', position: { x: 2, y: 0 }, targetSceneId: 'indoor', targetSpawnId: 'inside' }]
+    value.scenes[0].objects = [object({ id: 'enter', assetId: 'portal', position: { x: 2, y: 0 } })]
+    value.scenes[1].objects = [object({ id: 'return', assetId: 'portal', position: { x: 0, y: 0 } })]
+    expect(codes(value)).not.toEqual(expect.arrayContaining([
+      'PORTAL_OBJECT_MISSING', 'PORTAL_METADATA_MISSING', 'PORTAL_OBJECT_ASSET_INVALID', 'PORTAL_POSITION_MISMATCH',
+    ]))
+  })
+
+  it.each([
     ['spawn collision', (value: MapProject) => { value.scenes[0].objects.push(object({ position: { x: 0, y: 0 }, collision: [{ x: 0, y: 0, width: 1, height: 1 }] })) }, 'SPAWN_ON_COLLISION'],
     ['indoor missing return portal', (value: MapProject) => { value.scenes[1].portals = [] }, 'INDOOR_RETURN_PORTAL_MISSING'],
     ['off-map object', (value: MapProject) => { value.scenes[0].objects.push(object({ position: { x: 8, y: 0 } })) }, 'OBJECT_OFF_MAP'],

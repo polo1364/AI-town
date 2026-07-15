@@ -69,12 +69,29 @@ export function validateProject(
       }
     }
     for (const portal of scene.portals) {
+      const pairedObject = scene.objects.find(({ id }) => id === portal.id)
+      if (!pairedObject || !pairedObject.visible) {
+        issues.push({ severity: 'error', code: 'PORTAL_OBJECT_MISSING', message: `Portal render object is missing or hidden: ${portal.id}`, sceneId: scene.id })
+      } else {
+        const pairedAsset = assets.get(pairedObject.assetId)
+        if (pairedAsset?.category !== 'portal') {
+          issues.push({ severity: 'error', code: 'PORTAL_OBJECT_ASSET_INVALID', message: `Paired object is not a portal asset: ${portal.id}`, sceneId: scene.id, objectId: pairedObject.id })
+        }
+        if (pairedObject.position.x !== portal.position.x || pairedObject.position.y !== portal.position.y) {
+          issues.push({ severity: 'error', code: 'PORTAL_POSITION_MISMATCH', message: `Portal object and metadata positions differ: ${portal.id}`, sceneId: scene.id, objectId: pairedObject.id })
+        }
+      }
       if (!inScene(scene, portal.position)) {
         issues.push({ severity: 'error', code: 'PORTAL_OFF_MAP', message: `Portal is outside scene bounds: ${portal.id}`, sceneId: scene.id })
       }
       const target = scenes.get(portal.targetSceneId)
       if (!target || !target.spawnPoints.some((spawn) => spawn.id === portal.targetSpawnId)) {
         issues.push({ severity: 'error', code: 'PORTAL_TARGET_MISSING', message: `Portal target is missing: ${portal.id}`, sceneId: scene.id })
+      }
+    }
+    for (const object of scene.objects) {
+      if (assets.get(object.assetId)?.category === 'portal' && !scene.portals.some(({ id }) => id === object.id)) {
+        issues.push({ severity: 'error', code: 'PORTAL_METADATA_MISSING', message: `Portal metadata is missing: ${object.id}`, sceneId: scene.id, objectId: object.id })
       }
     }
     if (scene.kind === 'indoor' && !scene.portals.some((portal) => {

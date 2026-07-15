@@ -8,7 +8,7 @@ import { PropertyPanel } from '../panels/PropertyPanel'
 import { ValidationPanel } from '../panels/ValidationPanel'
 import { assets as assetManifest } from '../assets/manifest'
 import { getAsset } from '../assets/manifest'
-import { addObject, addPortal, addSpawnPoint, batchCommands } from '../editor/commands'
+import { addObject, addPortalPair, addSpawnPoint, batchCommands } from '../editor/commands'
 import { createSessionIdAllocator } from '../editor/sessionIds'
 import { validateProject } from '../validation/projectValidation'
 import { createAutosaveCoordinator, type AutosaveState } from '../persistence/autosaveCoordinator'
@@ -76,7 +76,7 @@ export default function App() {
         ? { action: 'interact', standAt: { x: position.x - 1, y: position.y }, facing: 'right' as const }
         : null,
     }
-    const commands = [addObject(scene.id, object)]
+    const commands = definition.category === 'portal' ? [] : [addObject(scene.id, object)]
     if (definition.category === 'portal') {
       const target = project.scenes.find(({ id }) => id !== scene.id)
       if (!target) return
@@ -88,7 +88,7 @@ export default function App() {
       if (scene.spawnPoints.length === 0) {
         commands.push(addSpawnPoint(scene.id, { id: currentSpawnId, position: { x: 2, y: 2 } }))
       }
-      commands.push(addPortal(scene.id, {
+      commands.push(addPortalPair(scene.id, object, {
         id: object.id, position, targetSceneId: target.id, targetSpawnId,
       }))
       const returnPosition = { x: 4, y: 2 }
@@ -98,8 +98,7 @@ export default function App() {
         name: `${definition.name} return`,
         position: returnPosition,
       }
-      commands.push(addObject(target.id, returnObject))
-      commands.push(addPortal(target.id, {
+      commands.push(addPortalPair(target.id, returnObject, {
         id: returnObject.id, position: returnPosition, targetSceneId: scene.id, targetSpawnId: currentSpawnId,
       }))
     }

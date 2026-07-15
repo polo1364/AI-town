@@ -193,31 +193,20 @@ export function addSpawnPoint(sceneId: string, spawn: SpawnPoint): EditorCommand
   }
 }
 
-export function addPortal(sceneId: string, portal: Portal): EditorCommand {
+export function addPortalPair(sceneId: string, object: MapObject, portal: Portal): EditorCommand {
+  if (object.id !== portal.id || object.position.x !== portal.position.x || object.position.y !== portal.position.y) {
+    throw new Error('Portal object and metadata must share ID and position')
+  }
   return {
-    label: 'Add portal',
+    label: 'Add portal pair',
     apply: (project) => updateScene(project, sceneId, (scene) => ({
-      ...scene, portals: [...scene.portals, portal],
+      ...scene, objects: [...scene.objects, object], portals: [...scene.portals, portal],
     })),
     revert: (project) => updateScene(project, sceneId, (scene) => ({
-      ...scene, portals: scene.portals.filter(({ id }) => id !== portal.id),
+      ...scene,
+      objects: scene.objects.filter(({ id }) => id !== object.id),
+      portals: scene.portals.filter(({ id }) => id !== portal.id),
     })),
-  }
-}
-
-export function movePortal(sceneId: string, portalId: string, from: HalfGridPoint, to: HalfGridPoint): EditorCommand {
-  const setPosition = (project: MapProject, position: HalfGridPoint) => updateScene(project, sceneId, (scene) => ({
-    ...scene,
-    portals: scene.portals.map((portal) => portal.id === portalId ? { ...portal, position: { ...position } } : portal),
-  }))
-  return { label: 'Move portal', apply: (project) => setPosition(project, to), revert: (project) => setPosition(project, from) }
-}
-
-export function deletePortal(sceneId: string, portal: Portal): EditorCommand {
-  return {
-    label: 'Delete portal',
-    apply: (project) => updateScene(project, sceneId, (scene) => ({ ...scene, portals: scene.portals.filter(({ id }) => id !== portal.id) })),
-    revert: (project) => updateScene(project, sceneId, (scene) => ({ ...scene, portals: [...scene.portals, portal] })),
   }
 }
 

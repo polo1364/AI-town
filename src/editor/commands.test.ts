@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { MapObject, MapProject } from '../domain/mapProject'
 import {
-  addPortal,
+  addPortalPair,
   addSpawnPoint,
   addObject,
   deleteObject,
@@ -65,11 +65,13 @@ describe('editor commands', () => {
 
   it('adds and reverts a linked portal', () => {
     const before = fixtureProject()
-    const command = addPortal('outdoor', {
+    const portalObject = { ...fixtureObject('door'), assetId: 'portal', position: { x: 4, y: 4 } }
+    const command = addPortalPair('outdoor', portalObject, {
       id: 'door', position: { x: 4, y: 4 }, targetSceneId: 'indoor', targetSpawnId: 'entry',
     })
     const after = command.apply(before)
     expect(after.scenes[0].portals[0]?.targetSceneId).toBe('indoor')
+    expect(after.scenes[0].objects[0]).toEqual(portalObject)
     expect(command.revert(after)).toEqual(before)
   })
 

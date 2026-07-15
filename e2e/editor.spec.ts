@@ -51,20 +51,26 @@ test('keeps 100x100 terrain and 500 objects responsive', async ({ page }, testIn
     position: { x: 4 + (index % 40) * 4, y: 8 + Math.floor(index / 40) * 4 },
     layerId: 'objects', visible: true, locked: false, collision: [], interaction: null,
   }))
-  const scene = (id: string, kind: 'outdoor' | 'indoor') => ({
+  const scene = (id: string, kind: 'outdoor' | 'indoor') => {
+    const portalObject = {
+      id: `${id}-portal`, assetId: 'portal', name: `${id} portal`, position: { x: 4, y: 2 },
+      layerId: 'objects', visible: true, locked: false, collision: [], interaction: null,
+    }
+    return ({
     id, name: kind === 'outdoor' ? 'Outdoor' : 'Indoor', kind, width: 100, height: 100,
     tileLayers: [{ id: 'terrain', name: 'Terrain', tiles: {} }],
-    objects: kind === 'outdoor' ? objects : [],
+    objects: kind === 'outdoor' ? [...objects.slice(0, -1), portalObject] : [portalObject],
     spawnPoints: [{ id: `${id}-spawn`, position: { x: 2, y: 2 } }],
     portals: [{
       id: `${id}-portal`, position: { x: 4, y: 2 },
       targetSceneId: kind === 'outdoor' ? 'indoor' : 'outdoor',
       targetSpawnId: kind === 'outdoor' ? 'indoor-spawn' : 'outdoor-spawn',
     }],
-  })
+    })
+  }
   const project = {
     schemaVersion: 1, projectId: 'benchmark', name: 'Benchmark', gridSize: 24,
-    assetPackIds: ['grass', 'house', 'table'], scenes: [scene('outdoor', 'outdoor'), scene('indoor', 'indoor')],
+    assetPackIds: ['grass', 'house', 'table', 'portal'], scenes: [scene('outdoor', 'outdoor'), scene('indoor', 'indoor')],
   }
   await page.goto('/')
   page.once('dialog', (dialog) => dialog.accept())

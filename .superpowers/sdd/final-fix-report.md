@@ -24,3 +24,12 @@ Initial focused RED: 4 failing tests / 43 total, one each for portal synchroniza
 
 - `beforeunload` is intentionally a warning only; browsers cannot guarantee asynchronous writes during unload.
 - Bundle-size warning predates and is outside this focused correctness change.
+
+## Portal invariant follow-up
+
+- Removed metadata-only public portal move/delete commands and replaced metadata-only add with atomic `addPortalPair`. Public editor commands now add, move, delete, restore, undo, and redo the same-ID object/metadata pair together.
+- Added export-blocking semantic codes: `PORTAL_OBJECT_MISSING`, `PORTAL_METADATA_MISSING`, `PORTAL_OBJECT_ASSET_INVALID`, and `PORTAL_POSITION_MISMATCH`.
+- TDD RED: four pairing validation tests failed for the expected missing codes. GREEN focused verification: 40/40 tests passed.
+- Final verification: 92/92 unit tests, build passed, 3/3 E2E passed in 5.0s, and `git diff --check` passed.
+- Latest benchmark: drag 42.1-143.5 ms, pan 62.4-112.8 ms, zoom 43.3-83.5 ms.
+- No architectural clarification is required; this follows the established same-ID pair invariant.
