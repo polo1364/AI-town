@@ -10,3 +10,5 @@ coverage/
 .map-editor.pid
 .map-editor.log
 .map-editor.error.log
+*.bak.*
+tmp/
