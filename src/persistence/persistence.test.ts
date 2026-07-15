@@ -4,6 +4,8 @@ import { deleteDB, openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { MapProject } from '../domain/mapProject'
+import { updateObject } from '../editor/commands'
+import { useEditorStore } from '../editor/editorStore'
 import { createAutosaveCoordinator } from './autosaveCoordinator'
 import { exportProject, importProject } from './projectFiles'
 import { loadProject, saveProject } from './projectRepository'
@@ -60,19 +62,6 @@ describe('project files', () => {
 })
 
 describe('project repository', () => {
-  it('loads a cardinal rotation saved through the repository', async () => {
-    const project = fixtureProject()
-    project.scenes[0].objects = [{
-      id: 'sofa', assetId: 'cafe-sofa', name: 'Sofa', position: { x: 2, y: 2 },
-      layerId: 'objects', visible: true, locked: false, collision: [], interaction: null, rotation: 90,
-    }]
-
-    await saveProject(project)
-
-    const loaded = await loadProject(project.projectId)
-    expect(loaded?.scenes[0].objects[0].rotation).toBe(90)
-  })
-
   it('validates before writing', async () => {
     await expect(saveProject({ ...fixtureProject(), schemaVersion: 99 } as unknown as MapProject))
       .rejects.toThrow('Unsupported map project')
@@ -104,6 +93,38 @@ describe('project repository', () => {
 })
 
 describe('autosave coordinator', () => {
+  it('persists and reloads the rotation snapshot produced by an editor command', async () => {
+    vi.useFakeTimers()
+    const project = fixtureProject()
+    project.scenes[0].objects = [{
+      id: 'sofa', assetId: 'cafe-sofa', name: 'Sofa', position: { x: 2, y: 2 },
+      layerId: 'objects', visible: true, locked: false, collision: [], interaction: null, rotation: 0,
+    }]
+    useEditorStore.getState().loadProject(project)
+    const autosaveSnapshots: MapProject[] = []
+    const coordinator = createAutosaveCoordinator(async (snapshot) => {
+      autosaveSnapshots.push(snapshot)
+    })
+    const unsubscribe = useEditorStore.subscribe((state, previousState) => {
+      if (state.project !== previousState.project) coordinator.schedule(state.project)
+    })
+
+    useEditorStore.getState().execute(
+      updateObject('outdoor', 'sofa', { rotation: 0 }, { rotation: 90 }),
+    )
+    await vi.advanceTimersByTimeAsync(500)
+    unsubscribe()
+
+    const autosaveSnapshot = autosaveSnapshots[0]
+    expect(autosaveSnapshot).toBeDefined()
+    if (!autosaveSnapshot) throw new Error('Autosave did not capture a project')
+    expect(autosaveSnapshot.scenes[0].objects[0].rotation).toBe(90)
+    vi.useRealTimers()
+    await saveProject(autosaveSnapshot)
+    const loaded = await loadProject(project.projectId)
+    expect(loaded?.scenes[0].objects[0].rotation).toBe(90)
+  })
+
   it('flushes the latest debounced snapshot during controlled teardown', async () => {
     vi.useFakeTimers()
     const save = vi.fn(async () => undefined)
