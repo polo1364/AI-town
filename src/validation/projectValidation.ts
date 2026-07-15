@@ -1,5 +1,6 @@
 import { assets as builtInAssets, type AssetDefinition } from '../assets/manifest'
 import type { HalfGridPoint, MapProject, MapScene } from '../domain/mapProject'
+import { rotatedBounds } from '../domain/rotation'
 import { buildWalkGrid, findPath } from '../preview/navigation'
 
 export type ValidationSeverity = 'error' | 'warning'
@@ -52,8 +53,13 @@ export function validateProject(
       if (!asset) issues.push({ severity: 'warning', code: 'ASSET_MISSING', message: `Asset not found: ${object.assetId}`, sceneId: scene.id, objectId: object.id })
       const width = asset?.sizeInHalfGrid.width ?? 1
       const height = asset?.sizeInHalfGrid.height ?? 1
-      const origin = { x: object.position.x - (asset?.anchor.x ?? 0), y: object.position.y - (asset?.anchor.y ?? 0) }
-      if (origin.x < 0 || origin.y < 0 || origin.x + width > grid.width || origin.y + height > grid.height) {
+      const bounds = rotatedBounds(width, height, asset?.anchor ?? { x: 0, y: 0 }, object.rotation)
+      if (
+        object.position.x + bounds.x < 0
+        || object.position.y + bounds.y < 0
+        || object.position.x + bounds.x + bounds.width > grid.width
+        || object.position.y + bounds.y + bounds.height > grid.height
+      ) {
         issues.push({ severity: 'error', code: 'OBJECT_OFF_MAP', message: `Object is outside scene bounds: ${object.name}`, sceneId: scene.id, objectId: object.id })
       }
       if (object.interaction) {

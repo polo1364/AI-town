@@ -77,6 +77,13 @@ describe('project validation', () => {
     expect(codes(value)).toEqual(expect.arrayContaining(['SPAWN_OFF_MAP', 'PORTAL_OFF_MAP']))
   })
 
+  it('uses rotated non-square asset bounds for off-map validation', () => {
+    const value = project()
+    value.scenes[0].objects.push(object({ position: { x: 5, y: 3 }, rotation: 90 }))
+
+    expect(codes(value)).not.toContain('OBJECT_OFF_MAP')
+  })
+
   it.each([
     ['PORTAL_OBJECT_MISSING', (value: MapProject) => value.scenes[1].objects = []],
     ['PORTAL_METADATA_MISSING', (value: MapProject) => {

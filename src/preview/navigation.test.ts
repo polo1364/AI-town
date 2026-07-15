@@ -41,6 +41,26 @@ describe('navigation', () => {
     expect(grid.walkable[2][2]).toBe(true)
   })
 
+  it('rotates a horizontal collision into vertical blocked cells', () => {
+    const rotatedManifest = [{
+      ...manifest[0],
+      sizeInHalfGrid: { width: 4, height: 2 },
+      anchor: { x: 2, y: 2 },
+      defaultCollision: [{ x: 0, y: 1, width: 4, height: 1 }],
+    }]
+    const rotatedScene = scene()
+    rotatedScene.width = 3
+    rotatedScene.height = 3
+    rotatedScene.objects[0].position = { x: 2, y: 2 }
+    rotatedScene.objects[0].rotation = 90
+
+    const grid = buildWalkGrid(rotatedScene, rotatedManifest)
+
+    expect([0, 1, 2, 3].map((y) => grid.walkable[y][2])).toEqual([false, false, false, false])
+    expect(grid.walkable[2][1]).toBe(true)
+    expect(grid.walkable[2][3]).toBe(true)
+  })
+
   it('finds a deterministic shortest four-direction path and reports visited cells', () => {
     const grid = {
       width: 3, height: 3,
