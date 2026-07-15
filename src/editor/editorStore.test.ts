@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { MapObject, MapProject } from '../domain/mapProject'
 import { updateObject } from './commands'
+import { exportProject } from '../persistence/projectFiles'
+import { validateProject } from '../validation/projectValidation'
 import { useEditorStore } from './editorStore'
 
 const table: MapObject = {
@@ -62,6 +64,26 @@ describe('editor history', () => {
 })
 
 describe('drag preview', () => {
+  it('keeps a paired portal visible and saved at the same position through drag undo and redo', () => {
+    const value = fixtureProject()
+    value.scenes[0].spawnPoints = [{ id: 'out-spawn', position: { x: 2, y: 2 } }]
+    value.scenes[1].spawnPoints = [{ id: 'in-spawn', position: { x: 2, y: 2 } }]
+    value.scenes[1].objects = [{ ...table, id: 'door', assetId: 'portal' }]
+    value.scenes[1].portals = [{ id: 'door', position: { x: 2, y: 2 }, targetSceneId: 'outdoor', targetSpawnId: 'out-spawn' }]
+    value.scenes[0].objects = [{ ...table, id: 'return-door', assetId: 'portal', position: { x: 4, y: 2 } }]
+    value.scenes[0].portals = [{ id: 'return-door', position: { x: 4, y: 2 }, targetSceneId: 'indoor', targetSpawnId: 'in-spawn' }]
+    useEditorStore.getState().loadProject(value)
+    useEditorStore.getState().setActiveScene('indoor')
+    useEditorStore.getState().previewObjectMove('door', { x: 6, y: 4 })
+    useEditorStore.getState().commitObjectMove('indoor', 'door', { x: 2, y: 2 }, { x: 6, y: 4 })
+    useEditorStore.getState().undo()
+    expect(useEditorStore.getState().project.scenes[1].portals[0].position).toEqual({ x: 2, y: 2 })
+    useEditorStore.getState().redo()
+    const saved = JSON.parse(exportProject(useEditorStore.getState().project)) as MapProject
+    expect(saved.scenes[1].objects[0].position).toEqual(saved.scenes[1].portals[0].position)
+    expect(saved.scenes[0].portals[0].targetSpawnId).toBe('in-spawn')
+    expect(validateProject(saved).filter(({ code }) => code === 'PORTAL_TARGET_MISSING')).toEqual([])
+  })
   it('keeps pointer moves transient and commits pointer-up as one command', () => {
     const store = useEditorStore.getState()
     store.setActiveScene('indoor')

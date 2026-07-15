@@ -11,8 +11,8 @@ const collisionRectSchema = z
   .object({
     x: z.number().int(),
     y: z.number().int(),
-    width: z.number().int(),
-    height: z.number().int(),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
   })
   .strict()
 
@@ -42,8 +42,8 @@ const mapSceneSchema = z
     id: z.string(),
     name: z.string(),
     kind: z.enum(['outdoor', 'indoor']),
-    width: z.number().positive(),
-    height: z.number().positive(),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
     tileLayers: z.array(
       z
         .object({

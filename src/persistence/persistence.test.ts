@@ -91,6 +91,16 @@ describe('project repository', () => {
 })
 
 describe('autosave coordinator', () => {
+  it('flushes the latest debounced snapshot during controlled teardown', async () => {
+    vi.useFakeTimers()
+    const save = vi.fn(async () => undefined)
+    const coordinator = createAutosaveCoordinator(save)
+    coordinator.schedule(fixtureProject('Latest'))
+    await coordinator.flush()
+    expect(save).toHaveBeenCalledOnce()
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Latest' }))
+    expect(coordinator.hasUnsavedChanges()).toBe(false)
+  })
   it('debounces committed projects for 500ms', async () => {
     vi.useFakeTimers()
     const save = vi.fn(async () => undefined)

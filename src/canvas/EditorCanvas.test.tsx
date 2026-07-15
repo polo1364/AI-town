@@ -89,11 +89,16 @@ import {
 } from './terrainTools'
 import { snapToHalfGrid } from './EditorCanvas'
 import { EditorCanvas } from './EditorCanvas'
+import { groupOriginToObjectPosition } from './ObjectLayer'
 
 describe('canvas coordinates and assets', () => {
   it('snaps pixels to integer half-grid coordinates', () => {
     expect(snapToHalfGrid(31, 24)).toBe(3)
     expect(snapToHalfGrid(-7, 24)).toBe(-1)
+  })
+
+  it('restores a non-zero asset anchor when converting a dragged group origin', () => {
+    expect(groupOriginToObjectPosition({ x: 24, y: 36 }, { x: 2, y: 1 }, 24)).toEqual({ x: 4, y: 4 })
   })
 
   it('returns a safe placeholder for an unknown asset', () => {

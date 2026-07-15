@@ -16,6 +16,15 @@ interface ObjectLayerProps {
 
 const pixelsToHalfGrid = (value: number, gridSize: number) => Math.round(value / (gridSize / 2))
 
+export const groupOriginToObjectPosition = (
+  origin: HalfGridPoint,
+  anchor: HalfGridPoint,
+  gridSize: number,
+): HalfGridPoint => ({
+  x: pixelsToHalfGrid(origin.x, gridSize) + anchor.x,
+  y: pixelsToHalfGrid(origin.y, gridSize) + anchor.y,
+})
+
 function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, onSelect }: {
   object: MapObject
   gridSize: number
@@ -29,10 +38,8 @@ function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, on
   const halfGrid = gridSize / 2
   const width = asset.sizeInHalfGrid.width * halfGrid
   const height = asset.sizeInHalfGrid.height * halfGrid
-  const snappedPosition = (event: Konva.KonvaEventObject<DragEvent>): HalfGridPoint => ({
-    x: pixelsToHalfGrid(event.target.x(), gridSize),
-    y: pixelsToHalfGrid(event.target.y(), gridSize),
-  })
+  const snappedPosition = (event: Konva.KonvaEventObject<DragEvent>): HalfGridPoint =>
+    groupOriginToObjectPosition({ x: event.target.x(), y: event.target.y() }, asset.anchor, gridSize)
 
   return (
     <Group

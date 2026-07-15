@@ -76,6 +76,16 @@ export function createAutosaveCoordinator(
       pendingDue = pending !== null
       await persistPending()
     },
+    async flush() {
+      if (timer) {
+        clearTimeout(timer)
+        timer = null
+      }
+      pendingDue = pending !== null
+      if (inFlight) await inFlight
+      await persistPending()
+    },
+    hasUnsavedChanges: () => pending !== null || inFlight !== null,
     getState: () => state,
     dispose() {
       if (timer) clearTimeout(timer)

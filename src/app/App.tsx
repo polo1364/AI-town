@@ -89,10 +89,18 @@ export default function App() {
         commands.push(addSpawnPoint(scene.id, { id: currentSpawnId, position: { x: 2, y: 2 } }))
       }
       commands.push(addPortal(scene.id, {
-        id: sessionIdsRef.current.next(`portal-${scene.id}`), position, targetSceneId: target.id, targetSpawnId,
+        id: object.id, position, targetSceneId: target.id, targetSpawnId,
       }))
+      const returnPosition = { x: 4, y: 2 }
+      const returnObject = {
+        ...object,
+        id: sessionIdsRef.current.next(`portal-${target.id}`),
+        name: `${definition.name} return`,
+        position: returnPosition,
+      }
+      commands.push(addObject(target.id, returnObject))
       commands.push(addPortal(target.id, {
-        id: sessionIdsRef.current.next(`portal-${target.id}`), position: { x: 4, y: 2 }, targetSceneId: scene.id, targetSpawnId: currentSpawnId,
+        id: returnObject.id, position: returnPosition, targetSceneId: scene.id, targetSpawnId: currentSpawnId,
       }))
     }
     execute(batchCommands(`Add ${definition.name}`, commands))
@@ -129,7 +137,18 @@ export default function App() {
     }
   }, [autosave, project])
 
-  useEffect(() => () => autosave.dispose(), [autosave])
+  useEffect(() => {
+    const warnIfUnsaved = (event: BeforeUnloadEvent) => {
+      if (!autosave.hasUnsavedChanges()) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warnIfUnsaved)
+    return () => {
+      window.removeEventListener('beforeunload', warnIfUnsaved)
+      void autosave.flush().finally(() => autosave.dispose())
+    }
+  }, [autosave])
 
   useEffect(() => {
     if (drawer) {

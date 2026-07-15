@@ -34,6 +34,15 @@ describe('mapProjectSchema', () => {
     expect(mapProjectSchema.safeParse(project).success).toBe(false)
   })
 
+  it('rejects fractional scene dimensions and non-positive collision sizes', () => {
+    const project = createEmptyProject('Demo')
+    project.scenes[0].width = 1.5
+    expect(mapProjectSchema.safeParse(project).success).toBe(false)
+    project.scenes[0].width = 20
+    project.scenes[0].objects.push({ id: 'bad', assetId: 'table', name: 'Bad', position: { x: 0, y: 0 }, layerId: 'objects', visible: true, locked: false, collision: [{ x: 0, y: 0, width: 0, height: 1 }], interaction: null })
+    expect(mapProjectSchema.safeParse(project).success).toBe(false)
+  })
+
   it('rejects unknown keys', () => {
     const project = { ...createEmptyProject('Demo'), unexpected: true }
 

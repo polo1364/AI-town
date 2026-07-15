@@ -62,11 +62,16 @@ export function validateProject(
       }
     }
     for (const spawn of scene.spawnPoints) {
-      if (inScene(scene, spawn.position) && !grid.walkable[spawn.position.y][spawn.position.x]) {
+      if (!inScene(scene, spawn.position)) {
+        issues.push({ severity: 'error', code: 'SPAWN_OFF_MAP', message: `Spawn is outside scene bounds: ${spawn.id}`, sceneId: scene.id })
+      } else if (!grid.walkable[spawn.position.y][spawn.position.x]) {
         issues.push({ severity: 'error', code: 'SPAWN_ON_COLLISION', message: `Spawn is on a collision: ${spawn.id}`, sceneId: scene.id })
       }
     }
     for (const portal of scene.portals) {
+      if (!inScene(scene, portal.position)) {
+        issues.push({ severity: 'error', code: 'PORTAL_OFF_MAP', message: `Portal is outside scene bounds: ${portal.id}`, sceneId: scene.id })
+      }
       const target = scenes.get(portal.targetSceneId)
       if (!target || !target.spawnPoints.some((spawn) => spawn.id === portal.targetSpawnId)) {
         issues.push({ severity: 'error', code: 'PORTAL_TARGET_MISSING', message: `Portal target is missing: ${portal.id}`, sceneId: scene.id })

@@ -70,6 +70,13 @@ describe('project validation', () => {
     expect(codes(value)).toContain('DUPLICATE_ID')
   })
 
+  it('reports off-map spawn and portal positions', () => {
+    const value = project()
+    value.scenes[0].spawnPoints[0].position = { x: 8, y: 0 }
+    value.scenes[1].portals[0].position = { x: -1, y: 0 }
+    expect(codes(value)).toEqual(expect.arrayContaining(['SPAWN_OFF_MAP', 'PORTAL_OFF_MAP']))
+  })
+
   it.each([
     ['spawn collision', (value: MapProject) => { value.scenes[0].objects.push(object({ position: { x: 0, y: 0 }, collision: [{ x: 0, y: 0, width: 1, height: 1 }] })) }, 'SPAWN_ON_COLLISION'],
     ['indoor missing return portal', (value: MapProject) => { value.scenes[1].portals = [] }, 'INDOOR_RETURN_PORTAL_MISSING'],

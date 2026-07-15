@@ -46,7 +46,10 @@ function updateObjectById(
 
     const objects = [...scene.objects]
     objects[objectIndex] = { ...objects[objectIndex], ...changes }
-    return { ...scene, objects }
+    const portals = scene.portals.map((portal) => portal.id === objectId && changes.position
+      ? { ...portal, position: { ...changes.position } }
+      : portal)
+    return { ...scene, objects, portals }
   })
 }
 
@@ -202,15 +205,43 @@ export function addPortal(sceneId: string, portal: Portal): EditorCommand {
   }
 }
 
+export function movePortal(sceneId: string, portalId: string, from: HalfGridPoint, to: HalfGridPoint): EditorCommand {
+  const setPosition = (project: MapProject, position: HalfGridPoint) => updateScene(project, sceneId, (scene) => ({
+    ...scene,
+    portals: scene.portals.map((portal) => portal.id === portalId ? { ...portal, position: { ...position } } : portal),
+  }))
+  return { label: 'Move portal', apply: (project) => setPosition(project, to), revert: (project) => setPosition(project, from) }
+}
+
+export function deletePortal(sceneId: string, portal: Portal): EditorCommand {
+  return {
+    label: 'Delete portal',
+    apply: (project) => updateScene(project, sceneId, (scene) => ({ ...scene, portals: scene.portals.filter(({ id }) => id !== portal.id) })),
+    revert: (project) => updateScene(project, sceneId, (scene) => ({ ...scene, portals: [...scene.portals, portal] })),
+  }
+}
+
 export function deleteObject(
   sceneId: string,
   object: MapObject,
   objectIndex: number,
 ): EditorCommand {
+  let pairedPortal: Portal | undefined
   return {
     label: 'Delete object',
-    apply: (project) => removeObject(project, sceneId, object.id, objectIndex),
-    revert: (project) => insertObject(project, sceneId, object, objectIndex),
+    apply: (project) => {
+      const scene = project.scenes.find(({ id }) => id === sceneId)
+      pairedPortal = scene?.portals.find(({ id }) => id === object.id)
+      return updateScene(removeObject(project, sceneId, object.id, objectIndex), sceneId, (nextScene) => ({
+        ...nextScene, portals: nextScene.portals.filter(({ id }) => id !== object.id),
+      }))
+    },
+    revert: (project) => updateScene(insertObject(project, sceneId, object, objectIndex), sceneId, (scene) => ({
+      ...scene,
+      portals: pairedPortal && !scene.portals.some(({ id }) => id === pairedPortal!.id)
+        ? [...scene.portals, pairedPortal]
+        : scene.portals,
+    })),
   }
 }
 

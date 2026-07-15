@@ -72,6 +72,21 @@ describe('editor commands', () => {
     expect(after.scenes[0].portals[0]?.targetSceneId).toBe('indoor')
     expect(command.revert(after)).toEqual(before)
   })
+
+  it('moves and deletes a paired portal atomically with its render object', () => {
+    const before = fixtureProject()
+    const portalObject = fixtureObject('door')
+    portalObject.assetId = 'portal'
+    before.scenes[0].objects.push(portalObject)
+    before.scenes[0].portals.push({ id: 'door', position: { x: 2, y: 2 }, targetSceneId: 'indoor', targetSpawnId: 'spawn' })
+    const moved = moveObject('outdoor', 'door', { x: 2, y: 2 }, { x: 6, y: 4 }).apply(before)
+    expect(moved.scenes[0].portals[0].position).toEqual({ x: 6, y: 4 })
+    const deleted = deleteObject('outdoor', portalObject, 0).apply(moved)
+    expect(deleted.scenes[0].portals).toHaveLength(0)
+    expect(deleteObject('outdoor', portalObject, 0).apply(moved).scenes[0].portals).toHaveLength(0)
+    const deletion = deleteObject('outdoor', { ...portalObject, position: { x: 6, y: 4 } }, 0)
+    expect(deletion.revert(deletion.apply(moved))).toEqual(moved)
+  })
   it('records a drag as one reversible immutable command', () => {
     const before = fixtureProject()
     const command = moveObject('indoor', 'table', { x: 8, y: 10 }, { x: 12, y: 10 })

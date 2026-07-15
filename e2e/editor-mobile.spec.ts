@@ -8,9 +8,9 @@ test('uses touch-sized drawers and keeps the canvas visible', async ({ page }) =
   await page.goto('/')
   await expect(page.locator('.desktop-panel').first()).toBeHidden()
 
+  const requiredPrimaryControls = ['Outdoor', 'Indoor', 'Export', 'brush', 'rectangle', 'fill', 'erase']
   const primaryControls = page.locator('.editor-toolbar button:visible, .canvas-tools button:visible')
-  const expectedPrimaryCount = await page.locator('.editor-toolbar button:visible, .canvas-tools button:visible').count()
-  expect(await primaryControls.count()).toBe(expectedPrimaryCount)
+  for (const name of requiredPrimaryControls) await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   for (let index = 0; index < await primaryControls.count(); index += 1) {
     const control = primaryControls.nth(index)
     const label = await control.getAttribute('aria-label') ?? (await control.textContent())?.trim() ?? `primary control ${index}`
@@ -35,7 +35,9 @@ test('uses touch-sized drawers and keeps the canvas visible', async ({ page }) =
   await expect(page.locator('.konvajs-content canvas').last()).toBeVisible()
 
   await page.locator('.mobile-panel-actions button').nth(1).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
   const propertyDrawerControls = page.locator('.drawer button:visible')
+  expect(await propertyDrawerControls.count()).toBeGreaterThan(0)
   for (let index = 0; index < await propertyDrawerControls.count(); index += 1) {
     const box = await propertyDrawerControls.nth(index).boundingBox()
     expect(box?.width).toBeGreaterThanOrEqual(44)
