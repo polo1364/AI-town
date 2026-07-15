@@ -2,6 +2,8 @@ export type SceneKind = 'outdoor' | 'indoor'
 
 export type HalfGridPoint = { x: number; y: number }
 
+export type CardinalRotation = 0 | 90 | 180 | 270
+
 export type CollisionRect = {
   x: number
   y: number
@@ -23,6 +25,7 @@ export interface MapObject {
     standAt: HalfGridPoint
     facing: 'up' | 'down' | 'left' | 'right'
   }
+  rotation: CardinalRotation
 }
 
 export interface MapScene {

@@ -54,12 +54,12 @@ test('keeps 100x100 terrain and 500 objects responsive', async ({ page }, testIn
   const objects = Array.from({ length: 500 }, (_, index) => ({
     id: `object-${index}`, assetId: index === 0 ? 'table' : 'house', name: `Object ${index}`,
     position: { x: 4 + (index % 40) * 4, y: 8 + Math.floor(index / 40) * 4 },
-    layerId: 'objects', visible: true, locked: false, collision: [], interaction: null,
+    layerId: 'objects', visible: true, locked: false, collision: [], interaction: null, rotation: 0,
   }))
   const scene = (id: string, kind: 'outdoor' | 'indoor') => {
     const portalObject = {
       id: `${id}-portal`, assetId: 'portal', name: `${id} portal`, position: { x: 4, y: 2 },
-      layerId: 'objects', visible: true, locked: false, collision: [], interaction: null,
+      layerId: 'objects', visible: true, locked: false, collision: [], interaction: null, rotation: 0,
     }
     return ({
     id, name: kind === 'outdoor' ? 'Outdoor' : 'Indoor', kind, width: 100, height: 100,

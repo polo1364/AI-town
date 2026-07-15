@@ -17,6 +17,38 @@ describe('createEmptyProject', () => {
 })
 
 describe('mapProjectSchema', () => {
+  const validProject = createEmptyProject('Demo')
+  validProject.scenes[0].objects.push({
+    id: 'table-1',
+    assetId: 'table',
+    name: 'Table',
+    position: { x: 0, y: 0 },
+    layerId: 'objects',
+    visible: true,
+    locked: false,
+    collision: [],
+    interaction: null,
+    rotation: 0,
+  })
+
+  it('normalizes missing legacy rotation to zero', () => {
+    const legacy = structuredClone(validProject) as unknown as { scenes: { objects: Record<string, unknown>[] }[] }
+    delete legacy.scenes[0].objects[0].rotation
+    expect(mapProjectSchema.parse(legacy).scenes[0].objects[0].rotation).toBe(0)
+  })
+
+  it.each([0, 90, 180, 270] as const)('accepts cardinal rotation %i', (rotation) => {
+    const value = structuredClone(validProject)
+    value.scenes[0].objects[0].rotation = rotation
+    expect(mapProjectSchema.safeParse(value).success).toBe(true)
+  })
+
+  it('rejects non-cardinal rotation', () => {
+    const value = structuredClone(validProject) as unknown as { scenes: { objects: { rotation: number }[] }[] }
+    value.scenes[0].objects[0].rotation = 45
+    expect(mapProjectSchema.safeParse(value).success).toBe(false)
+  })
+
   it('rejects fractional half-grid coordinates', () => {
     const project = createEmptyProject('Demo')
     project.scenes[0].spawnPoints.push({
@@ -39,7 +71,7 @@ describe('mapProjectSchema', () => {
     project.scenes[0].width = 1.5
     expect(mapProjectSchema.safeParse(project).success).toBe(false)
     project.scenes[0].width = 20
-    project.scenes[0].objects.push({ id: 'bad', assetId: 'table', name: 'Bad', position: { x: 0, y: 0 }, layerId: 'objects', visible: true, locked: false, collision: [{ x: 0, y: 0, width: 0, height: 1 }], interaction: null })
+    project.scenes[0].objects.push({ id: 'bad', assetId: 'table', name: 'Bad', position: { x: 0, y: 0 }, layerId: 'objects', visible: true, locked: false, collision: [{ x: 0, y: 0, width: 0, height: 1 }], interaction: null, rotation: 0 })
     expect(mapProjectSchema.safeParse(project).success).toBe(false)
   })
 

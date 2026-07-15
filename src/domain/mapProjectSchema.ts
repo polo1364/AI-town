@@ -34,6 +34,7 @@ const mapObjectSchema = z
       })
       .strict()
       .nullable(),
+    rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0),
   })
   .strict()
 

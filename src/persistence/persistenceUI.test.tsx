@@ -19,7 +19,7 @@ function fixtureProject(name = 'Fixture'): MapProject {
   return {
     schemaVersion: 1, projectId: 'project-1', name, gridSize: 24, assetPackIds: [],
     scenes: [
-      { id: 'outdoor', name: 'Outdoor', kind: 'outdoor', width: 20, height: 15, tileLayers: [], objects: [{ id: 'table', assetId: 'table', name: 'Table', position: { x: 2, y: 2 }, layerId: 'objects', visible: true, locked: false, collision: [], interaction: null }], spawnPoints: [], portals: [] },
+      { id: 'outdoor', name: 'Outdoor', kind: 'outdoor', width: 20, height: 15, tileLayers: [], objects: [{ id: 'table', assetId: 'table', name: 'Table', position: { x: 2, y: 2 }, layerId: 'objects', visible: true, locked: false, collision: [], interaction: null, rotation: 0 }], spawnPoints: [], portals: [] },
       { id: 'indoor', name: 'Indoor', kind: 'indoor', width: 20, height: 15, tileLayers: [], objects: [], spawnPoints: [], portals: [] },
     ],
   }

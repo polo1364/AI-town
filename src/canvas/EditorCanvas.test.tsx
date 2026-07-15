@@ -167,7 +167,7 @@ function fixtureProject(locked = false): MapProject {
         tileLayers: [{ id: 'ground', name: 'Ground', tiles: { '0,0': 'grass' } }],
         objects: [{
           id: 'table', assetId: 'table', name: 'Table', position: { x: 2, y: 2 },
-          layerId: 'objects', visible: true, locked, collision: [], interaction: null,
+          layerId: 'objects', visible: true, locked, collision: [], interaction: null, rotation: 0,
         }],
         spawnPoints: [], portals: [],
       },

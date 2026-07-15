@@ -21,7 +21,7 @@ describe('session ID allocator', () => {
   it('keeps IDs unique through non-tail delete, add, undo, and redo', () => {
     const object = (id: string) => ({
       id, assetId: 'house', name: id, position: { x: 2, y: 2 }, layerId: 'objects',
-      visible: true, locked: false, collision: [], interaction: null,
+      visible: true, locked: false, collision: [], interaction: null, rotation: 0 as const,
     })
     const project = {
       schemaVersion: 1 as const, projectId: 'ids', name: 'IDs', gridSize: 24 as const, assetPackIds: ['house'],

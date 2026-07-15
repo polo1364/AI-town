@@ -20,6 +20,7 @@ function cafeObject(
     locked: options.locked ?? false,
     collision: getAsset(assetId).defaultCollision.map((rect) => ({ ...rect })),
     interaction: options.interaction ?? null,
+    rotation: 0,
   }
 }
 

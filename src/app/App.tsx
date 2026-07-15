@@ -74,6 +74,7 @@ export default function App() {
       interaction: definition.category === 'interaction'
         ? { action: 'interact', standAt: { x: position.x - 1, y: position.y }, facing: 'right' as const }
         : null,
+      rotation: 0 as const,
     }
     const commands = definition.category === 'portal' ? [] : [addObject(scene.id, object)]
     if (definition.category === 'portal') {

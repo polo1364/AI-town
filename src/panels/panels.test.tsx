@@ -56,6 +56,7 @@ function fixtureProject(): MapProject {
           locked: false,
           collision: [],
           interaction: null,
+          rotation: 0,
         }],
         spawnPoints: [],
         portals: [],

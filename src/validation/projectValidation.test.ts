@@ -6,7 +6,7 @@ import { validateProject } from './projectValidation'
 
 const object = (patch: Partial<MapObject> = {}): MapObject => ({
   id: 'object-1', assetId: 'table', name: 'Table', position: { x: 2, y: 2 },
-  layerId: 'objects', visible: true, locked: false, collision: [], interaction: null,
+  layerId: 'objects', visible: true, locked: false, collision: [], interaction: null, rotation: 0,
   ...patch,
 })
 

@@ -15,7 +15,7 @@ const scene = (collision: MapScene['objects'][number]['collision'] = []): MapSce
   tileLayers: [], spawnPoints: [], portals: [],
   objects: [{
     id: 'wall-1', assetId: 'wall', name: 'Wall', position: { x: 1, y: 1 },
-    layerId: 'objects', visible: true, locked: false, collision, interaction: null,
+    layerId: 'objects', visible: true, locked: false, collision, interaction: null, rotation: 0,
   }],
 })
 

@@ -10,7 +10,7 @@ describe('ValidationPanel', () => {
     const project = createEmptyProject('Test')
     project.scenes[1].objects.push({
       id: 'table-1', assetId: 'table', name: 'Table', position: { x: 0, y: 0 },
-      layerId: 'objects', visible: true, locked: false, collision: [], interaction: null,
+      layerId: 'objects', visible: true, locked: false, collision: [], interaction: null, rotation: 0,
     })
     useEditorStore.getState().loadProject(project)
   })

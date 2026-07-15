@@ -23,6 +23,7 @@ function fixtureObject(id: string): MapObject {
     locked: false,
     collision: [],
     interaction: null,
+    rotation: 0,
   }
 }
 
