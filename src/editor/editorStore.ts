@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-import { createEmptyProject } from '../domain/mapProject'
+import { createCafeProject } from '../domain/cafeProject'
 import type { HalfGridPoint, MapProject } from '../domain/mapProject'
 import { moveObject } from './commands'
 import type { EditorCommand } from './commands'
@@ -32,8 +32,8 @@ interface EditorState {
 }
 
 export const useEditorStore = create<EditorState>((set) => ({
-  project: createEmptyProject('Untitled'),
-  activeSceneId: 'outdoor',
+  project: createCafeProject(),
+  activeSceneId: 'cafe-interior',
   selectedObjectId: null,
   past: [],
   future: [],
