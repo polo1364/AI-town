@@ -2,15 +2,16 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add safe double-click Windows BAT files that start the map editor, open the browser, and stop only the process tree started by this project.
+**Goal:** Add safe no-console-window VBS entry points backed by BAT/PowerShell helpers that start the map editor, open the browser, and stop only this project's process tree.
 
-**Architecture:** The start BAT validates Node/npm and delegates background launch plus readiness polling to PowerShell while persisting one PID. The stop BAT validates the recorded PID and its command line before terminating that process tree. Runtime PID/log artifacts are ignored by Git.
+**Architecture:** User-facing VBS files run internal BAT files with window style 0, so no cmd/PowerShell window remains visible. BAT delegates lifecycle logic to one PowerShell helper that validates Node/npm, persists one PID, polls readiness, and safely terminates only the recorded process tree.
 
 **Tech Stack:** Windows Batch, Windows PowerShell 5+, Node.js/npm, Vite
 
 ## Global Constraints
 
-- Files live at the project root and work when the path contains spaces.
+- User-facing `開啟地圖編輯器.vbs` and `關閉地圖編輯器.vbs` live at the root and run fully hidden.
+- Internal BAT files and PowerShell helper work when the path contains spaces.
 - Editor URL is exactly `http://localhost:5173`.
 - Vite binds `127.0.0.1:5173` with `--strictPort`.
 - Stop logic must never enumerate and terminate unrelated Node/npm/Vite processes.
@@ -23,6 +24,10 @@
 **Files:**
 - Create: `啟動地圖編輯器.bat`
 - Create: `關閉地圖編輯器.bat`
+- Create: `開啟地圖編輯器.vbs`
+- Create: `關閉地圖編輯器.vbs`
+- Create: `scripts/map-editor-launcher.ps1`
+- Create: `scripts/test-map-editor-launcher.ps1`
 - Modify: `.gitignore`
 
 **Interfaces:**
@@ -36,11 +41,21 @@ Run:
 ```powershell
 Test-Path '.\啟動地圖編輯器.bat'
 Test-Path '.\關閉地圖編輯器.bat'
+Test-Path '.\開啟地圖編輯器.vbs'
+Test-Path '.\關閉地圖編輯器.vbs'
 ```
 
-Expected: both return `False`.
+Expected: all return `False`.
 
-- [ ] **Step 2: Implement the start BAT**
+- [ ] **Step 2: Write and run the failing launcher contract test**
+
+Create `scripts/test-map-editor-launcher.ps1` to assert both VBS files use `WScript.Shell.Run(..., 0, ...)`, BAT files delegate only to the project helper, runtime files are ignored, and the helper exposes `-Action Start|Stop` plus a no-browser test switch. Run it before implementation; expected failure is missing launcher files.
+
+- [ ] **Step 3: Implement hidden VBS and internal BAT entry points**
+
+Both VBS files resolve their own directory and call the corresponding BAT through `WScript.Shell.Run` with the second argument exactly `0`. BAT files use `@echo off`, `pushd "%~dp0"`, and call `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0scripts\map-editor-launcher.ps1" -Action Start|Stop`.
+
+- [ ] **Step 4: Implement the PowerShell lifecycle helper**
 
 The BAT must `pushd "%~dp0"`, check `node` and `npm`, install dependencies only when `node_modules` is absent, validate an existing PID using `Get-CimInstance Win32_Process -Filter "ProcessId = $pid"`, and otherwise start:
 
@@ -50,11 +65,11 @@ $process = Start-Process -FilePath 'cmd.exe' -ArgumentList '/d','/s','/c','npm r
 
 Write `$process.Id` to `.map-editor.pid`, poll the exact URL for at most 30 seconds, then call `Start-Process 'http://localhost:5173'`. On failure, print the log location and exit nonzero.
 
-- [ ] **Step 3: Implement the stop BAT**
+- [ ] **Step 5: Implement safe stop in the same helper**
 
 Read the PID as an integer, fetch only that process with `Get-CimInstance`, and validate its command line contains both the resolved project path and `npm run dev` or that it is the exact recorded `cmd.exe` launcher. Stop its descendants by querying `Win32_Process` with `ParentProcessId = <recorded PID>`, then stop the recorded PID. Never query all Node processes by name. Remove PID after success or stale PID detection.
 
-- [ ] **Step 4: Ignore runtime files**
+- [ ] **Step 6: Ignore runtime files**
 
 Append exactly:
 
@@ -64,10 +79,10 @@ Append exactly:
 .map-editor.error.log
 ```
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 7: Commit**
 
 ```powershell
-git add .gitignore '啟動地圖編輯器.bat' '關閉地圖編輯器.bat'
+git add .gitignore scripts '啟動地圖編輯器.bat' '關閉地圖編輯器.bat' '開啟地圖編輯器.vbs' '關閉地圖編輯器.vbs'
 git commit -m "feat: add Windows editor launcher"
 ```
 
