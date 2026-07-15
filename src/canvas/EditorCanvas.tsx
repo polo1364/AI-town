@@ -124,7 +124,13 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
   }
 
   return (
-    <div className="editor-canvas" ref={containerRef}>
+    <div
+      className="editor-canvas"
+      data-object-count={scene.objects.length}
+      data-path-length={pathPreview.path?.length ?? 0}
+      data-path-status={pathPreview.path ? 'found' : 'none'}
+      ref={containerRef}
+    >
       <div aria-label="Terrain tools" className="canvas-tools" role="toolbar">
         {(['pan', 'brush', 'rectangle', 'erase', 'fill'] as const).map((candidate) => (
           <button

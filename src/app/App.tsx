@@ -9,6 +9,7 @@ import { ValidationPanel } from '../panels/ValidationPanel'
 import { assets as assetManifest } from '../assets/manifest'
 import { getAsset } from '../assets/manifest'
 import { addObject, addPortal, addSpawnPoint, batchCommands } from '../editor/commands'
+import { createSessionIdAllocator } from '../editor/sessionIds'
 import { validateProject } from '../validation/projectValidation'
 import { createAutosaveCoordinator, type AutosaveState } from '../persistence/autosaveCoordinator'
 import { exportProject, importProject } from '../persistence/projectFiles'
@@ -35,6 +36,7 @@ export default function App() {
   const drawerRef = useRef<HTMLElement>(null)
   const focusAfterCloseRef = useRef<HTMLElement | null>(null)
   const previousProjectRef = useRef(project)
+  const sessionIdsRef = useRef(createSessionIdAllocator([]))
   const autosave = useMemo(
     () => createAutosaveCoordinator(saveProject, setAutosaveState),
     [],
@@ -44,6 +46,11 @@ export default function App() {
     ...project.assetPackIds,
     ...project.scenes.flatMap((scene) => scene.objects.map(({ assetId }) => assetId)),
   ])), [project])
+  sessionIdsRef.current.reserve(project.scenes.flatMap((scene) => [
+    ...scene.objects.map(({ id }) => id),
+    ...scene.spawnPoints.map(({ id }) => id),
+    ...scene.portals.map(({ id }) => id),
+  ]))
   const addSelectedAsset = () => {
     if (!activeAssetId) return
     const scene = project.scenes.find(({ id }) => id === activeSceneId)
@@ -53,11 +60,11 @@ export default function App() {
     const position = { x: 2 + sequence * 2, y: 6 }
     if (definition.category === 'terrain') return
     if (definition.category === 'spawn') {
-      execute(addSpawnPoint(scene.id, { id: `${scene.id}-spawn-${sequence}`, position }))
+      execute(addSpawnPoint(scene.id, { id: sessionIdsRef.current.next(`${scene.id}-spawn`), position }))
       return
     }
     const object = {
-      id: `${activeAssetId}-${scene.id}-${sequence}`,
+      id: sessionIdsRef.current.next(`${activeAssetId}-${scene.id}`),
       assetId: activeAssetId,
       name: `${definition.name} ${sequence}`,
       position,
@@ -73,19 +80,19 @@ export default function App() {
     if (definition.category === 'portal') {
       const target = project.scenes.find(({ id }) => id !== scene.id)
       if (!target) return
-      const targetSpawnId = target.spawnPoints[0]?.id ?? `${target.id}-portal-spawn`
+      const targetSpawnId = target.spawnPoints[0]?.id ?? sessionIdsRef.current.next(`${target.id}-portal-spawn`)
       if (target.spawnPoints.length === 0) {
         commands.push(addSpawnPoint(target.id, { id: targetSpawnId, position: { x: 2, y: 2 } }))
       }
-      const currentSpawnId = scene.spawnPoints[0]?.id ?? `${scene.id}-portal-spawn`
+      const currentSpawnId = scene.spawnPoints[0]?.id ?? sessionIdsRef.current.next(`${scene.id}-portal-spawn`)
       if (scene.spawnPoints.length === 0) {
         commands.push(addSpawnPoint(scene.id, { id: currentSpawnId, position: { x: 2, y: 2 } }))
       }
       commands.push(addPortal(scene.id, {
-        id: `portal-${scene.id}-${sequence}`, position, targetSceneId: target.id, targetSpawnId,
+        id: sessionIdsRef.current.next(`portal-${scene.id}`), position, targetSceneId: target.id, targetSpawnId,
       }))
       commands.push(addPortal(target.id, {
-        id: `portal-${target.id}-${sequence}`, position: { x: 4, y: 2 }, targetSceneId: scene.id, targetSpawnId: currentSpawnId,
+        id: sessionIdsRef.current.next(`portal-${target.id}`), position: { x: 4, y: 2 }, targetSceneId: scene.id, targetSpawnId: currentSpawnId,
       }))
     }
     execute(batchCommands(`Add ${definition.name}`, commands))
