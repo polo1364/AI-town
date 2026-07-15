@@ -2,10 +2,12 @@ import type Konva from 'konva'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Layer, Line, Rect, Stage, Text } from 'react-konva'
 
-import { getAsset } from '../assets/manifest'
+import { assets, getAsset } from '../assets/manifest'
 import type { HalfGridPoint } from '../domain/mapProject'
 import { paintTiles } from '../editor/commands'
 import { useEditorStore } from '../editor/editorStore'
+import { buildWalkGrid, findPath } from '../preview/navigation'
+import { PreviewOverlay } from '../preview/PreviewOverlay'
 import { ObjectLayer } from './ObjectLayer'
 import { TerrainLayer } from './TerrainLayer'
 import {
@@ -32,6 +34,8 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
   const [size, setSize] = useState({ width: 800, height: 600 })
   const [tool, setTool] = useState<TerrainTool>('pan')
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 })
+  const [previewSpawnId, setPreviewSpawnId] = useState('')
+  const [previewObjectId, setPreviewObjectId] = useState('')
   const project = useEditorStore((state) => state.project)
   const activeSceneId = useEditorStore((state) => state.activeSceneId)
   const selectedObjectId = useEditorStore((state) => state.selectedObjectId)
@@ -65,6 +69,13 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
 
   const selectedObject = scene?.objects.find(({ id }) => id === selectedObjectId)
   const selectedAsset = selectedObject ? getAsset(selectedObject.assetId) : null
+  const interactions = scene?.objects.filter((object) => object.interaction) ?? []
+  const pathPreview = useMemo(() => {
+    const spawn = scene?.spawnPoints.find(({ id }) => id === previewSpawnId)
+    const target = scene?.objects.find(({ id }) => id === previewObjectId)?.interaction
+    if (!scene || !spawn || !target) return { path: null, visited: [] }
+    return findPath(buildWalkGrid(scene, assets), spawn.position, target.standAt)
+  }, [previewObjectId, previewSpawnId, scene])
   const gridLines = useMemo(() => {
     if (!scene) return []
     const lines = []
@@ -123,6 +134,18 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
             type="button"
           >{candidate}</button>
         ))}
+        <label className="preview-select">Spawn
+          <select aria-label="Preview spawn" onChange={(event) => setPreviewSpawnId(event.target.value)} value={previewSpawnId}>
+            <option value="">None</option>
+            {scene.spawnPoints.map((spawn) => <option key={spawn.id} value={spawn.id}>{spawn.id}</option>)}
+          </select>
+        </label>
+        <label className="preview-select">Interaction
+          <select aria-label="Preview interaction" onChange={(event) => setPreviewObjectId(event.target.value)} value={previewObjectId}>
+            <option value="">None</option>
+            {interactions.map((object) => <option key={object.id} value={object.id}>{object.name}</option>)}
+          </select>
+        </label>
       </div>
       <Stage
         draggable={tool === 'pan'}
@@ -207,6 +230,7 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
           onDragStart={(object) => previewObjectMove(object.id, object.position)}
           onSelect={selectObject}
         />
+        <PreviewOverlay gridSize={gridSize} path={pathPreview.path} visited={pathPreview.visited} />
         <Layer name="selection" listening={false}>
           {selectedObject && selectedAsset && (
             <Rect

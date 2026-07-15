@@ -6,7 +6,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
-button, input { font: inherit; }
+button, input, select { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .45; }
 
@@ -79,6 +79,14 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .canvas-tools { position: absolute; z-index: 2; top: 8px; right: 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: calc(100% - 16px); }
 .canvas-tools button { min-height: 36px; padding: 6px 9px; color: #cbd5e1; border: 1px solid #475569; border-radius: 5px; background: rgb(15 23 42 / .9); }
 .canvas-tools button[aria-pressed="true"] { color: #fff; border-color: #60a5fa; background: #1e3a5f; }
+.preview-select { display: flex; align-items: center; gap: 4px; padding: 4px 6px; color: #cbd5e1; border: 1px solid #475569; border-radius: 5px; background: rgb(15 23 42 / .9); font-size: .75rem; }
+.preview-select select { max-width: 110px; color: #e5e7eb; border: 0; background: #1f2937; }
+.validation-list { margin: 0; padding: 0; list-style: none; }
+.validation-list li + li { margin-top: 6px; }
+.validation-issue { width: 100%; padding: 8px; color: #e5e7eb; border: 1px solid #4b5563; border-radius: 5px; background: #111827; text-align: left; overflow-wrap: anywhere; }
+.validation-issue span { margin-right: 6px; font-size: .7rem; text-transform: uppercase; }
+.validation-error span { color: #fca5a5; }
+.validation-warning span { color: #fde68a; }
 .canvas-status { margin: auto; color: #94a3b8; }
 .drawer-backdrop { display: none; }
 

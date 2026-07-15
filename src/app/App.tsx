@@ -5,6 +5,9 @@ import { useEditorStore } from '../editor/editorStore'
 import { AssetLibrary } from '../panels/AssetLibrary'
 import { LayerPanel } from '../panels/LayerPanel'
 import { PropertyPanel } from '../panels/PropertyPanel'
+import { ValidationPanel } from '../panels/ValidationPanel'
+import { assets as assetManifest } from '../assets/manifest'
+import { validateProject } from '../validation/projectValidation'
 import { createAutosaveCoordinator, type AutosaveState } from '../persistence/autosaveCoordinator'
 import { exportProject, importProject } from '../persistence/projectFiles'
 import { saveProject } from '../persistence/projectRepository'
@@ -35,6 +38,8 @@ export default function App() {
     ...project.assetPackIds,
     ...project.scenes.flatMap((scene) => scene.objects.map(({ assetId }) => assetId)),
   ])), [project])
+  const validationIssues = useMemo(() => validateProject(project, assetManifest), [project])
+  const exportBlocked = validationIssues.some(({ severity }) => severity === 'error')
   const assets = (
     <AssetLibrary
       activeAssetId={activeAssetId}
@@ -46,12 +51,14 @@ export default function App() {
     <>
       <LayerPanel headingId="desktop-layers-heading" />
       <PropertyPanel headingId="desktop-properties-heading" />
+      <ValidationPanel issues={validationIssues} />
     </>
   )
   const drawerProperties = (
     <>
       <LayerPanel headingId="drawer-layers-heading" />
       <PropertyPanel headingId="drawer-properties-heading" />
+      <ValidationPanel issues={validationIssues} />
     </>
   )
 
@@ -164,7 +171,7 @@ export default function App() {
             Import
             <input accept="application/json,.json" aria-label="Import project" onChange={handleImport} type="file" />
           </label>
-          <button onClick={handleExport} type="button">Export</button>
+          <button disabled={exportBlocked} onClick={handleExport} title={exportBlocked ? 'Fix validation errors before exporting' : undefined} type="button">Export</button>
           <button disabled={!canUndo} onClick={undo} type="button">復原</button>
           <button disabled={!canRedo} onClick={redo} type="button">重做</button>
         </div>

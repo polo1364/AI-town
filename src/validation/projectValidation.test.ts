@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+
+import { assets } from '../assets/manifest'
+import type { MapObject, MapProject } from '../domain/mapProject'
+import { validateProject } from './projectValidation'
+
+const object = (patch: Partial<MapObject> = {}): MapObject => ({
+  id: 'object-1', assetId: 'table', name: 'Table', position: { x: 2, y: 2 },
+  layerId: 'objects', visible: true, locked: false, collision: [], interaction: null,
+  ...patch,
+})
+
+const project = (): MapProject => ({
+  schemaVersion: 1, projectId: 'project', name: 'Project', gridSize: 24, assetPackIds: [],
+  scenes: [
+    { id: 'outdoor', name: 'Outdoor', kind: 'outdoor', width: 4, height: 4, tileLayers: [], objects: [], spawnPoints: [{ id: 'outside', position: { x: 0, y: 0 } }], portals: [] },
+    { id: 'indoor', name: 'Indoor', kind: 'indoor', width: 4, height: 4, tileLayers: [], objects: [], spawnPoints: [{ id: 'inside', position: { x: 0, y: 0 } }], portals: [{ id: 'return', position: { x: 0, y: 0 }, targetSceneId: 'outdoor', targetSpawnId: 'outside' }] },
+  ],
+})
+
+const codes = (value: MapProject) => validateProject(value, assets).map(({ code }) => code)
+
+describe('project validation', () => {
+  it('reports broken portal targets as actionable errors', () => {
+    const value = project()
+    value.scenes[0].portals.push({ id: 'broken', position: { x: 2, y: 2 }, targetSceneId: 'missing', targetSpawnId: 'nope' })
+    expect(validateProject(value, assets)).toContainEqual(expect.objectContaining({
+      severity: 'error', code: 'PORTAL_TARGET_MISSING', sceneId: 'outdoor',
+    }))
+  })
+
+  it('does not count a broken outdoor target as an indoor return portal', () => {
+    const value = project()
+    value.scenes[1].portals[0].targetSpawnId = 'missing'
+    expect(codes(value)).toContain('INDOOR_RETURN_PORTAL_MISSING')
+  })
+
+  it('reports duplicate IDs deterministically', () => {
+    const value = project()
+    value.scenes[0].objects.push(object(), object({ name: 'Duplicate' }))
+    expect(codes(value)).toContain('DUPLICATE_ID')
+    expect(validateProject(value, assets)).toEqual(validateProject(value, assets))
+  })
+
+  it.each([
+    ['spawn collision', (value: MapProject) => { value.scenes[0].objects.push(object({ position: { x: 0, y: 0 }, collision: [{ x: 0, y: 0, width: 1, height: 1 }] })) }, 'SPAWN_ON_COLLISION'],
+    ['indoor missing return portal', (value: MapProject) => { value.scenes[1].portals = [] }, 'INDOOR_RETURN_PORTAL_MISSING'],
+    ['off-map object', (value: MapProject) => { value.scenes[0].objects.push(object({ position: { x: 8, y: 0 } })) }, 'OBJECT_OFF_MAP'],
+    ['missing asset', (value: MapProject) => { value.scenes[0].objects.push(object({ assetId: 'unknown' })) }, 'ASSET_MISSING'],
+  ])('reports %s', (_name, mutate, code) => {
+    const value = project(); mutate(value)
+    expect(codes(value)).toContain(code)
+  })
+
+  it('warns when an interaction stand position cannot be reached from any spawn', () => {
+    const value = project()
+    value.scenes[0].objects.push(object({
+      interaction: { action: 'use', standAt: { x: 2, y: 2 }, facing: 'up' },
+      collision: [
+        { x: -1, y: -1, width: 3, height: 1 }, { x: -1, y: 1, width: 3, height: 1 },
+        { x: -1, y: 0, width: 1, height: 1 }, { x: 1, y: 0, width: 1, height: 1 },
+      ],
+    }))
+    expect(validateProject(value, assets)).toContainEqual(expect.objectContaining({
+      severity: 'warning', code: 'INTERACTION_UNREACHABLE', sceneId: 'outdoor', objectId: 'object-1',
+    }))
+  })
+})
