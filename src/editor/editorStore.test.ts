@@ -30,6 +30,17 @@ beforeEach(() => {
 })
 
 describe('editor history', () => {
+  it('undoes and redoes a cardinal rotation update', () => {
+    useEditorStore.getState().execute(
+      updateObject('indoor', 'table', { rotation: 0 }, { rotation: 90 }),
+    )
+    expect(currentObject().rotation).toBe(90)
+    useEditorStore.getState().undo()
+    expect(currentObject().rotation).toBe(0)
+    useEditorStore.getState().redo()
+    expect(currentObject().rotation).toBe(90)
+  })
+
   it('executes, undoes, and redoes a command', () => {
     const command = updateObject('indoor', 'table', { name: 'Table' }, { name: 'Desk' })
     useEditorStore.getState().execute(command)

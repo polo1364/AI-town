@@ -142,6 +142,37 @@ describe('responsive editor panels', () => {
     expect(useEditorStore.getState().project.scenes[0].objects[0].name).toBe('Dining table')
   })
 
+  it('rotates an unlocked object with accessible reversible direction controls', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '選取物件 Table' }))
+
+    const direction = screen.getByRole('group', { name: '方向' })
+    const buttons = within(direction).getAllByRole('button')
+    expect(buttons).toHaveLength(4)
+    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual([
+      'true', 'false', 'false', 'false',
+    ])
+
+    fireEvent.click(within(direction).getByRole('button', { name: '右 90°' }))
+    expect(useEditorStore.getState().project.scenes[0].objects[0].rotation).toBe(90)
+    act(() => useEditorStore.getState().undo())
+    expect(useEditorStore.getState().project.scenes[0].objects[0].rotation).toBe(0)
+    act(() => useEditorStore.getState().redo())
+    expect(useEditorStore.getState().project.scenes[0].objects[0].rotation).toBe(90)
+  })
+
+  it('disables every direction control for a locked object', () => {
+    const project = fixtureProject()
+    project.scenes[0].objects[0].locked = true
+    useEditorStore.getState().loadProject(project)
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '選取物件 Table' }))
+
+    const buttons = within(screen.getByRole('group', { name: '方向' })).getAllByRole('button')
+    expect(buttons).toHaveLength(4)
+    buttons.forEach((button) => expect((button as HTMLButtonElement).disabled).toBe(true))
+  })
+
   it('edits coordinates and provides reversible duplicate and delete controls', () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: '選取物件 Table' }))

@@ -34,6 +34,15 @@ test('uses touch-sized drawers and keeps the canvas visible', async ({ page }) =
 
   await page.locator('.mobile-panel-actions button').nth(1).click()
   await expect(page.getByRole('dialog')).toBeVisible()
+  await page.getByRole('button', { name: '選取物件 綠絨雙人沙發', exact: true }).click()
+  const directionButtons = page.getByRole('group', { name: '方向' }).getByRole('button')
+  await expect(directionButtons).toHaveCount(4)
+  for (let index = 0; index < await directionButtons.count(); index += 1) {
+    await expect(directionButtons.nth(index)).toBeVisible()
+    const box = await directionButtons.nth(index).boundingBox()
+    expect(box?.width).toBeGreaterThanOrEqual(44)
+    expect(box?.height).toBeGreaterThanOrEqual(44)
+  }
   const propertyDrawerControls = page.locator('.drawer button:visible')
   expect(await propertyDrawerControls.count()).toBeGreaterThan(0)
   for (let index = 0; index < await propertyDrawerControls.count(); index += 1) {
@@ -42,5 +51,6 @@ test('uses touch-sized drawers and keeps the canvas visible', async ({ page }) =
     expect(box?.height).toBeGreaterThanOrEqual(44)
   }
   await page.locator('.drawer-close').click()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   expect(errors).toEqual([])
 })

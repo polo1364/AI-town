@@ -2,6 +2,14 @@ import { useEffect, useState } from 'react'
 
 import { updateObject } from '../editor/commands'
 import { useEditorStore } from '../editor/editorStore'
+import type { CardinalRotation } from '../domain/mapProject'
+
+const ROTATIONS: { value: CardinalRotation; label: string }[] = [
+  { value: 0, label: '上 0°' },
+  { value: 90, label: '右 90°' },
+  { value: 180, label: '下 180°' },
+  { value: 270, label: '左 270°' },
+]
 
 interface PropertyPanelProps {
   headingId?: string
@@ -89,6 +97,24 @@ export function PropertyPanel({ headingId = 'properties-heading' }: PropertyPane
           <span>Y</span>
           <input aria-label="Y 座標" inputMode="numeric" onBlur={commitPosition} onChange={(event) => setY(event.target.value)} value={y} />
         </label>
+      </div>
+      <div aria-label="方向" className="rotation-control" role="group">
+        {ROTATIONS.map(({ value, label }) => (
+          <button
+            aria-pressed={object.rotation === value}
+            disabled={object.locked}
+            key={value}
+            onClick={() => execute(updateObject(
+              activeSceneId,
+              object.id,
+              { rotation: object.rotation },
+              { rotation: value },
+            ))}
+            type="button"
+          >
+            {label}
+          </button>
+        ))}
       </div>
       <dl className="property-summary">
         <div><dt>素材</dt><dd>{object.assetId}</dd></div>

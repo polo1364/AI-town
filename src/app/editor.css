@@ -117,6 +117,9 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .field-row { margin-top: 9px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .field-row .field { margin: 0; }
 .field input { width: 100%; min-width: 0; padding: 7px 8px; color: #3f392f; border: 1px solid #cfc7b5; border-radius: 5px; background: #fffdf8; }
+.rotation-control { margin-top: 10px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.rotation-control button { min-width: 0; min-height: 36px; padding: 6px; color: #534d42; border: 1px solid #c9c1ae; border-radius: 6px; background: linear-gradient(#fff, #eeeadf); }
+.rotation-control button[aria-pressed="true"] { color: #2f675d; border-color: #80bdb1; background: #dff0eb; }
 .property-summary { margin: 12px 0 0; }
 .property-summary div { display: flex; justify-content: space-between; gap: 10px; margin-top: 7px; font-size: .72rem; }
 .property-summary dt { color: #8b8375; }

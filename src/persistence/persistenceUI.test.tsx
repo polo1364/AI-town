@@ -66,6 +66,19 @@ describe('persistence UI', () => {
     expect(useEditorStore.getState().project.name).toBe('Fixture')
   })
 
+  it('preserves an imported cardinal rotation', async () => {
+    const replacement = fixtureProject('Imported')
+    replacement.scenes[0].objects[0].rotation = 90
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<App />)
+    const file = new File([JSON.stringify(replacement)], 'map.json', { type: 'application/json' })
+
+    fireEvent.change(screen.getByLabelText('匯入專案'), { target: { files: [file] } })
+    await act(async () => vi.runAllTimersAsync())
+
+    expect(useEditorStore.getState().project.scenes[0].objects[0].rotation).toBe(90)
+  })
+
   it('keeps failed editor state and exposes retry', async () => {
     saveProject.mockRejectedValueOnce(new Error('storage unavailable')).mockResolvedValueOnce(undefined)
     render(<App />)

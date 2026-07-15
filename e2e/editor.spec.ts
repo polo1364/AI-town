@@ -9,6 +9,8 @@ test('opens, edits, and exports the furnished pixel cafe', async ({ page }) => {
   await expect(page.getByRole('img', { name: '綠絨雙人沙發', exact: true })).toBeVisible()
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-object-count', '24')
   await page.getByRole('button', { name: '選取物件 綠絨雙人沙發', exact: true }).click()
+  await page.getByRole('button', { name: '右 90°', exact: true }).click()
+  await expect(page.getByRole('button', { name: '右 90°', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('textbox', { name: 'X 座標', exact: true })).toBeVisible()
   await selectAndAdd(page, 'cafe-small-plant')
 
@@ -26,6 +28,8 @@ test('opens, edits, and exports the furnished pixel cafe', async ({ page }) => {
   expect(json.scenes).toHaveLength(2)
   const outdoor = json.scenes.find((scene: { id: string }) => scene.id === 'town-square')
   const indoor = json.scenes.find((scene: { id: string }) => scene.id === 'cafe-interior')
+  const sofa = indoor.objects.find((object: { id: string }) => object.id === 'green-sofa')
+  expect(sofa.rotation).toBe(90)
   expect(indoor.objects.some((object: { assetId: string }) => object.assetId === 'cafe-room-shell')).toBe(true)
   expect(indoor.objects.filter((object: { assetId: string }) => object.assetId === 'cafe-small-plant')).toHaveLength(2)
   expect(outdoor.portals.some((portal: { targetSceneId: string; targetSpawnId: string }) => portal.targetSceneId === 'cafe-interior' && indoor.spawnPoints.some((point: { id: string }) => point.id === portal.targetSpawnId))).toBe(true)
@@ -33,6 +37,14 @@ test('opens, edits, and exports the furnished pixel cafe', async ({ page }) => {
   expect(outdoor.spawnPoints.length).toBeGreaterThan(0)
   expect(indoor.spawnPoints.length).toBeGreaterThan(0)
   expect(indoor.objects.some((object: { interaction: unknown }) => object.interaction !== null)).toBe(true)
+
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByLabel('匯入專案').setInputFiles({
+    name: 'rotated-cafe.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)),
+  })
+  await page.getByRole('button', { name: '咖啡館室內', exact: true }).click()
+  await page.getByRole('button', { name: '選取物件 綠絨雙人沙發', exact: true }).click()
+  await expect(page.getByRole('button', { name: '右 90°', exact: true })).toHaveAttribute('aria-pressed', 'true')
   expect(errors).toEqual([])
 })
 
