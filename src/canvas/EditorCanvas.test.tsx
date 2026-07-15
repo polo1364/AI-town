@@ -64,7 +64,15 @@ vi.mock('react-konva', () => ({
   ),
   Image: () => <span />,
   Line: () => <span />,
-  Rect: () => <span />,
+  Rect: ({ dash, height, width, x, y }: { dash?: number[]; height?: number; width?: number; x?: number; y?: number }) => (
+    <span
+      data-height={height}
+      data-testid={dash ? 'selection-rect' : undefined}
+      data-width={width}
+      data-x={x}
+      data-y={y}
+    />
+  ),
   Text: ({ text }: { text: string }) => <span data-testid="konva-text">{text}</span>,
 }))
 
@@ -97,8 +105,8 @@ describe('canvas coordinates and assets', () => {
     expect(snapToHalfGrid(-7, 24)).toBe(-1)
   })
 
-  it('restores a non-zero asset anchor when converting a dragged group origin', () => {
-    expect(groupOriginToObjectPosition({ x: 24, y: 36 }, { x: 2, y: 1 }, 24)).toEqual({ x: 4, y: 4 })
+  it('removes transformed bounds offsets when converting a dragged group origin', () => {
+    expect(groupOriginToObjectPosition({ x: 24, y: 36 }, { x: -2, y: -1 }, 24)).toEqual({ x: 4, y: 4 })
   })
 
   it('returns a safe placeholder for an unknown asset', () => {
@@ -201,6 +209,23 @@ describe('canvas interaction', () => {
     expect(screen.getByTestId('layer-diagnostics')).toBeTruthy()
     expect(screen.getByTestId('layer-terrain').getAttribute('data-image-smoothing')).toBe('false')
     expect(screen.getByTestId('layer-objects').getAttribute('data-image-smoothing')).toBe('false')
+  })
+
+  it('renders selection from the rotated bounds around the object anchor', () => {
+    const project = fixtureProject()
+    project.scenes[0].objects[0].assetId = 'cafe-sofa'
+    project.scenes[0].objects[0].position = { x: 20, y: 20 }
+    project.scenes[0].objects[0].rotation = 90
+    useEditorStore.getState().loadProject(project)
+    useEditorStore.getState().selectObject('table')
+
+    render(<EditorCanvas activeAssetId="grass" />)
+
+    const selection = screen.getByTestId('selection-rect')
+    expect(selection.getAttribute('data-x')).toBe(String(12 * 12))
+    expect(selection.getAttribute('data-y')).toBe(String(20 * 12))
+    expect(selection.getAttribute('data-width')).toBe(String(8 * 12))
+    expect(selection.getAttribute('data-height')).toBe(String(12 * 12))
   })
 
   it('labels known terrain and object assets when their images fail', () => {

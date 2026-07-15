@@ -1,8 +1,9 @@
 import type Konva from 'konva'
 import { Group, Image as KonvaImage, Layer, Rect, Text } from 'react-konva'
 
-import { getAsset } from '../assets/manifest'
+import { getAsset, getAssetSource } from '../assets/manifest'
 import type { HalfGridPoint, MapObject } from '../domain/mapProject'
+import { rotatedBounds } from '../domain/rotation'
 import { useAssetImage } from './assetImage'
 
 interface ObjectLayerProps {
@@ -18,11 +19,11 @@ const pixelsToHalfGrid = (value: number, gridSize: number) => Math.round(value /
 
 export const groupOriginToObjectPosition = (
   origin: HalfGridPoint,
-  anchor: HalfGridPoint,
+  boundsOffset: HalfGridPoint,
   gridSize: number,
 ): HalfGridPoint => ({
-  x: pixelsToHalfGrid(origin.x, gridSize) + anchor.x,
-  y: pixelsToHalfGrid(origin.y, gridSize) + anchor.y,
+  x: pixelsToHalfGrid(origin.x, gridSize) - boundsOffset.x,
+  y: pixelsToHalfGrid(origin.y, gridSize) - boundsOffset.y,
 })
 
 function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, onSelect }: {
@@ -34,12 +35,18 @@ function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, on
   onSelect(objectId: string): void
 }) {
   const asset = getAsset(object.assetId)
-  const image = useAssetImage(asset.src)
+  const image = useAssetImage(getAssetSource(asset, object.rotation))
   const halfGrid = gridSize / 2
-  const width = asset.sizeInHalfGrid.width * halfGrid
-  const height = asset.sizeInHalfGrid.height * halfGrid
+  const bounds = rotatedBounds(
+    asset.sizeInHalfGrid.width,
+    asset.sizeInHalfGrid.height,
+    asset.anchor,
+    object.rotation,
+  )
+  const width = bounds.width * halfGrid
+  const height = bounds.height * halfGrid
   const snappedPosition = (event: Konva.KonvaEventObject<DragEvent>): HalfGridPoint =>
-    groupOriginToObjectPosition({ x: event.target.x(), y: event.target.y() }, asset.anchor, gridSize)
+    groupOriginToObjectPosition({ x: event.target.x(), y: event.target.y() }, bounds, gridSize)
 
   return (
     <Group
@@ -49,8 +56,8 @@ function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, on
       onDragStart={() => onDragStart(object)}
       onDragMove={(event) => onDragMove(object.id, snappedPosition(event))}
       onDragEnd={(event) => onDragEnd(object, snappedPosition(event))}
-      x={(object.position.x - asset.anchor.x) * halfGrid}
-      y={(object.position.y - asset.anchor.y) * halfGrid}
+      x={(object.position.x + bounds.x) * halfGrid}
+      y={(object.position.y + bounds.y) * halfGrid}
     >
       {image ? <KonvaImage image={image} width={width} height={height} /> : (
           <Rect width={width} height={height} fill="#7f1d1d" stroke="#fca5a5" />

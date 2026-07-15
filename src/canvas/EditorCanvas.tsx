@@ -4,6 +4,7 @@ import { Layer, Line, Rect, Stage, Text } from 'react-konva'
 
 import { assets, getAsset } from '../assets/manifest'
 import type { HalfGridPoint } from '../domain/mapProject'
+import { rotatedBounds } from '../domain/rotation'
 import { paintTiles } from '../editor/commands'
 import { useEditorStore } from '../editor/editorStore'
 import { buildWalkGrid, findPath } from '../preview/navigation'
@@ -92,6 +93,14 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
 
   const selectedObject = scene?.objects.find(({ id }) => id === selectedObjectId)
   const selectedAsset = selectedObject ? getAsset(selectedObject.assetId) : null
+  const selectedBounds = selectedObject && selectedAsset
+    ? rotatedBounds(
+        selectedAsset.sizeInHalfGrid.width,
+        selectedAsset.sizeInHalfGrid.height,
+        selectedAsset.anchor,
+        selectedObject.rotation,
+      )
+    : null
   const interactions = scene?.objects.filter((object) => object.interaction) ?? []
   const pathPreview = useMemo(() => {
     const spawn = scene?.spawnPoints.find(({ id }) => id === previewSpawnId)
@@ -262,15 +271,15 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
         />
         <PreviewOverlay gridSize={gridSize} path={pathPreview.path} visited={pathPreview.visited} />
         <Layer name="selection" listening={false}>
-          {selectedObject && selectedAsset && (
+          {selectedObject && selectedBounds && (
             <Rect
               dash={[5, 3]}
-              height={selectedAsset.sizeInHalfGrid.height * gridSize / 2}
+              height={selectedBounds.height * gridSize / 2}
               stroke="#4ca996"
               strokeWidth={2}
-              width={selectedAsset.sizeInHalfGrid.width * gridSize / 2}
-              x={(selectedObject.position.x - selectedAsset.anchor.x) * gridSize / 2}
-              y={(selectedObject.position.y - selectedAsset.anchor.y) * gridSize / 2}
+              width={selectedBounds.width * gridSize / 2}
+              x={(selectedObject.position.x + selectedBounds.x) * gridSize / 2}
+              y={(selectedObject.position.y + selectedBounds.y) * gridSize / 2}
             />
           )}
         </Layer>
