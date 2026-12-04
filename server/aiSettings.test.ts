@@ -111,4 +111,43 @@ describe('AI settings (top-right panel)', () => {
     expect((await call('DELETE', '/api/settings/key')).json.keySource).toBe('none')
     expect((await call('GET', '/api/talk/status')).passed).toBe(true)
   })
+
+  it('online (hosted): only uses the host key, hides it, and needs the admin password to change anything', async () => {
+    writeFileSync(join(root, '.env.local'), `ANTHROPIC_API_KEY=${KEY}\n`)
+    const settings = settingsFor({ envApiKey: OTHER, hosted: { adminPassword: 'mayor-secret', defaultBudgetUsd: 5 } })
+    expect(settings.store.apiKey).toBe(OTHER)
+    expect(settings.snapshot(false)).toMatchObject({ hosted: true, locked: true, adminAvailable: true, keySource: 'env', keyPreview: '', budgetUsd: 5 })
+    const middleware = createAiSettingsMiddleware(settings)
+    const call = async (method: string, url: string, body?: unknown, extra: Record<string, string> = {}) => {
+      const text = body === undefined ? '' : JSON.stringify(body)
+      const headers = { host: 'town.example', origin: 'https://town.example', ...extra }
+      const incoming = Object.assign(new EventEmitter(), { method, url, headers, async *[Symbol.asyncIterator]() { if (text) yield text } }) as unknown as IncomingMessage
+      const output = { statusCode: 0, body: '', setHeader() {}, end(chunk: string) { this.body = chunk } }
+      await middleware(incoming, output as unknown as ServerResponse, () => {})
+      return { status: output.statusCode, raw: output.body, json: output.body ? JSON.parse(output.body) : null }
+    }
+    const visitor = await call('GET', '/api/settings')
+    expect(visitor.json).toMatchObject({ locked: true, configured: true })
+    expect(visitor.raw).not.toContain(OTHER.slice(0, 12))
+    expect((await call('POST', '/api/settings', { model: 'claude-fable-5-2' })).status).toBe(401)
+    expect((await call('POST', '/api/settings', { model: 'claude-fable-5-2' }, { 'x-town-admin': 'wrong' })).status).toBe(401)
+    expect((await call('GET', '/api/settings', undefined, { 'x-town-admin': 'wrong' })).status).toBe(401)
+    expect((await call('POST', '/api/settings/usage/reset')).status).toBe(401)
+    expect((await call('POST', '/api/settings/key', { apiKey: KEY }, { 'x-town-admin': 'mayor-secret' })).json).toEqual({ error: 'hosted' })
+    expect((await call('DELETE', '/api/settings/key', undefined, { 'x-town-admin': 'mayor-secret' })).status).toBe(403)
+    expect((await call('GET', '/api/settings', undefined, { 'x-town-admin': 'mayor-secret' })).json.locked).toBe(false)
+    const changed = await call('POST', '/api/settings', { model: 'claude-sonnet-5-5', budgetUsd: 2 }, { 'x-town-admin': 'mayor-secret' })
+    expect(changed.json).toMatchObject({ model: 'claude-sonnet-5-5', budgetUsd: 2, locked: false })
+    // 猜密碼猜太多次就先擋下來。
+    for (let index = 0; index < 20; index += 1) await call('POST', '/api/settings', { budgetUsd: 1 }, { 'x-town-admin': `guess-${index}` })
+    expect((await call('POST', '/api/settings', { budgetUsd: 1 }, { 'x-town-admin': 'mayor-secret' })).status).toBe(429)
+    expect(settings.store.budgetUsd).toBe(2)
+  })
+
+  it('online without an admin password: settings can be read but never changed', async () => {
+    const settings = settingsFor({ hosted: {} })
+    expect(settings.snapshot(false)).toMatchObject({ adminAvailable: false, keySource: 'none', budgetUsd: null })
+    expect(settings.checkAdmin('')).toBe(false)
+    expect(settings.checkAdmin('anything')).toBe(false)
+  })
 })

@@ -44,3 +44,22 @@ npm run e2e
 `visualSizeByRotation` 與 `visualAlignment` 僅控制等比例顯示及選取範圍，不序列化進專案，也不改變碰撞、導航或拖曳錨點。像素素材以等比縮放、透明補邊及共同地面基準維持人物、家具與房屋比例。
 
 晨光小鎮 `town-*` 美術使用平滑手繪插畫風，PNG 輸出為顯示尺寸 4 倍並以高品質重採樣，透明物件保留柔和 alpha 與乾淨去色邊；Konva 平滑繪製。`cafe` 與 `workshop` 舊素材仍使用 pixel 渲染旗標。素材比例與裁切以 alpha 範圍／圖集實際尺寸量測，地形繪製仍逐格編輯，平滑外觀不改變碰撞資料。
+
+## 放到網路上（含居民 AI）
+
+專案附了 Render 的一鍵部署設定 `render.yaml`：
+
+1. 打開 <https://render.com/deploy?repo=https://github.com/polo1364/AI-town>，用 GitHub 帳號登入 Render。
+2. 在表單裡填兩個值（只填在 Render 上，不要貼到任何對話或程式碼裡）：
+   - `ANTHROPIC_API_KEY`：Claude API 金鑰。建議在 Anthropic Console 另開一個工作區和金鑰給小鎮，並設定每月花費上限。
+   - `TOWN_ADMIN_PASSWORD`：自己訂的管理密碼。
+3. 按 Deploy，等幾分鐘就會拿到 `https://….onrender.com` 的網址。
+
+線上版和本機版的差別：
+
+- 金鑰只認主機的環境變數，網頁上不能貼或清除；右上角「AI 設定」大家都能看，輸入管理密碼後才能改模型與花費上限。
+- 每位訪客每 10 分鐘最多讓居民用 40 次 AI（`TOWN_VISITOR_LIMIT`），全部訪客加起來對話每分鐘 10 次、思考每分鐘 20 次；超過就先用內建台詞。
+- 花費上限預設 5 美金（`TOWN_BUDGET_USD`）。免費方案的主機閒置會休眠、重新部署會清空檔案，估算的花費會跟著歸零，所以真正的保險是 Console 的花費上限。
+- 每位訪客玩的是存在自己瀏覽器裡的小鎮，彼此不會互相影響。
+
+自己在電腦上試跑線上版：`npm run build` 之後執行 `npm start`（預設 http://localhost:8080）。

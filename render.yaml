@@ -1,0 +1,25 @@
+# Render 一鍵部署設定：含居民 AI 的線上版小鎮。
+# 金鑰和管理密碼都在 Render 的網頁上填，不會進到程式碼裡。
+services:
+  - type: web
+    name: ai-town
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      # Claude API 金鑰（建議用專門給小鎮的金鑰，並在 Anthropic Console 設每月花費上限）
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # 管理密碼：在網頁右上角「AI 設定」輸入後才能改模型與花費上限
+      - key: TOWN_ADMIN_PASSWORD
+        sync: false
+      # 小鎮自己估算的花費上限（美金）；主機重開時估算會歸零，所以請另外在 Console 設上限
+      - key: TOWN_BUDGET_USD
+        value: "5"
+      # 每位訪客每 10 分鐘最多讓居民用幾次 AI
+      - key: TOWN_VISITOR_LIMIT
+        value: "40"
