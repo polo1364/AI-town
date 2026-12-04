@@ -1,0 +1,145 @@
+import Konva from 'konva'
+import { memo, useEffect, useMemo, useRef } from 'react'
+import { Circle, Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
+import { getTownSprite } from '../assets/manifest'
+import { useAssetImage } from '../canvas/assetImage'
+import type { WalkGrid } from '../preview/navigation'
+import { activeSpeech } from '../simulation/interactions'
+import { aiDialogue } from './aiDialogue'
+import type { ResidentState } from '../simulation/townSimulation'
+import { advanceResidentPose, idleFrameCrop, sampleResidentMotion, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
+
+const walkAtlases = import.meta.glob('../assets/town-walk/npc-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+const idleAtlases = import.meta.glob('../assets/town-walk/idle-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+
+type ResidentMotionSnapshot = { residents: ReadonlyMap<string, ResidentState>; clock: ResidentMotionClock }
+
+function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor, selected, scale, onSelect }: {
+  resident: ResidentState; grid: WalkGrid; indoor: boolean
+  poseCache: Map<string, ResidentPose>
+  motionSnapshot: { current: ResidentMotionSnapshot }
+  selected: boolean; scale: number; onSelect(id: string): void
+}) {
+  const atlasSource = walkAtlases[`../assets/town-walk/${resident.spriteId}.png`]
+  const idleSource = idleAtlases[`../assets/town-walk/idle-${resident.id}.png`]
+  const image = useAssetImage(atlasSource ?? getTownSprite(resident.spriteId))
+  const idleImage = useAssetImage(idleSource ?? getTownSprite(resident.spriteId))
+  const groupRef = useRef<Konva.Group>(null)
+  const spriteRef = useRef<Konva.Image>(null)
+  const bubbleRef = useRef<Konva.Group>(null)
+  const bubbleBoxRef = useRef<Konva.Rect>(null)
+  const bubbleTailRef = useRef<Konva.Line>(null)
+  const bubbleTextRef = useRef<Konva.Text>(null)
+  const poseRef = useRef<ResidentPose | null>(poseCache.get(resident.id) ?? null)
+  const initialFacing = useRef(resident.facing)
+  const initialCrop = useMemo(() => image && atlasSource ? walkFrameCrop(initialFacing.current, 1, image.width, image.height) : undefined, [image, atlasSource])
+  const initialPosition = useRef({ x: resident.position.x * 12 + 6, y: resident.position.y * 12 + 12 })
+  const height = indoor ? 72 : 36
+  const width = height * 2 / 3
+  const bubbleFontSize = Math.max(11, 10.5 / scale)
+  // 選取時頭上已有名牌，泡泡往上疊，避免互相遮住。
+  const bubbleLift = selected ? Math.max(12, 11 / scale) + 14 / scale : 6 / scale
+
+  useEffect(() => {
+    const group = groupRef.current
+    if (!group) return
+    const paint = () => {
+      const currentResident = motionSnapshot.current.residents.get(resident.id) ?? resident
+      const currentClock = motionSnapshot.current.clock
+      // AI 台詞優先；沒有 AI 對話時（undefined）才用模擬的內建台詞。
+      const aiSpeech = aiDialogue.speechFor(currentResident.id)
+      const bubbleChanged = updateBubble(aiSpeech !== undefined ? aiSpeech : activeSpeech(currentResident.speech, currentClock.timeMinutes))
+      const sample = sampleResidentMotion(currentResident, currentClock, performance.now(), grid)
+      const pose = advanceResidentPose(poseRef.current, sample, currentResident.sceneId, currentClock.running, width)
+      const previous = poseRef.current
+      poseRef.current = pose
+      poseCache.set(currentResident.id, pose)
+      if (previous && previous.position.x === pose.position.x && previous.position.y === pose.position.y
+        && previous.frame === pose.frame && previous.facing === pose.facing && previous.walking === pose.walking
+        && group.getAttr('motionPaused') === !currentClock.running
+        && group.getAttr('motionAtlasReady') === Boolean(image && atlasSource)
+        && group.getAttr('motionIdleReady') === Boolean(idleImage && idleSource)) return bubbleChanged
+      group.position({ x: pose.position.x * 12 + 6, y: pose.position.y * 12 + 12 })
+      group.setAttrs({
+        residentId: currentResident.id, motionSceneId: pose.sceneId,
+        motionFacing: pose.facing, motionFrame: pose.frame,
+        motionWalking: pose.walking && currentClock.running, motionPaused: !currentClock.running,
+        motionDistance: pose.distance, motionAtlasReady: Boolean(image && atlasSource),
+        motionIdleReady: Boolean(idleImage && idleSource), motionPose: pose.walking ? 'walk' : 'idle',
+      })
+      if (!pose.walking && idleImage && idleSource) {
+        spriteRef.current?.image(idleImage)
+        spriteRef.current?.crop(idleFrameCrop(pose.facing, idleImage.width, idleImage.height))
+      } else if (image) {
+        spriteRef.current?.image(image)
+        if (atlasSource) spriteRef.current?.crop(walkFrameCrop(pose.facing, pose.frame, image.width, image.height))
+      }
+      return true
+    }
+    // 對話泡泡跟著居民移動；文字只在模擬時間進入或離開一句話的時段時才重排。
+    function updateBubble(text: string | null) {
+      const bubble = bubbleRef.current
+      const box = bubbleBoxRef.current
+      const tail = bubbleTailRef.current
+      const label = bubbleTextRef.current
+      if (!bubble || !box || !tail || !label) return false
+      if (bubble.getAttr('speechText') === text) return false
+      bubble.setAttr('speechText', text)
+      bubble.visible(Boolean(text))
+      group?.setAttr('speechText', text)
+      if (!text) return true
+      label.width(undefined as unknown as number)
+      label.text(text)
+      const padding = bubbleFontSize * 0.55
+      const maxTextWidth = bubbleFontSize * 11
+      if (label.width() > maxTextWidth) { label.width(maxTextWidth); label.wrap('char') } else label.wrap('none')
+      const boxWidth = label.width() + padding * 2
+      const boxHeight = label.height() + padding * 1.6
+      const bottom = -height - bubbleLift
+      box.setAttrs({ x: -boxWidth / 2, y: bottom - boxHeight, width: boxWidth, height: boxHeight })
+      label.setAttrs({ x: -boxWidth / 2 + padding, y: bottom - boxHeight + padding * 0.8 })
+      const tailSize = bubbleFontSize * 0.45
+      tail.points([-tailSize, bottom - tailSize, 0, bottom + tailSize, tailSize, bottom - tailSize])
+      return true
+    }
+    // 縮放或選取改變時重新排版泡泡。
+    bubbleRef.current?.setAttr('speechText', '__reset__')
+    paint()
+    // Only these six small sprites update each display frame. The map and React
+    // tree retain the normal simulation sampling rate, with no per-frame state.
+    const animation = new Konva.Animation(paint, group.getLayer())
+    animation.start()
+    return () => { animation.stop() }
+  }, [image, atlasSource, idleImage, idleSource, width, height, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift])
+
+  const hit = Math.max(width, 44 / scale)
+  const labelFontSize = Math.max(12, 11 / scale)
+  const labelWidth = Math.max(76, labelFontSize * (resident.name.length + 2))
+  const labelHeight = labelFontSize + 8 / scale
+  return <Group name={`resident-${resident.id}`} ref={groupRef} {...initialPosition.current} onClick={() => onSelect(resident.id)} onTap={() => onSelect(resident.id)}>
+    <Circle radius={height * 0.2} scaleY={0.3} fill="#4d593a" opacity={0.2} listening={false} />
+    {selected && <Circle radius={height * 0.28} scaleY={0.35} stroke="#fff1b8" strokeWidth={3} listening={false} />}
+    <Rect x={-hit / 2} y={-Math.max(height, hit)} width={hit} height={Math.max(height, hit)} fill="#ffffff" opacity={0.001} />
+    {image && <KonvaImage ref={spriteRef} x={-width / 2} y={-height} width={width} height={height} image={image} crop={initialCrop} listening={false} />}
+    <Group ref={bubbleRef} visible={false} listening={false} name="resident-speech">
+      <Line ref={bubbleTailRef} closed fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} lineJoin="round" />
+      <Rect ref={bubbleBoxRef} fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} cornerRadius={bubbleFontSize * 0.7} shadowColor="#5e4b2c" shadowOpacity={0.18} shadowBlur={4 / scale} shadowOffsetY={1.5 / scale} />
+      <Text ref={bubbleTextRef} fontSize={bubbleFontSize} lineHeight={1.25} fontFamily="Microsoft JhengHei" fill="#5c4a2c" />
+    </Group>
+    {selected && <>
+      <Rect x={-labelWidth / 2} y={-height - labelHeight - 4 / scale} width={labelWidth} height={labelHeight} fill="#5b7247" stroke="#ebf2d2" strokeWidth={1 / scale} listening={false} />
+      <Text x={-labelWidth / 2} y={-height - labelHeight} width={labelWidth} text={resident.name} align="center" fill="#fff9e8" fontSize={labelFontSize} fontFamily="Microsoft JhengHei" listening={false} />
+    </>}
+  </Group>
+}
+
+export const ResidentSprite = memo(ResidentSpriteView, (previous, next) =>
+  previous.resident.id === next.resident.id
+  && previous.resident.spriteId === next.resident.spriteId
+  && previous.motionSnapshot === next.motionSnapshot
+  && previous.grid === next.grid
+  && previous.poseCache === next.poseCache
+  && previous.indoor === next.indoor
+  && previous.selected === next.selected
+  && previous.scale === next.scale
+  && previous.onSelect === next.onSelect)

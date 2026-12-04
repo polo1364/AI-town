@@ -1,8 +1,10 @@
+import '@testing-library/jest-dom/vitest'
 import type { ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('react-konva', () => ({
+  Shape: () => null,
   Stage: ({ children, onMouseDown, onMouseMove, onMouseUp, onWheel, scaleX = 1, x = 0, y = 0 }: {
     children: ReactNode
     onMouseDown(event: unknown): void
@@ -87,17 +89,17 @@ import { getAsset } from '../assets/manifest'
 import App from '../app/App'
 import type { MapProject } from '../domain/mapProject'
 import { useEditorStore } from '../editor/editorStore'
-import { loadAssetImage, useAssetImage } from './assetImage'
+import { loadAssetImage, loadSharedAssetImage, useAssetImage } from './assetImage'
 import {
   brushTileKeys,
   eraseTerrain,
   floodFillTerrain,
   paintTerrain,
   rectangleTileKeys,
+  snapToHalfGrid,
 } from './terrainTools'
-import { snapToHalfGrid } from './EditorCanvas'
 import { EditorCanvas } from './EditorCanvas'
-import { groupOriginToObjectPosition } from './ObjectLayer'
+import { groupOriginToObjectPosition } from './objectLayerUtils'
 
 describe('canvas coordinates and assets', () => {
   it('snaps pixels to integer half-grid coordinates', () => {
@@ -118,6 +120,17 @@ describe('canvas coordinates and assets', () => {
     const loading = loadAssetImage('/missing.svg', () => image)
     image.onerror?.(new Event('error'))
     await expect(loading).resolves.toBeNull()
+  })
+
+  it('shares concurrent loads for the same asset source', async () => {
+    const image = { onload: null, onerror: null, src: '' } as unknown as HTMLImageElement
+    const createImage = vi.fn(() => image)
+    const firstLoad = loadSharedAssetImage('/shared.png', createImage)
+    const secondLoad = loadSharedAssetImage('/shared.png', createImage)
+    expect(firstLoad).toBe(secondLoad)
+    expect(createImage).toHaveBeenCalledTimes(1)
+    image.onload?.(new Event('load'))
+    await expect(firstLoad).resolves.toBe(image)
   })
 })
 
@@ -200,18 +213,43 @@ describe('canvas interaction', () => {
     useEditorStore.getState().loadProject(fixtureProject())
   })
 
+  it('keeps mobile tools modal keyboard focus inside controls and closes on Escape', () => {
+    const close = vi.fn()
+    render(<EditorCanvas activeAssetId="grass" toolsOpen onToolsClose={close} />)
+    const dialog = screen.getByRole('dialog', { name: '繪圖工具與路徑' })
+    const closeButton = screen.getByRole('button', { name: '關閉工具' })
+    expect(closeButton).toHaveFocus()
+    const lastControl = screen.getByRole('combobox', { name: 'Preview interaction' })
+    lastControl.focus()
+    fireEvent.keyDown(lastControl, { key: 'Tab' })
+    expect(closeButton).toHaveFocus()
+    fireEvent.keyDown(closeButton, { key: 'Tab', shiftKey: true })
+    expect(lastControl).toHaveFocus()
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(close).toHaveBeenCalledOnce()
+    expect(useEditorStore.getState().past).toHaveLength(0)
+  })
+
+  it('selects a mobile drawing tool without adding a project command', () => {
+    const close = vi.fn()
+    render(<EditorCanvas activeAssetId="grass" toolsOpen onToolsClose={close} />)
+    fireEvent.click(screen.getByRole('button', { name: 'brush' }))
+    expect(screen.getByRole('button', { name: 'brush' })).toHaveAttribute('aria-pressed', 'true')
+    expect(close).toHaveBeenCalledOnce()
+    expect(useEditorStore.getState().past).toHaveLength(0)
+  })
+
   it('renders dedicated terrain, object, selection, and diagnostic layers', () => {
     render(<EditorCanvas activeAssetId="grass" />)
 
     expect(screen.getByTestId('layer-terrain')).toBeTruthy()
     expect(screen.getByTestId('layer-objects')).toBeTruthy()
-    expect(screen.getByTestId('layer-selection')).toBeTruthy()
-    expect(screen.getByTestId('layer-diagnostics')).toBeTruthy()
-    expect(screen.getByTestId('layer-terrain').getAttribute('data-image-smoothing')).toBe('false')
+    expect(screen.getByTestId('layer-selection-diagnostics')).toBeTruthy()
+    expect(screen.getByTestId('layer-terrain').getAttribute('data-image-smoothing')).toBe('true')
     expect(screen.getByTestId('layer-objects').getAttribute('data-image-smoothing')).toBe('false')
   })
 
-  it('renders selection from the rotated bounds around the object anchor', () => {
+  it('fits selection to the proportional sprite while preserving the rotated footprint alignment', () => {
     const project = fixtureProject()
     project.scenes[0].objects[0].assetId = 'cafe-sofa'
     project.scenes[0].objects[0].position = { x: 20, y: 20 }
@@ -222,10 +260,10 @@ describe('canvas interaction', () => {
     render(<EditorCanvas activeAssetId="grass" />)
 
     const selection = screen.getByTestId('selection-rect')
-    expect(selection.getAttribute('data-x')).toBe(String(12 * 12))
-    expect(selection.getAttribute('data-y')).toBe(String(20 * 12))
-    expect(selection.getAttribute('data-width')).toBe(String(8 * 12))
-    expect(selection.getAttribute('data-height')).toBe(String(12 * 12))
+    expect(selection.getAttribute('data-width')).toBe(String(getAsset('cafe-sofa').visualSizeByRotation?.[90]?.width))
+    expect(selection.getAttribute('data-height')).toBe(String(8 * 12))
+    expect(Number(selection.getAttribute('data-x')) + Number(selection.getAttribute('data-width')) / 2).toBe(16 * 12)
+    expect(Number(selection.getAttribute('data-y')) + Number(selection.getAttribute('data-height'))).toBe(32 * 12)
   })
 
   it('labels known terrain and object assets when their images fail', () => {

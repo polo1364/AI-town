@@ -1,5 +1,6 @@
 import type Konva from 'konva'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Layer, Line, Rect, Stage, Text } from 'react-konva'
 
 import { assets, getAsset, getAssetSource } from '../assets/manifest'
@@ -11,6 +12,7 @@ import { buildWalkGrid, findPath } from '../preview/navigation'
 import { PreviewOverlay } from '../preview/PreviewOverlay'
 import { ObjectLayer } from './ObjectLayer'
 import { TerrainLayer } from './TerrainLayer'
+import { objectVisualBounds } from './objectVisualBounds'
 import {
   brushTileKeys,
   eraseTerrain,
@@ -31,14 +33,13 @@ const toolLabels: Record<TerrainTool, string> = {
 
 interface EditorCanvasProps {
   activeAssetId: string | null
+  toolsOpen?: boolean
+  onToolsClose?: () => void
 }
 
-export function snapToHalfGrid(pixel: number, gridSize: number): number {
-  return Math.round(pixel / (gridSize / 2))
-}
-
-export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
+export function EditorCanvas({ activeAssetId, toolsOpen = false, onToolsClose }: EditorCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const toolsRef = useRef<HTMLElement>(null)
   const strokeRef = useRef<{ start: HalfGridPoint; points: HalfGridPoint[] } | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [tool, setTool] = useState<TerrainTool>('pan')
@@ -55,9 +56,16 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
   const cancelObjectMove = useEditorStore((state) => state.cancelObjectMove)
   const scene = project.scenes.find(({ id }) => id === activeSceneId)
   const gridSize = project.gridSize
+  const sceneId = scene?.id
+  const sceneWidth = scene?.width ?? 0
+  const sceneHeight = scene?.height ?? 0
   const terrainAssetId = activeAssetId && getAsset(activeAssetId).category === 'terrain'
     ? activeAssetId
     : 'grass'
+
+  useEffect(() => {
+    if (toolsOpen) toolsRef.current?.querySelector<HTMLElement>('button')?.focus()
+  }, [toolsOpen])
 
   useEffect(() => {
     const container = containerRef.current
@@ -77,19 +85,23 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
   }, [])
 
   useEffect(() => {
-    if (!scene || size.width < 100 || size.height < 100) return
-    const sceneWidth = scene.width * gridSize
-    const sceneHeight = scene.height * gridSize
+    if (!sceneId || size.width < 100 || size.height < 100) return
+    const mapWidth = sceneWidth * gridSize
+    const mapHeight = sceneHeight * gridSize
+    const canvasStyle = containerRef.current ? getComputedStyle(containerRef.current) : null
+    const topInset = Number.parseFloat(canvasStyle?.getPropertyValue('--canvas-inset-top') ?? '') || 12
+    const bottomInset = Number.parseFloat(canvasStyle?.getPropertyValue('--canvas-inset-bottom') ?? '') || 12
+    const availableHeight = size.height - topInset - bottomInset
     const scale = Math.min(1, Math.max(0.35, Math.min(
-      (size.width - 24) / sceneWidth,
-      (size.height - 24) / sceneHeight,
+      (size.width - 24) / mapWidth,
+      availableHeight / mapHeight,
     )))
     setView({
       scale,
-      x: Math.round((size.width - sceneWidth * scale) / 2),
-      y: Math.round((size.height - sceneHeight * scale) / 2),
+      x: Math.round((size.width - mapWidth * scale) / 2),
+      y: topInset + Math.round((availableHeight - mapHeight * scale) / 2),
     })
-  }, [gridSize, scene?.id, scene?.height, scene?.width, size.height, size.width])
+  }, [gridSize, sceneHeight, sceneId, sceneWidth, size.height, size.width])
 
   const selectedObject = scene?.objects.find(({ id }) => id === selectedObjectId)
   const selectedAsset = selectedObject ? getAsset(selectedObject.assetId) : null
@@ -100,6 +112,9 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
         selectedAsset.anchor,
         selectedObject.rotation,
       )
+    : null
+  const selectedVisual = selectedObject && selectedAsset
+    ? objectVisualBounds(selectedAsset, selectedObject.rotation)
     : null
   const interactions = scene?.objects.filter((object) => object.interaction) ?? []
   const pathPreview = useMemo(() => {
@@ -112,15 +127,87 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
     if (!scene) return []
     const lines = []
     for (let x = 0; x <= scene.width; x += 1) {
-      lines.push(<Line key={`x:${x}`} opacity={0.28} points={[x * gridSize, 0, x * gridSize, scene.height * gridSize]} stroke="#8f8a78" strokeWidth={1} />)
+      lines.push(<Line key={`x:${x}`} opacity={0.13} points={[x * gridSize, 0, x * gridSize, scene.height * gridSize]} stroke="#bcb292" strokeWidth={1} />)
     }
     for (let y = 0; y <= scene.height; y += 1) {
-      lines.push(<Line key={`y:${y}`} opacity={0.28} points={[0, y * gridSize, scene.width * gridSize, y * gridSize]} stroke="#8f8a78" strokeWidth={1} />)
+      lines.push(<Line key={`y:${y}`} opacity={0.13} points={[0, y * gridSize, scene.width * gridSize, y * gridSize]} stroke="#bcb292" strokeWidth={1} />)
     }
     return lines
   }, [gridSize, scene])
 
-  if (!scene) return <p className="canvas-status">Scene unavailable.</p>
+  if (!scene) return <p className="canvas-status">找不到目前場景。</p>
+
+  const drawingTools = (
+    <div aria-label="Terrain tools" className="canvas-tools" role="toolbar">
+      {(['pan', 'brush', 'rectangle', 'erase', 'fill'] as const).map((candidate) => (
+        <button
+          aria-label={candidate}
+          aria-pressed={tool === candidate}
+          key={candidate}
+          onClick={() => {
+            setTool(candidate)
+            if (toolsOpen) onToolsClose?.()
+          }}
+          title={toolLabels[candidate]}
+          type="button"
+        ><span aria-hidden="true" className="tool-glyph">{{ pan: '✥', brush: '✎', rectangle: '▧', erase: '◇', fill: '▨' }[candidate]}</span>{toolLabels[candidate]}</button>
+      ))}
+    </div>
+  )
+  const previewControls = (
+    <div className="canvas-preview-panel">
+      <div className="canvas-preview-title"><span aria-hidden="true">⌁</span> 路徑預覽</div>
+      <label className="preview-select">出生點
+        <select aria-label="Preview spawn" onChange={(event) => setPreviewSpawnId(event.target.value)} value={previewSpawnId}>
+          <option value="">選擇起點</option>
+          {scene.spawnPoints.map((spawn) => <option key={spawn.id} value={spawn.id}>{spawn.id}</option>)}
+        </select>
+      </label>
+      <label className="preview-select">互動物件
+        <select aria-label="Preview interaction" onChange={(event) => setPreviewObjectId(event.target.value)} value={previewObjectId}>
+          <option value="">選擇目的地</option>
+          {interactions.map((object) => <option key={object.id} value={object.id}>{object.name}</option>)}
+        </select>
+      </label>
+      {previewSpawnId && previewObjectId && <p className="preview-result" role="status">{pathPreview.path ? `可抵達 · ${pathPreview.path.length} 個路徑節點` : '此路徑無法抵達'}</p>}
+    </div>
+  )
+  const toolsDialog = toolsOpen && createPortal(
+    <div className="drawer-backdrop" onMouseDown={onToolsClose}>
+      <section
+        aria-label="繪圖工具與路徑"
+        aria-modal="true"
+        className="drawer canvas-tools-drawer"
+        id="tools-drawer"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            onToolsClose?.()
+          }
+          if (event.key !== 'Tab') return
+          const controls = Array.from(toolsRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)') ?? [])
+          const first = controls[0]
+          const last = controls.at(-1)
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault()
+            last?.focus()
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault()
+            first?.focus()
+          }
+        }}
+        onMouseDown={(event) => event.stopPropagation()}
+        ref={toolsRef}
+        role="dialog"
+      >
+        <button aria-label="關閉工具" className="drawer-close" onClick={onToolsClose} type="button">×</button>
+        <p className="panel-eyebrow">WORKSHOP TOOLS</p>
+        <h2>繪圖工具</h2>
+        {drawingTools}
+        {previewControls}
+      </section>
+    </div>, document.body,
+  )
 
   const pointerTile = (stage: Konva.Stage): HalfGridPoint | null => {
     const pointer = stage.getPointerPosition()
@@ -159,6 +246,7 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
     <div
       className="editor-canvas"
       data-object-count={scene.objects.length}
+      data-view-transform={`${view.x},${view.y},${view.scale}`}
       data-path-length={pathPreview.path?.length ?? 0}
       data-path-status={pathPreview.path ? 'found' : 'none'}
       data-selected-asset-source={selectedObject && selectedAsset
@@ -167,31 +255,17 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
       data-selected-bounds={selectedBounds
         ? `${selectedBounds.width}x${selectedBounds.height}`
         : undefined}
+      data-selected-visual-bounds={selectedVisual
+        ? `${selectedVisual.width * gridSize / 2}x${selectedVisual.height * gridSize / 2}`
+        : undefined}
       ref={containerRef}
     >
-      <div aria-label="Terrain tools" className="canvas-tools" role="toolbar">
-        {(['pan', 'brush', 'rectangle', 'erase', 'fill'] as const).map((candidate) => (
-          <button
-            aria-label={candidate}
-            aria-pressed={tool === candidate}
-            key={candidate}
-            onClick={() => setTool(candidate)}
-            type="button"
-          >{toolLabels[candidate]}</button>
-        ))}
-        <label className="preview-select">出生點
-          <select aria-label="Preview spawn" onChange={(event) => setPreviewSpawnId(event.target.value)} value={previewSpawnId}>
-            <option value="">None</option>
-            {scene.spawnPoints.map((spawn) => <option key={spawn.id} value={spawn.id}>{spawn.id}</option>)}
-          </select>
-        </label>
-        <label className="preview-select">互動
-          <select aria-label="Preview interaction" onChange={(event) => setPreviewObjectId(event.target.value)} value={previewObjectId}>
-            <option value="">None</option>
-            {interactions.map((object) => <option key={object.id} value={object.id}>{object.name}</option>)}
-          </select>
-        </label>
-      </div>
+      {toolsDialog}
+      {!toolsOpen && <>
+        <div className="canvas-commandbar"><span className="tool-title">建造工具</span>{drawingTools}</div>
+        {previewControls}
+      </>}
+      <div className="canvas-readout"><span>{scene.width} × {scene.height} 格</span><span>{Math.round(view.scale * 100)}%</span><span>{toolLabels[tool]}</span></div>
       <Stage
         draggable={tool === 'pan'}
         height={size.height}
@@ -264,6 +338,20 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
       >
         <TerrainLayer gridSize={gridSize} scene={scene} />
         <ObjectLayer
+          rendering="smooth"
+          gridSize={gridSize}
+          objects={scene.objects}
+          onDragEnd={(object, position) => {
+            previewObjectMove(object.id, position)
+            if (position.x === object.position.x && position.y === object.position.y) cancelObjectMove()
+            else commitObjectMove(scene.id, object.id, object.position, position)
+          }}
+          onDragMove={previewObjectMove}
+          onDragStart={(object) => previewObjectMove(object.id, object.position)}
+          onSelect={selectObject}
+        />
+        <ObjectLayer
+          rendering="pixel"
           gridSize={gridSize}
           objects={scene.objects}
           onDragEnd={(object, position) => {
@@ -276,20 +364,18 @@ export function EditorCanvas({ activeAssetId }: EditorCanvasProps) {
           onSelect={selectObject}
         />
         <PreviewOverlay gridSize={gridSize} path={pathPreview.path} visited={pathPreview.visited} />
-        <Layer name="selection" listening={false}>
-          {selectedObject && selectedBounds && (
+        <Layer name="selection-diagnostics" listening={false}>
+          {selectedObject && selectedVisual && (
             <Rect
               dash={[5, 3]}
-              height={selectedBounds.height * gridSize / 2}
-              stroke="#4ca996"
+              height={selectedVisual.height * gridSize / 2}
+              stroke="#cc8658"
               strokeWidth={2}
-              width={selectedBounds.width * gridSize / 2}
-              x={(selectedObject.position.x + selectedBounds.x) * gridSize / 2}
-              y={(selectedObject.position.y + selectedBounds.y) * gridSize / 2}
+              width={selectedVisual.width * gridSize / 2}
+              x={(selectedObject.position.x + selectedVisual.x) * gridSize / 2}
+              y={(selectedObject.position.y + selectedVisual.y) * gridSize / 2}
             />
           )}
-        </Layer>
-        <Layer name="diagnostics" listening={false}>
           {gridLines}
           <Text fill="#94a3b8" fontSize={12} text={`${scene.width} × ${scene.height}`} x={8} y={8} />
         </Layer>

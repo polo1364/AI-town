@@ -5,6 +5,10 @@ type TerrainPatch = { before: TileValues; after: TileValues }
 
 const tileKey = ({ x, y }: HalfGridPoint) => `${x},${y}`
 
+export function snapToHalfGrid(pixel: number, gridSize: number): number {
+  return Math.round(pixel / (gridSize / 2))
+}
+
 export function brushTileKeys(points: readonly HalfGridPoint[]): string[] {
   return [...new Set(points.map(tileKey))]
 }

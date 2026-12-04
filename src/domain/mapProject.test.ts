@@ -81,7 +81,7 @@ describe('mapProjectSchema', () => {
     expect(mapProjectSchema.safeParse(project).success).toBe(false)
   })
 
-  it('requires exactly one outdoor and one indoor scene', () => {
+  it('requires exactly one outdoor and at least one indoor scene', () => {
     const project = createEmptyProject('Demo')
     const duplicateKinds = project.scenes.map((scene) => ({
       ...scene,
@@ -95,5 +95,11 @@ describe('mapProjectSchema', () => {
     expect(
       mapProjectSchema.safeParse({ ...project, scenes: duplicateKinds }).success,
     ).toBe(false)
+  })
+
+  it('accepts independent interiors while preserving the version 1 field format', () => {
+    const project = createEmptyProject('Town')
+    project.scenes.push({ ...project.scenes[1], id: 'second-home', name: 'Second home' })
+    expect(mapProjectSchema.parse(project)).toEqual(project)
   })
 })

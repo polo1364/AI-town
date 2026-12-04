@@ -1,0 +1,411 @@
+import type { MapProject } from '../domain/mapProject'
+import { newsKnownBy } from '../simulation/news'
+import { dayOf, type DecisionInput, type PlanInput, type WhisperInput } from '../simulation/plans'
+import { allResidentDefinitions, definitionOf } from '../simulation/residents'
+import { activePlan, type TownSimulationState } from '../simulation/townSimulation'
+import type { AiLine } from './aiDialogue'
+import { personas, placeNames, placeUses, workDescriptions } from './personas'
+
+/**
+ * 居民會思考：記得自己做過、看到、聽到的事；每晚 21:00 後回想一天寫成心得與目標；
+ * 每天依心得、目標與記憶替自己排行程。記憶存在瀏覽器裡，關掉再開仍記得。
+ *
+ * 「生活天數」(lifeDay) 跨工作階段累加：每次打開小鎮，模擬從第 1 天重新開始，
+ * 但居民的記憶接續上一次的最後一天。
+ */
+
+export interface Memory { day: number; clock: string; text: string; kind: 'event' | 'chat' | 'action' | 'reflection' }
+export interface MindPlanStop { place: string; action: string; note: string; meet: string | null }
+export interface ResidentMind {
+  memories: Memory[]
+  reflections: Memory[]
+  goals: string[]
+  mood: string
+  thought: string
+  plan: { day: number; stops: MindPlanStop[] } | null
+  /** 已經排好計畫的生活天數。 */
+  planDay: number
+  /** 已經回想過的生活天數。 */
+  reflectDay: number
+  /** 最近一次「當下的決定」。 */
+  lastDecision: { day: number; clock: string; text: string; changed: boolean } | null
+}
+
+interface Saved { version: 1; lastLifeDay: number; minds: Record<string, ResidentMind> }
+
+/** 思考的結果怎麼放進模擬：每個函式都要先檢查，可以用才回傳 true。 */
+export interface MindActions {
+  applyPlan(residentId: string, input: PlanInput): boolean
+  applyDecision(residentId: string, input: DecisionInput): boolean
+  share(residentId: string, input: WhisperInput): boolean
+}
+type Fetch = (input: string, init?: RequestInit) => Promise<Response>
+
+const MEMORY_LIMIT = 50
+const REFLECTION_LIMIT = 15
+const MAX_IN_FLIGHT = 3
+const RETRY_MS = 20_000
+const MAX_ATTEMPTS = 3
+const NIGHT = 1260
+/** 太晚就不排今天的計畫了，直接等明天。 */
+const LATEST_SAME_DAY_PLAN = 1140
+const SAVE_INTERVAL_MS = 5000
+const STORAGE_PREFIX = 'town-minds:v1:'
+/** 同一位居民兩次「當下的決定」之間至少隔這麼久（模擬分鐘）。 */
+const DECISION_COOLDOWN = 120
+/** 手上的事剩下這麼多分鐘時，開始想接下來要做什麼。 */
+const DECISION_LEAD = 15
+const DECISION_EARLIEST = 450
+const DECISION_LATEST = 1170
+
+const clock = (minutes: number) => {
+  const day = ((Math.floor(minutes) % 1440) + 1440) % 1440
+  return `${String(Math.floor(day / 60)).padStart(2, '0')}:${String(day % 60).padStart(2, '0')}`
+}
+const clip = (text: string, limit: number) => [...text].slice(0, limit).join('')
+
+const emptyMind = (): ResidentMind => ({ memories: [], reflections: [], goals: [], mood: '', thought: '', plan: null, planDay: 0, reflectDay: 0, lastDecision: null })
+
+export class ResidentMinds {
+  private minds = new Map<string, ResidentMind>()
+  private listeners = new Set<() => void>()
+  private inFlight = new Set<string>()
+  private attempts = new Map<string, { count: number; nextAt: number }>()
+  private lastActions = new Map<string, string>()
+  private lastDecisionAt = new Map<string, number>()
+  private pendingTriggers = new Map<string, string>()
+  private journalSeq = 0
+  private offset = 0
+  private lastLifeDay = 0
+  private projectId = ''
+  private dirty = false
+  private lastSave = 0
+  private available: boolean | null = null
+  private fetcher: Fetch
+  private now: () => number
+  private storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
+  private enabled: () => boolean
+  generation = 0
+
+  constructor(options: { fetch?: Fetch; now?: () => number; storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null; enabled?: () => boolean } = {}) {
+    this.fetcher = options.fetch ?? ((input, init) => fetch(input, init))
+    this.now = options.now ?? (() => performance.now())
+    this.storage = options.storage === undefined ? (typeof localStorage === 'undefined' ? null : localStorage) : options.storage
+    this.enabled = options.enabled ?? (() => true)
+  }
+
+  setEnabledSource(enabled: () => boolean) { this.enabled = enabled }
+
+  get isAvailable() { return this.available === true }
+  private get active() { return this.available === true && this.enabled() }
+
+  subscribe(listener: () => void) {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+  private emit() { for (const listener of this.listeners) listener() }
+
+  async checkAvailability() {
+    try {
+      const response = await this.fetcher('/api/mind/status')
+      const body = response.ok ? await response.json() as { enabled?: boolean } : null
+      this.available = Boolean(body?.enabled)
+    } catch {
+      this.available = false
+    }
+    this.emit()
+  }
+
+  /** 換一座小鎮（或重新開始模擬）時載入那座小鎮居民的記憶。 */
+  load(projectId: string) {
+    this.save(true)
+    this.projectId = projectId
+    this.minds.clear()
+    this.inFlight.clear()
+    this.attempts.clear()
+    this.lastActions.clear()
+    this.lastDecisionAt.clear()
+    this.pendingTriggers.clear()
+    this.journalSeq = 0
+    this.generation += 1
+    let saved: Saved | null = null
+    try { saved = JSON.parse(this.storage?.getItem(STORAGE_PREFIX + projectId) ?? 'null') as Saved | null } catch { saved = null }
+    const valid = saved?.version === 1 && saved.minds && typeof saved.minds === 'object'
+    this.offset = valid ? Math.max(0, Math.floor(saved!.lastLifeDay) || 0) : 0
+    this.lastLifeDay = this.offset
+    for (const definition of allResidentDefinitions) {
+      const restored = valid ? saved!.minds[definition.id] : undefined
+      this.minds.set(definition.id, restored ? { ...emptyMind(), ...restored } : emptyMind())
+    }
+    this.emit()
+  }
+
+  /** 清掉所有記憶，重新認識小鎮。 */
+  forget() {
+    this.storage?.removeItem(STORAGE_PREFIX + this.projectId)
+    const projectId = this.projectId
+    this.projectId = ''
+    this.load(projectId)
+  }
+
+  mindOf(residentId: string): ResidentMind | undefined { return this.minds.get(residentId) }
+
+  lifeDayAt(timeMinutes: number) { return this.offset + dayOf(timeMinutes) + 1 }
+
+  private remember(residentId: string, memory: Memory) {
+    const mind = this.minds.get(residentId)
+    if (!mind) return
+    const last = mind.memories.at(-1)
+    if (last && last.text === memory.text && last.day === memory.day) return
+    mind.memories = [...mind.memories, memory].slice(-MEMORY_LIMIT)
+    this.dirty = true
+  }
+
+  /** 聊天的 AI 台詞回來後，兩個人都記住聊了什麼。 */
+  rememberChat(lines: readonly AiLine[], names: Record<string, string>, timeMinutes: number) {
+    const ids = [...new Set(lines.map(({ speakerId }) => speakerId))]
+    if (ids.length < 2) return
+    const said = lines.map(({ speakerId, text }) => `${names[speakerId] ?? ''}：${text}`).join(' ')
+    for (const id of ids) {
+      const partner = ids.find((other) => other !== id)!
+      this.remember(id, { day: this.lifeDayAt(timeMinutes), clock: clock(timeMinutes), kind: 'chat', text: clip(`和${names[partner] ?? ''}聊天｜${said}`, 120) })
+    }
+  }
+
+  /** 剛聽到一件事（例如玩家的悄悄話）：盡快想想要不要改變行程。 */
+  decideNow(residentId: string, trigger: string) {
+    this.pendingTriggers.set(residentId, clip(trigger, 80))
+  }
+
+  /** 每次模擬更新後呼叫：記下新發生的事，並在該回想、排計畫或做決定的時候問 AI。 */
+  observe(simulation: TownSimulationState, project: MapProject, actions: MindActions) {
+    const lifeDay = this.lifeDayAt(simulation.timeMinutes)
+    if (lifeDay > this.lastLifeDay) { this.lastLifeDay = lifeDay; this.dirty = true }
+    const stamp = { day: lifeDay, clock: clock(simulation.timeMinutes) }
+    for (const entry of [...simulation.journal].reverse()) {
+      if (entry.seq <= this.journalSeq) continue
+      this.journalSeq = entry.seq
+      for (const id of entry.residentIds) this.remember(id, { day: this.lifeDayAt(entry.time), clock: clock(entry.time), kind: 'event', text: clip(entry.text, 80) })
+    }
+    for (const resident of simulation.residents) {
+      const doing = resident.activity === 'working' || resident.activity === 'visiting' || resident.activity === 'resting'
+      if (!doing || this.lastActions.get(resident.id) === resident.currentAction) continue
+      this.lastActions.set(resident.id, resident.currentAction)
+      const place = placeNames[resident.sceneId] ?? project.scenes.find(({ id }) => id === resident.sceneId)?.name ?? ''
+      this.remember(resident.id, { ...stamp, kind: 'action', text: `在${place}${resident.currentAction}` })
+    }
+    if (this.active) {
+      this.think(simulation, project, actions, lifeDay)
+      this.decide(simulation, project, actions, lifeDay)
+    } else this.pendingTriggers.clear()
+    if (this.dirty && this.now() - this.lastSave > SAVE_INTERVAL_MS) this.save()
+  }
+
+  private ready(key: string) {
+    if (this.inFlight.has(key) || this.inFlight.size >= MAX_IN_FLIGHT) return false
+    const attempt = this.attempts.get(key)
+    return !attempt || (attempt.count < MAX_ATTEMPTS && this.now() >= attempt.nextAt)
+  }
+
+  private failed(key: string) {
+    const attempt = this.attempts.get(key) ?? { count: 0, nextAt: 0 }
+    this.attempts.set(key, { count: attempt.count + 1, nextAt: this.now() + RETRY_MS })
+  }
+
+  private think(simulation: TownSimulationState, project: MapProject, actions: MindActions, lifeDay: number) {
+    const time = simulation.timeMinutes % 1440
+    for (const resident of simulation.residents) {
+      const mind = this.minds.get(resident.id)
+      if (!mind) continue
+      if (time >= NIGHT && mind.reflectDay < lifeDay) {
+        const today = mind.memories.filter(({ day }) => day === lifeDay)
+        const key = `reflect:${resident.id}:${lifeDay}`
+        if (today.length < 2 || (this.attempts.get(key)?.count ?? 0) >= MAX_ATTEMPTS) { mind.reflectDay = lifeDay; continue }
+        if (this.ready(key)) this.requestReflection(resident.id, resident.name, lifeDay, today, key, actions)
+        continue
+      }
+      // 白天排今天；晚上回想完再排明天；半夜到清晨補排今天。
+      const tomorrow = time >= NIGHT
+      if (!tomorrow && time >= LATEST_SAME_DAY_PLAN) continue
+      const targetLife = tomorrow ? lifeDay + 1 : lifeDay
+      if (mind.planDay >= targetLife) continue
+      const key = `plan:${resident.id}:${targetLife}`
+      if ((this.attempts.get(key)?.count ?? 0) >= MAX_ATTEMPTS) { mind.planDay = targetLife; continue }
+      if (!this.ready(key)) continue
+      const simDay = dayOf(simulation.timeMinutes) + (tomorrow ? 1 : 0)
+      this.requestPlan(simulation, project, resident.id, targetLife, simDay, !tomorrow, actions, key)
+    }
+  }
+
+  /** 手上的事快做完、或剛聽到一件事時，想想要不要臨時改去做別的事。 */
+  private decide(simulation: TownSimulationState, project: MapProject, actions: MindActions, lifeDay: number) {
+    const now = simulation.timeMinutes
+    const time = now % 1440
+    if (time < DECISION_EARLIEST || time > DECISION_LATEST) { this.pendingTriggers.clear(); return }
+    for (const resident of simulation.residents) {
+      if (resident.phase !== 'day' || resident.interaction) continue
+      const key = `decide:${resident.id}`
+      if (this.inFlight.has(key) || this.inFlight.size >= MAX_IN_FLIGHT) continue
+      let trigger = this.pendingTriggers.get(resident.id)
+      if (!trigger) {
+        const busy = resident.activity === 'working' || resident.activity === 'visiting' || resident.activity === 'resting'
+        const left = resident.activityUntil - now
+        if (!busy || left <= 0 || left > DECISION_LEAD || resident.nextUp || resident.impulse) continue
+        if (now < (this.lastDecisionAt.get(resident.id) ?? -Infinity) + DECISION_COOLDOWN) continue
+        trigger = '手上的事快做完了，想想接下來要做什麼'
+      }
+      this.pendingTriggers.delete(resident.id)
+      this.lastDecisionAt.set(resident.id, now)
+      this.requestDecision(simulation, project, resident.id, lifeDay, trigger, actions, key)
+    }
+  }
+
+  private places(project: MapProject) {
+    return project.scenes
+      .filter(({ id }) => /^[a-z][a-z-]{0,31}$/.test(id))
+      .slice(0, 10)
+      .map(({ id, name }) => ({ id, name: clip(name || this.sceneName(project, id), 16), use: clip(placeUses[id] ?? '可以去走走', 40) }))
+  }
+
+  private sceneName(project: MapProject, sceneId: string) {
+    return placeNames[sceneId] ?? project.scenes.find(({ id }) => id === sceneId)?.name ?? sceneId
+  }
+
+  /** 居民知道的消息，寫成給 AI 看的句子。 */
+  private newsFor(simulation: TownSimulationState, project: MapProject, residentId: string) {
+    const names = Object.fromEntries(simulation.residents.map(({ id, name }) => [id, name]))
+    return newsKnownBy(simulation, residentId, simulation.timeMinutes).slice(0, 5).map((item) => {
+      const source = item.heard[residentId]?.from
+      const where = item.sceneId ? `地點：${this.sceneName(project, item.sceneId)}；` : ''
+      const when = item.at !== null ? `時間：第${this.lifeDayAt(item.at)}天 ${clock(item.at)}；` : ''
+      return clip(`${item.text}（${where}${when}${source === 'player' ? '有人悄悄告訴我' : `聽${names[source ?? ''] ?? '鄰居'}說的`}）`, 80)
+    })
+  }
+
+  private requestDecision(simulation: TownSimulationState, project: MapProject, residentId: string, lifeDay: number, trigger: string, actions: MindActions, key: string) {
+    const mind = this.minds.get(residentId)
+    const resident = simulation.residents.find(({ id }) => id === residentId)
+    const definition = definitionOf(residentId)
+    if (!mind || !resident || !definition) return
+    const plan = activePlan(resident, simulation.timeMinutes)
+    const upcoming = plan ? plan.stops[(plan.index + (plan.started ? 1 : 0)) % plan.stops.length] : definition.routine[(resident.routineIndex + 1) % definition.routine.length]
+    const stamp = clock(simulation.timeMinutes)
+    const generation = this.generation
+    this.inFlight.add(key)
+    void this.post('/api/mind/decide', {
+      resident: { id: residentId, name: resident.name, persona: personas[residentId] ?? '小鎮的居民' },
+      places: this.places(project),
+      others: simulation.residents.filter(({ id }) => id !== residentId).map((other) => ({
+        id: other.id, name: other.name, persona: personas[other.id] ?? '小鎮的居民',
+        now: clip(`在${this.sceneName(project, other.sceneId)}${other.currentAction}`, 40),
+      })),
+      lifeDay, time: stamp,
+      doing: clip(`在${this.sceneName(project, resident.sceneId)}${resident.currentAction}`, 40),
+      next: clip(`${this.sceneName(project, upcoming.sceneId)}${upcoming.action}`, 40),
+      trigger,
+      news: this.newsFor(simulation, project, residentId),
+      goals: mind.goals.slice(0, 3).map((goal) => clip(goal, 40)),
+      reflections: mind.reflections.slice(-3).map(({ text }) => clip(text, 80)),
+      memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-8).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 80)),
+    }).then(async (response) => {
+      if (!this.settle(key, generation, response)) return
+      const body = response.ok ? await response.json() as { change?: boolean; thought?: string; stop?: { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string } | null } : null
+      if (!body) return
+      const thought = clip(String(body.thought ?? ''), 40)
+      const changed = Boolean(body.change && body.stop && actions.applyDecision(residentId, { thought, stop: body.stop }))
+      mind.lastDecision = { day: lifeDay, clock: stamp, text: thought || (changed ? body.stop!.action : '照原本的安排'), changed }
+      this.dirty = true
+    }).catch(() => { this.inFlight.delete(key) })
+      .finally(() => { if (generation === this.generation) this.emit() })
+  }
+
+  private post(path: string, body: unknown) {
+    return this.fetcher(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  }
+
+  private settle(key: string, generation: number, response: Response | null) {
+    this.inFlight.delete(key)
+    if (generation !== this.generation) return false
+    if (response?.status === 503) this.available = false
+    return true
+  }
+
+  private requestReflection(residentId: string, name: string, lifeDay: number, today: Memory[], key: string, actions: MindActions) {
+    const mind = this.minds.get(residentId)!
+    const generation = this.generation
+    this.inFlight.add(key)
+    void this.post('/api/mind/reflect', {
+      resident: { id: residentId, name, persona: personas[residentId] ?? '小鎮的居民' },
+      lifeDay,
+      memories: today.slice(-20).map((memory) => clip(`${memory.clock} ${memory.text}`, 80)),
+      previous: mind.reflections.slice(-5).map(({ text }) => clip(text, 80)),
+      goals: mind.goals.slice(0, 3).map((goal) => clip(goal, 40)),
+    }).then(async (response) => {
+      if (!this.settle(key, generation, response)) return
+      const body = response.ok ? await response.json() as { reflections?: string[]; goals?: string[]; mood?: string; share?: string } : null
+      if (!body?.reflections?.length) { this.failed(key); return }
+      mind.reflections = [...mind.reflections, ...body.reflections.slice(0, 3).map((text) => ({ day: lifeDay, clock: '21:00', kind: 'reflection' as const, text: clip(String(text), 40) }))].slice(-REFLECTION_LIMIT)
+      mind.goals = (body.goals ?? []).slice(0, 2).map((goal) => clip(String(goal), 24))
+      mind.mood = clip(String(body.mood ?? ''), 8)
+      mind.reflectDay = lifeDay
+      // 想讓大家知道的事，明天聊天時就會傳出去。
+      if (body.share) actions.share(residentId, { text: String(body.share) })
+      this.save(true)
+    }).catch(() => { this.inFlight.delete(key); this.failed(key) })
+      .finally(() => { if (generation === this.generation) this.emit() })
+  }
+
+  private requestPlan(simulation: TownSimulationState, project: MapProject, residentId: string, lifeDay: number, simDay: number, forToday: boolean, actions: MindActions, key: string) {
+    const mind = this.minds.get(residentId)!
+    const definition = definitionOf(residentId)
+    const resident = simulation.residents.find(({ id }) => id === residentId)
+    if (!definition || !resident) return
+    const sceneName = (sceneId: string) => this.sceneName(project, sceneId)
+    const places = this.places(project)
+    const names = Object.fromEntries(simulation.residents.map(({ id, name }) => [id, name]))
+    const generation = this.generation
+    this.inFlight.add(key)
+    void this.post('/api/mind/plan', {
+      resident: { id: residentId, name: resident.name, persona: personas[residentId] ?? '小鎮的居民', work: workDescriptions[residentId] ?? '' },
+      places,
+      others: simulation.residents.filter(({ id }) => id !== residentId).map(({ id, name }) => ({ id, name, persona: personas[id] ?? '小鎮的居民' })),
+      lifeDay, forToday,
+      time: clock(simulation.timeMinutes),
+      reflections: mind.reflections.slice(-5).map(({ text }) => clip(text, 80)),
+      goals: mind.goals.slice(0, 3).map((goal) => clip(goal, 40)),
+      memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-12).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 80)),
+      usual: definition.routine.slice(0, 6).map((stop) => clip(`${sceneName(stop.sceneId)}${stop.action}`, 40)),
+      news: this.newsFor(simulation, project, residentId),
+    }).then(async (response) => {
+      if (!this.settle(key, generation, response)) return
+      const body = response.ok ? await response.json() as { thought?: string; stops?: { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string }[] } : null
+      if (!body?.stops?.length) { this.failed(key); return }
+      const input: PlanInput = {
+        day: simDay, thought: String(body.thought ?? ''),
+        stops: body.stops.map((stop) => ({ sceneId: stop.sceneId, activity: stop.activity, action: stop.action, minutes: stop.minutes, meetId: stop.meetId, note: stop.note })),
+      }
+      if (!actions.applyPlan(residentId, input)) { this.failed(key); return }
+      mind.thought = clip(input.thought, 40)
+      mind.plan = {
+        day: lifeDay,
+        stops: input.stops.slice(0, 6).map((stop) => ({
+          place: sceneName(stop.sceneId), action: clip(stop.action, 10), note: clip(stop.note ?? '', 40),
+          meet: stop.meetId ? names[stop.meetId] ?? null : null,
+        })),
+      }
+      mind.planDay = lifeDay
+      this.save(true)
+    }).catch(() => { this.inFlight.delete(key); this.failed(key) })
+      .finally(() => { if (generation === this.generation) this.emit() })
+  }
+
+  save(force = false) {
+    if (!this.projectId || !this.storage || (!this.dirty && !force)) return
+    const saved: Saved = { version: 1, lastLifeDay: this.lastLifeDay, minds: Object.fromEntries(this.minds) }
+    try { this.storage.setItem(STORAGE_PREFIX + this.projectId, JSON.stringify(saved)) } catch { /* 儲存空間滿了：這次先不存 */ }
+    this.dirty = false
+    this.lastSave = this.now()
+  }
+}
+
+export const residentMinds = new ResidentMinds()

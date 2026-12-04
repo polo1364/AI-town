@@ -1,6 +1,7 @@
 import { addObject, deleteObject, updateObject } from '../editor/commands'
 import { useEditorStore } from '../editor/editorStore'
 import { createSessionIdAllocator } from '../editor/sessionIds'
+import { getAsset, getAssetSource } from '../assets/manifest'
 
 interface LayerPanelProps {
   headingId?: string
@@ -19,13 +20,13 @@ export function LayerPanel({ headingId = 'layers-heading' }: LayerPanelProps) {
 
   return (
     <section className="panel-section" aria-labelledby={headingId}>
-      <h2 id={headingId}>圖層列表</h2>
+      <div className="section-heading"><h2 id={headingId}>場景物件</h2><span>{scene.objects.length} 件</span></div>
       {scene.objects.length === 0 ? (
         <p className="empty-state">目前場景沒有物件。</p>
       ) : (
         <ul className="layer-list">
           {scene.objects.map((object, objectIndex) => (
-            <li className="layer-row" key={object.id}>
+            <li className={`layer-row${selectedObjectId === object.id ? ' is-selected' : ''}`} key={object.id}>
               <button
                 aria-label={`選取物件 ${object.name}`}
                 aria-pressed={selectedObjectId === object.id}
@@ -33,7 +34,7 @@ export function LayerPanel({ headingId = 'layers-heading' }: LayerPanelProps) {
                 onClick={() => selectObject(object.id)}
                 type="button"
               >
-                {object.name}
+                <img className={`render-${getAsset(object.assetId).rendering}`} alt="" src={getAssetSource(getAsset(object.assetId), object.rotation)} /><span>{object.name}<small>{object.locked ? '已鎖定' : object.visible ? '顯示中' : '已隱藏'}</small></span>
               </button>
               <button
                 aria-label={`${object.visible ? '隱藏' : '顯示'} ${object.name}`}
@@ -46,7 +47,7 @@ export function LayerPanel({ headingId = 'layers-heading' }: LayerPanelProps) {
                 ))}
                 type="button"
               >
-                {object.visible ? '◉' : '○'}
+                <span aria-hidden="true">{object.visible ? '◉' : '○'}</span><small>{object.visible ? '隱藏' : '顯示'}</small>
               </button>
               <button
                 aria-label={`${object.locked ? '解鎖' : '鎖定'} ${object.name}`}
@@ -59,7 +60,7 @@ export function LayerPanel({ headingId = 'layers-heading' }: LayerPanelProps) {
                 ))}
                 type="button"
               >
-                {object.locked ? '鎖' : '開'}
+                <span aria-hidden="true">{object.locked ? '▣' : '□'}</span><small>{object.locked ? '解鎖' : '鎖定'}</small>
               </button>
               <button
                 aria-label={`複製 ${object.name}`}
@@ -76,7 +77,7 @@ export function LayerPanel({ headingId = 'layers-heading' }: LayerPanelProps) {
                 }}
                 type="button"
               >
-                ⧉
+                <span aria-hidden="true">⧉</span><small>複製</small>
               </button>
               <button
                 aria-label={`刪除 ${object.name}`}
@@ -88,7 +89,7 @@ export function LayerPanel({ headingId = 'layers-heading' }: LayerPanelProps) {
                 }}
                 type="button"
               >
-                ×
+                <span aria-hidden="true">×</span><small>刪除</small>
               </button>
             </li>
           ))}

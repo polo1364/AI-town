@@ -6,6 +6,7 @@ import { buildWalkGrid, findPath } from './navigation'
 
 const manifest: AssetDefinition[] = [{
   id: 'wall', name: 'Wall', category: 'building', src: '', kind: 'asset',
+  rendering: 'pixel',
   sizeInHalfGrid: { width: 2, height: 2 }, anchor: { x: 0, y: 0 },
   defaultCollision: [{ x: 0, y: 0, width: 2, height: 2 }],
 }]

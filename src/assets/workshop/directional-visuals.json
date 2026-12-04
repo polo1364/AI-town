@@ -1,0 +1,146 @@
+{
+  "cafe-chair": {
+    "0": {
+      "width": 60,
+      "height": 84
+    },
+    "90": {
+      "width": 61,
+      "height": 84
+    },
+    "180": {
+      "width": 58,
+      "height": 84
+    },
+    "270": {
+      "width": 60,
+      "height": 84
+    }
+  },
+  "cafe-counter": {
+    "0": {
+      "width": 182,
+      "height": 96
+    },
+    "90": {
+      "width": 99,
+      "height": 96
+    },
+    "180": {
+      "width": 202,
+      "height": 96
+    },
+    "270": {
+      "width": 94,
+      "height": 96
+    }
+  },
+  "cafe-display-case": {
+    "0": {
+      "width": 121,
+      "height": 96
+    },
+    "90": {
+      "width": 118,
+      "height": 96
+    },
+    "180": {
+      "width": 121,
+      "height": 96
+    },
+    "270": {
+      "width": 125,
+      "height": 96
+    }
+  },
+  "cafe-machine": {
+    "0": {
+      "width": 93,
+      "height": 96
+    },
+    "90": {
+      "width": 94,
+      "height": 96
+    },
+    "180": {
+      "width": 93,
+      "height": 96
+    },
+    "270": {
+      "width": 91,
+      "height": 96
+    }
+  },
+  "cafe-square-table": {
+    "0": {
+      "width": 96,
+      "height": 96
+    },
+    "90": {
+      "width": 93,
+      "height": 96
+    },
+    "180": {
+      "width": 97,
+      "height": 96
+    },
+    "270": {
+      "width": 96,
+      "height": 96
+    }
+  },
+  "cafe-sofa": {
+    "0": {
+      "width": 147,
+      "height": 96
+    },
+    "90": {
+      "width": 145,
+      "height": 96
+    },
+    "180": {
+      "width": 145,
+      "height": 96
+    },
+    "270": {
+      "width": 130,
+      "height": 96
+    }
+  },
+  "cafe-bookshelf": {
+    "0": {
+      "width": 84,
+      "height": 156
+    },
+    "90": {
+      "width": 71,
+      "height": 156
+    },
+    "180": {
+      "width": 86,
+      "height": 156
+    },
+    "270": {
+      "width": 80,
+      "height": 156
+    }
+  },
+  "cafe-cabinet": {
+    "0": {
+      "width": 114,
+      "height": 84
+    },
+    "90": {
+      "width": 119,
+      "height": 84
+    },
+    "180": {
+      "width": 123,
+      "height": 84
+    },
+    "270": {
+      "width": 120,
+      "height": 84
+    }
+  }
+}

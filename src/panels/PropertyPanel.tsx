@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { updateObject } from '../editor/commands'
 import { useEditorStore } from '../editor/editorStore'
 import type { CardinalRotation } from '../domain/mapProject'
+import { getAsset } from '../assets/manifest'
+import { WorkshopIcon } from '../app/WorkshopIcon'
 
 const ROTATIONS: { value: CardinalRotation; label: string }[] = [
   { value: 0, label: '上 0°' },
@@ -23,22 +25,26 @@ export function PropertyPanel({ headingId = 'properties-heading' }: PropertyPane
       .find(({ id }) => id === state.activeSceneId)
       ?.objects.find(({ id }) => id === state.selectedObjectId),
   )
+  const objectName = object?.name
+  const objectX = object?.position.x
+  const objectY = object?.position.y
+  const hasObject = object !== undefined
   const execute = useEditorStore((state) => state.execute)
   const [name, setName] = useState('')
   const [x, setX] = useState('')
   const [y, setY] = useState('')
 
   useEffect(() => {
-    setName(object?.name ?? '')
-    setX(object ? String(object.position.x) : '')
-    setY(object ? String(object.position.y) : '')
-  }, [object?.id, object?.name, object?.position.x, object?.position.y])
+    setName(objectName ?? '')
+    setX(hasObject ? String(objectX) : '')
+    setY(hasObject ? String(objectY) : '')
+  }, [hasObject, objectName, objectX, objectY])
 
   if (!object || !selectedObjectId) {
     return (
       <section className="panel-section" aria-labelledby={headingId}>
-        <h2 id={headingId}>屬性面板</h2>
-        <p className="empty-state">請先選取一個物件。</p>
+        <h2 id={headingId}>物件屬性</h2>
+        <div className="property-empty"><div className="empty-object-symbol"><WorkshopIcon name="object" /></div><strong>每件物品都有自己的位置</strong><p>在地圖上點選物件，<br />就能調整名稱、位置與方向。</p><span>也可以從「圖層」挑選</span></div>
       </section>
     )
   }
@@ -75,7 +81,8 @@ export function PropertyPanel({ headingId = 'properties-heading' }: PropertyPane
 
   return (
     <section className="panel-section" aria-labelledby={headingId}>
-      <h2 id={headingId}>屬性面板</h2>
+      <h2 id={headingId}>物件屬性</h2>
+      <div className="selected-object-card"><img className={`render-${getAsset(object.assetId).rendering}`} alt="" src={getAsset(object.assetId).directionalSources?.[object.rotation] ?? getAsset(object.assetId).src} /><div><span>正在編輯</span><strong>{object.name}</strong><small>{object.locked ? '已鎖定' : '可自由佈置'}</small></div></div>
       <label className="field">
         <span>名稱</span>
         <input
@@ -116,9 +123,10 @@ export function PropertyPanel({ headingId = 'properties-heading' }: PropertyPane
           </button>
         ))}
       </div>
+      <div className="property-divider"><span>物件資訊</span><small>唯讀</small></div>
       <dl className="property-summary">
         <div><dt>素材</dt><dd>{object.assetId}</dd></div>
-        <div><dt>碰撞區</dt><dd>{object.collision.length}</dd></div>
+        <div><dt>碰撞區</dt><dd>{object.collision.length} 個</dd></div>
         <div><dt>互動</dt><dd>{object.interaction?.action ?? '無'}</dd></div>
       </dl>
     </section>

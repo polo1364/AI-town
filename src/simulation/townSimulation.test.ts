@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest'
+
+import { assets } from '../assets/manifest'
+import type { MapObject, MapProject, MapScene } from '../domain/mapProject'
+import { createTownProject } from '../domain/townProject'
+import { buildWalkGrid } from '../preview/navigation'
+import { createTownSimulation, residentDefinitions, tickTownSimulation, type TownSimulationState } from './index'
+
+it('starts residents on spaced walkable positions instead of overlapping in a pile', () => {
+  const project = createTownProject()
+  const residents = createTownSimulation(project).residents
+  const grid = buildWalkGrid(project.scenes[0], assets)
+  residents.forEach((resident, index) => {
+    expect(grid.walkable[resident.position.y][resident.position.x]).toBe(true)
+    residents.slice(0, index).forEach((other) => {
+      expect(Math.abs(resident.position.x - other.position.x) + Math.abs(resident.position.y - other.position.y)).toBeGreaterThanOrEqual(4)
+    })
+  })
+})
+
+function interaction(id: string, action: string): MapObject {
+  return {
+    id, assetId: 'simulation-test-marker', name: action, position: { x: 7, y: 5 },
+    layerId: 'objects', visible: true, locked: false, collision: [], rotation: 0,
+    interaction: { action, standAt: { x: 7, y: 5 }, facing: 'up' },
+  }
+}
+
+function fixtureTown(): MapProject {
+  const outdoor: MapScene = {
+    id: 'town-square', name: '廣場', kind: 'outdoor', width: 8, height: 6,
+    tileLayers: [], objects: [interaction('bench', '欣賞噴泉')],
+    spawnPoints: [{ id: 'start', position: { x: 1, y: 1 } }], portals: [],
+  }
+  const indoor = [
+    ['home-river', '河畔小屋', '準備晚餐'], ['home-hill', '山丘小屋', '作畫'],
+    ['cafe-interior', '咖啡館', '沖泡咖啡'], ['market-interior', '市集', '整理貨架'],
+    ['library-interior', '圖書館', '閱讀'], ['florist-interior', '花店', '照顧花草'],
+  ].map(([id, name, action], index): MapScene => {
+    const position = { x: 2 + index * 2, y: 2 }
+    outdoor.spawnPoints.push({ id: `${id}-outside`, position })
+    outdoor.portals.push({ id: `${id}-door`, position, targetSceneId: id, targetSpawnId: 'entrance' })
+    return {
+      id, name, kind: 'indoor', width: 8, height: 6, tileLayers: [],
+      objects: [interaction(`${id}-activity`, action), { ...interaction(`${id}-bed`, '睡覺'), position: { x: 4, y: 5 }, interaction: { action: '睡覺', standAt: { x: 4, y: 5 }, facing: 'left' } }],
+      spawnPoints: [{ id: 'entrance', position: { x: 1, y: 1 } }],
+      portals: [{ id: `${id}-exit`, position: { x: 1, y: 2 }, targetSceneId: outdoor.id, targetSpawnId: `${id}-outside` }],
+    }
+  })
+  return { schemaVersion: 1, projectId: 'simulation-fixture', name: '測試小鎮', gridSize: 24, assetPackIds: [], scenes: [outdoor, ...indoor] }
+}
+
+function runUntil(state: TownSimulationState, project: MapProject, predicate: (state: TownSimulationState) => boolean, limit = 300) {
+  for (let count = 0; count < limit; count += 1) {
+    if (predicate(state)) return state
+    state = tickTownSimulation(state, project, 1)
+  }
+  throw new Error('Resident did not reach the expected activity')
+}
+
+describe('autonomous town residents', () => {
+  it('starts at 08:00 with seven distinct residents (six plus the mayor) and independently chosen places and activities', () => {
+    const project = fixtureTown()
+    const initial = createTownSimulation(project)
+    expect(initial.timeMinutes).toBe(480)
+    expect(initial.minutesPerSecond).toBe(2)
+    expect(initial.residents.map(({ id }) => id)).toEqual(['lin', 'yu', 'chen', 'an', 'mu', 'xia', 'mayor'])
+    expect(new Set(initial.residents.map(({ position }) => `${position.x},${position.y}`)).size).toBe(7)
+    const state = tickTownSimulation(initial, project, 30)
+    expect(new Set(state.residents.map(({ targetSceneId }) => targetSceneId)).size).toBeGreaterThan(3)
+    expect(state.residents.find(({ id }) => id === 'lin')).toMatchObject({ sceneId: 'cafe-interior', activity: 'working', currentAction: '沖泡咖啡' })
+    expect(state.residents.find(({ id }) => id === 'yu')).toMatchObject({ sceneId: 'florist-interior', activity: 'working', currentAction: '照顧花草' })
+    expect(state.residents.find(({ id }) => id === 'mu')).toMatchObject({ sceneId: 'home-hill', activity: 'working', currentAction: '作畫' })
+  })
+
+  it('finishes an activity, exits through the outdoor portal and enters the next workplace or home', () => {
+    const project = fixtureTown()
+    // 檢查的是固定作息的順序；關掉隨機互動，免得臨時起意插進別的行程。
+    let state = createTownSimulation(project, { interactions: false })
+    const scenes: string[] = []
+    const actions = new Set<string>()
+    for (let index = 0; index < 180; index += 1) {
+      state = tickTownSimulation(state, project, 0.5)
+      const lin = state.residents[0]
+      if (scenes.at(-1) !== lin.sceneId) scenes.push(lin.sceneId)
+      if (lin.activity !== 'walking' && lin.activity !== 'waiting') actions.add(lin.currentAction)
+    }
+    expect(scenes.slice(0, 6)).toEqual(['town-square', 'cafe-interior', 'town-square', 'market-interior', 'town-square', 'home-river'])
+    expect(actions.has('沖泡咖啡')).toBe(true)
+    expect(actions.has('整理貨架')).toBe(true)
+  })
+
+  it('only walks adjacent free half-grid cells and changes scenes at a portal and its named spawn', () => {
+    const project = fixtureTown()
+    const cafe = project.scenes.find(({ id }) => id === 'cafe-interior')!
+    cafe.objects.push({ ...interaction('barrier', 'wall'), interaction: null, position: { x: 3, y: 0 }, collision: [{ x: 0, y: 0, width: 1, height: 4 }] })
+    let state = createTownSimulation(project)
+    const gridByScene = new Map(project.scenes.map((scene) => [scene.id, buildWalkGrid(scene, assets)]))
+    for (let index = 0; index < 1000; index += 1) {
+      const previous = state
+      state = tickTownSimulation(state, project, 0.125)
+      state.residents.forEach((resident, residentIndex) => {
+        const before = previous.residents[residentIndex]
+        expect(gridByScene.get(resident.sceneId)!.walkable[resident.position.y][resident.position.x]).toBe(true)
+        if (resident.sceneId === before.sceneId) {
+          expect(Math.abs(resident.position.x - before.position.x) + Math.abs(resident.position.y - before.position.y)).toBeLessThanOrEqual(1)
+        } else {
+          const source = project.scenes.find(({ id }) => id === before.sceneId)!
+          const portal = source.portals.find((candidate) => candidate.targetSceneId === resident.sceneId)!
+          const target = project.scenes.find(({ id }) => id === resident.sceneId)!
+          expect(resident.position).toEqual(target.spawnPoints.find(({ id }) => id === portal.targetSpawnId)!.position)
+          expect(Math.abs(before.position.x - portal.position.x) + Math.abs(before.position.y - portal.position.y)).toBeLessThanOrEqual(1)
+        }
+      })
+    }
+  })
+
+  it('is deterministic across repeated runs and frame sizes without modifying project or input state', () => {
+    const project = fixtureTown()
+    const originalProject = structuredClone(project)
+    const state = createTownSimulation(project)
+    const originalState = structuredClone(state)
+    const singleTick = tickTownSimulation(state, project, 60)
+    let smallTicks = state
+    for (let index = 0; index < 600; index += 1) smallTicks = tickTownSimulation(smallTicks, project, 0.1)
+    expect(smallTicks).toEqual(singleTick)
+    expect(tickTownSimulation(createTownSimulation(project), project, 60)).toEqual(singleTick)
+    expect(project).toEqual(originalProject)
+    expect(state).toEqual(originalState)
+  })
+
+  it('pauses all state at zero delta and supports an explicit clock rate', () => {
+    const project = fixtureTown()
+    const state = createTownSimulation(project)
+    expect(tickTownSimulation(state, project, 0)).toBe(state)
+    expect(tickTownSimulation(state, project, -1)).toBe(state)
+    expect(tickTownSimulation(state, project, Number.NaN)).toBe(state)
+    expect(tickTownSimulation(createTownSimulation(project, { minutesPerSecond: 4 }), project, 30)).toMatchObject({ timeMinutes: 600 })
+  })
+
+  it('safely waits for broken, blocked or deleted portal destinations instead of teleporting', () => {
+    for (const mode of ['missing-spawn', 'blocked-spawn', 'missing-scene'] as const) {
+      const project = fixtureTown()
+      const cafe = project.scenes.find(({ id }) => id === 'cafe-interior')!
+      if (mode === 'missing-spawn') cafe.spawnPoints = []
+      if (mode === 'blocked-spawn') cafe.objects.push({ ...interaction('blocked-entrance', ''), interaction: null, position: { x: 1, y: 1 }, collision: [{ x: 0, y: 0, width: 1, height: 1 }] })
+      if (mode === 'missing-scene') project.scenes = project.scenes.filter(({ id }) => id !== cafe.id)
+      const state = tickTownSimulation(createTownSimulation(project), project, 30)
+      expect(state.residents[0]).toMatchObject({ sceneId: 'town-square', activity: 'waiting', path: [] })
+    }
+  })
+
+  it('stops a cached route after an editor changes collision and resumes after the road reopens', () => {
+    const project = fixtureTown()
+    let state = tickTownSimulation(createTownSimulation(project), project, 0.125)
+    const next = state.residents[0].path[0]
+    expect(next).toBeDefined()
+    const blocked = structuredClone(project)
+    blocked.scenes[0].objects.push({ ...interaction('new-wall', ''), interaction: null, position: next, collision: [{ x: 0, y: 0, width: 1, height: 1 }] })
+    const before = { ...state.residents[0].position }
+    state = tickTownSimulation(state, blocked, 0.125)
+    expect(state.residents[0]).toMatchObject({ position: before, activity: 'waiting', path: [] })
+    state = runUntil(state, project, (value) => value.residents[0].activity === 'working')
+    expect(state.residents[0].sceneId).toBe('cafe-interior')
+  })
+
+  it('falls back to a reachable center when interactions are removed, and goes home to sleep at night', () => {
+    const project = fixtureTown()
+    const cafe = project.scenes.find(({ id }) => id === 'cafe-interior')!
+    cafe.objects = []
+    const day = runUntil(createTownSimulation(project), project, (value) => value.residents[0].activity === 'working')
+    expect(day.residents[0]).toMatchObject({ currentAction: '沖泡咖啡', position: { x: cafe.width, y: cafe.height } })
+    const night = tickTownSimulation(createTownSimulation(project, { startTimeMinutes: 1260 }), project, 30)
+    night.residents.forEach((resident, index) => {
+      // 測試用的小鎮沒有晨光大樓，住在大樓的鎮長就不檢查。
+      if (!project.scenes.some(({ id }) => id === residentDefinitions[index].homeSceneId)) return
+      expect(resident).toMatchObject({ sceneId: residentDefinitions[index].homeSceneId, activity: 'resting', currentAction: '睡覺' })
+    })
+  })
+
+  it('stops an activity whose object was deleted and chooses a remaining reachable activity', () => {
+    const project = fixtureTown()
+    let state = runUntil(createTownSimulation(project), project, (value) => value.residents[0].activity === 'working')
+    const changed = structuredClone(project)
+    changed.scenes.find(({ id }) => id === 'cafe-interior')!.objects = [interaction('new-counter', '沖泡咖啡')]
+    state = tickTownSimulation(state, changed, 0.125)
+    expect(state.residents[0]).toMatchObject({ activity: 'waiting', destination: null, currentAction: '目的地已改動，重新規劃路線' })
+    state = runUntil(state, changed, (value) => value.residents[0].activity === 'working')
+    expect(state.residents[0].destination).toMatchObject({ objectId: 'new-counter' })
+  })
+
+  it('uses the nearest reachable side of the center instead of crossing a solid room divider', () => {
+    const project = fixtureTown()
+    const cafe = project.scenes.find(({ id }) => id === 'cafe-interior')!
+    cafe.objects = [{ ...interaction('divider', ''), interaction: null, position: { x: 4, y: 0 }, collision: [{ x: 0, y: 0, width: 1, height: 12 }] }]
+    const state = runUntil(createTownSimulation(project), project, (value) => value.residents[0].activity === 'working')
+    expect(state.residents[0].position).toEqual({ x: 3, y: 6 })
+  })
+
+  it('returns home when the clock reaches night and starts a new workday at 07:00', () => {
+    const project = fixtureTown()
+    // 本測試只檢查固定作息的日夜切換；同住的居民早上會隨機閒聊，故關閉隨機互動。
+    let state = tickTownSimulation(createTownSimulation(project, { startTimeMinutes: 1259, interactions: false }), project, 30)
+    expect(state.residents[0]).toMatchObject({ phase: 'night', targetSceneId: 'home-river', activity: 'resting' })
+    // Route planning now starts a fresh stride instead of charging half a step
+    // retroactively; include its fixed 0.125-second planning step after the door.
+    state = tickTownSimulation({ ...state, timeMinutes: 1859 }, project, 2.125)
+    expect(state.residents[0]).toMatchObject({ phase: 'day', targetSceneId: 'cafe-interior', activity: 'walking', routineIndex: 0 })
+  })
+
+  it('completes real activities and visits several places in the furnished town', () => {
+    const project = createTownProject()
+    let state = createTownSimulation(project)
+    const visited = new Map(residentDefinitions.map(({ id }) => [id, new Set<string>()]))
+    const actions = new Map(residentDefinitions.map(({ id }) => [id, new Set<string>()]))
+    for (let index = 0; index < 180; index += 1) {
+      state = tickTownSimulation(state, project, 1)
+      state.residents.forEach((resident) => {
+        visited.get(resident.id)!.add(resident.sceneId)
+        if (resident.activity !== 'walking' && resident.activity !== 'waiting') actions.get(resident.id)!.add(resident.currentAction)
+      })
+    }
+    for (const { id } of residentDefinitions) {
+      expect(visited.get(id)!.size, `${id} visits`).toBeGreaterThanOrEqual(3)
+      expect(actions.get(id)!.size, `${id} activities`).toBeGreaterThanOrEqual(2)
+    }
+    expect(actions.get('mu')!.has('作畫')).toBe(true)
+    expect(actions.get('lin')!.has('沖泡咖啡')).toBe(true)
+  })
+})

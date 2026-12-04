@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest'
+import { assets } from '../assets/manifest'
+import { buildWalkGrid, findPath } from '../preview/navigation'
+import { exportProject, importProject } from '../persistence/projectFiles'
+import { validateProject } from '../validation/projectValidation'
+import { apartmentFloors, apartmentUnits, createTownProject, TOWN_GATE_SPAWN, townBuildings } from './townProject'
+
+describe('independent morning town', () => {
+  it('has six different furnished interiors and valid two-way doors', () => {
+    const project = createTownProject('test-town')
+    expect(project.scenes).toHaveLength(21)
+    expect(validateProject(project, assets)).toEqual([])
+    const outside = project.scenes[0]
+    const outsideGrid = buildWalkGrid(outside, assets)
+    expect(findPath(outsideGrid, { x: 80, y: 36 }, { x: 100, y: 36 }).path).not.toBeNull()
+    expect(outside.objects.filter(({ id }) => id.startsWith('bridge-rail-'))).toHaveLength(0)
+    expect(outside.objects.find(({ assetId }) => assetId === 'town-bridge')).toMatchObject({ position: { x: 84, y: 33 } })
+    for (const building of townBuildings) {
+      const room = project.scenes.find(({ id }) => id === building.sceneId)!
+      const residential = building.sceneId.startsWith('home-')
+      const apartment = building.sceneId === 'apartment-lobby'
+      expect(room).toMatchObject({ width: residential ? 13 : 14, height: residential || apartment ? 9 : 11 })
+      expect(room.objects.length).toBeGreaterThanOrEqual(7)
+      expect(room.portals.find(({ id }) => id.endsWith('-exit'))?.targetSceneId).toBe(outside.id)
+      expect(findPath(outsideGrid, outside.spawnPoints[0].position, building.door).path, `${building.sceneId} exterior route`).not.toBeNull()
+      const grid = buildWalkGrid(room, assets)
+      expect(findPath(grid, room.spawnPoints[0].position, room.portals[0].position).path).not.toBeNull()
+      for (const piece of room.objects.filter(({ interaction }) => interaction)) {
+        expect(
+          findPath(grid, room.spawnPoints[0].position, piece.interaction!.standAt).path,
+          `${room.id} destination for ${piece.id}`,
+        ).not.toBeNull()
+      }
+    }
+    const cafe = project.scenes.find(({ id }) => id === 'cafe-interior')!
+    const rugIndex = cafe.objects.findIndex(({ assetId }) => assetId === 'town-round-rug')
+    const tableIndex = cafe.objects.findIndex(({ id }) => id === 'cafe-interior-table-a')
+    expect(rugIndex).toBeGreaterThanOrEqual(0)
+    expect(rugIndex).toBeLessThan(tableIndex)
+    expect(assets.find(({ id }) => id === 'town-round-rug')?.visualSizeByRotation?.[0]).toEqual({ width: 85, height: 85 })
+    // 大樓 2～4 樓的走廊長得一樣，其他每個室內都不同。
+    const furnishings = project.scenes.slice(1).filter(({ id }) => !/^apartment-[234]f$/.test(id)).map(({ objects }) => objects.map(({ assetId, position }) => `${assetId}:${position.x},${position.y}`).join('|'))
+    expect(new Set(furnishings).size).toBe(17)
+  })
+
+  it('builds a new district across the river with a five-floor elevator tower and a town gate', () => {
+    const project = createTownProject('test-town')
+    const outside = project.scenes[0]
+    const grid = buildWalkGrid(outside, assets)
+    const gate = outside.spawnPoints.find(({ id }) => id === TOWN_GATE_SPAWN)!
+    expect(grid.walkable[gate.position.y][gate.position.x]).toBe(true)
+    // 從小鎮入口走得到每一棟房子與溪邊釣魚處。
+    for (const building of townBuildings) {
+      expect(findPath(grid, gate.position, building.door).path, `${building.sceneId} from the gate`).not.toBeNull()
+    }
+    const fishing = outside.objects.find(({ id }) => id === 'river-fishing-spot')!
+    expect(findPath(grid, gate.position, fishing.interaction!.standAt).path).not.toBeNull()
+    const scene = (id: string) => project.scenes.find((candidate) => candidate.id === id)!
+    for (const floor of apartmentFloors) {
+      const room = scene(floor.sceneId)
+      expect(room.name).toBe(floor.name)
+      // 每層的電梯可以直接到其他每一層。
+      const elevatorTargets = room.portals.filter(({ id }) => id.includes('-elevator')).map(({ targetSceneId }) => targetSceneId).sort()
+      expect(elevatorTargets).toEqual(apartmentFloors.filter(({ level }) => level !== floor.level).map(({ sceneId }) => sceneId).sort())
+      // 走廊上有兩戶的大門，門後就是那一戶，出來回到同一扇門前。
+      const doors = room.portals.filter(({ id }) => id.includes('-door-'))
+      expect(doors.map(({ targetSceneId }) => targetSceneId)).toEqual(apartmentUnits.filter(({ floorSceneId }) => floorSceneId === floor.sceneId).map(({ sceneId }) => sceneId))
+      const roomGrid = buildWalkGrid(room, assets)
+      for (const spawn of room.spawnPoints) {
+        for (const portal of room.portals) expect(findPath(roomGrid, spawn.position, portal.position).path, `${room.id} ${spawn.id} → ${portal.id}`).not.toBeNull()
+        for (const piece of room.objects.filter(({ interaction }) => interaction)) {
+          expect(findPath(roomGrid, spawn.position, piece.interaction!.standAt).path, `${room.id} ${spawn.id} → ${piece.id}`).not.toBeNull()
+        }
+      }
+      for (const portal of room.portals) {
+        expect(scene(portal.targetSceneId).spawnPoints.some(({ id }) => id === portal.targetSpawnId), `${portal.id} lands somewhere`).toBe(true)
+      }
+    }
+    expect(apartmentUnits.map(({ number }) => number)).toEqual(['201', '202', '301', '302', '401', '402', '501', '502'])
+    for (const unit of apartmentUnits) {
+      const room = scene(unit.sceneId)
+      expect(room.objects.filter(({ assetId }) => assetId === 'town-bed')).toHaveLength(1)
+      expect(room.portals).toEqual([expect.objectContaining({ targetSceneId: unit.floorSceneId, targetSpawnId: `${unit.sceneId}-outside` })])
+      const roomGrid = buildWalkGrid(room, assets)
+      for (const piece of room.objects.filter(({ interaction }) => interaction)) {
+        expect(findPath(roomGrid, room.spawnPoints[0].position, piece.interaction!.standAt).path, `${room.id} → ${piece.id}`).not.toBeNull()
+      }
+    }
+  })
+
+  it('round trips all independent rooms without adding fields to version 1', async () => {
+    const project = createTownProject('test-town')
+    expect(await importProject(exportProject(project))).toEqual(project)
+  })
+})

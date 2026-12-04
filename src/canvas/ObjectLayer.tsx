@@ -5,26 +5,18 @@ import { getAsset, getAssetSource } from '../assets/manifest'
 import type { HalfGridPoint, MapObject } from '../domain/mapProject'
 import { rotatedBounds } from '../domain/rotation'
 import { useAssetImage } from './assetImage'
+import { objectVisualBounds } from './objectVisualBounds'
+import { groupOriginToObjectPosition } from './objectLayerUtils'
 
 interface ObjectLayerProps {
   objects: readonly MapObject[]
+  rendering?: 'smooth' | 'pixel'
   gridSize: number
   onDragStart(object: MapObject): void
   onDragMove(objectId: string, position: HalfGridPoint): void
   onDragEnd(object: MapObject, position: HalfGridPoint): void
   onSelect(objectId: string): void
 }
-
-const pixelsToHalfGrid = (value: number, gridSize: number) => Math.round(value / (gridSize / 2))
-
-export const groupOriginToObjectPosition = (
-  origin: HalfGridPoint,
-  boundsOffset: HalfGridPoint,
-  gridSize: number,
-): HalfGridPoint => ({
-  x: pixelsToHalfGrid(origin.x, gridSize) - boundsOffset.x,
-  y: pixelsToHalfGrid(origin.y, gridSize) - boundsOffset.y,
-})
 
 function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, onSelect }: {
   object: MapObject
@@ -43,8 +35,10 @@ function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, on
     asset.anchor,
     object.rotation,
   )
-  const width = bounds.width * halfGrid
-  const height = bounds.height * halfGrid
+  const visual = objectVisualBounds(asset, object.rotation)
+  const width = visual.width * halfGrid
+  const height = visual.height * halfGrid
+  const imagePosition = { x: (visual.x - bounds.x) * halfGrid, y: (visual.y - bounds.y) * halfGrid }
   const snappedPosition = (event: Konva.KonvaEventObject<DragEvent>): HalfGridPoint =>
     groupOriginToObjectPosition({ x: event.target.x(), y: event.target.y() }, bounds, gridSize)
 
@@ -59,11 +53,12 @@ function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, on
       x={(object.position.x + bounds.x) * halfGrid}
       y={(object.position.y + bounds.y) * halfGrid}
     >
-      {image ? <KonvaImage image={image} width={width} height={height} /> : (
-          <Rect width={width} height={height} fill="#7f1d1d" stroke="#fca5a5" />
+      {image ? <KonvaImage {...imagePosition} image={image} width={width} height={height} /> : (
+          <Rect {...imagePosition} width={width} height={height} fill="#7f1d1d" stroke="#fca5a5" />
       )}
       {(!image || asset.kind === 'placeholder') && (
           <Text
+            {...imagePosition}
             align="center"
             ellipsis
             fill="#fee2e2"
@@ -81,9 +76,10 @@ function EditorObject({ object, gridSize, onDragStart, onDragMove, onDragEnd, on
 }
 
 export function ObjectLayer(props: ObjectLayerProps) {
+  const rendering = props.rendering ?? 'pixel'
   return (
-    <Layer imageSmoothingEnabled={false} name="objects">
-      {props.objects.filter(({ visible }) => visible).map((object) => (
+    <Layer imageSmoothingEnabled={rendering === 'smooth'} name={rendering === 'pixel' ? 'objects' : 'objects-smooth'}>
+      {props.objects.filter(({ visible, assetId }) => visible && getAsset(assetId).rendering === rendering).map((object) => (
         <EditorObject {...props} key={object.id} object={object} />
       ))}
     </Layer>

@@ -3,22 +3,24 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { EditorCanvas } from '../canvas/EditorCanvas'
 import { useEditorStore } from '../editor/editorStore'
 import { AssetLibrary } from '../panels/AssetLibrary'
-import { LayerPanel } from '../panels/LayerPanel'
-import { PropertyPanel } from '../panels/PropertyPanel'
-import { ValidationPanel } from '../panels/ValidationPanel'
 import { assets as assetManifest } from '../assets/manifest'
 import { getAsset } from '../assets/manifest'
 import { addObject, addPortalPair, addSpawnPoint, batchCommands } from '../editor/commands'
 import { createSessionIdAllocator } from '../editor/sessionIds'
+import { findAssetPlacement } from '../editor/assetPlacement'
+import type { MapObject, MapScene } from '../domain/mapProject'
+import { buildWalkGrid, findPath } from '../preview/navigation'
 import { validateProject } from '../validation/projectValidation'
 import { createAutosaveCoordinator, type AutosaveState } from '../persistence/autosaveCoordinator'
 import { exportProject, importProject } from '../persistence/projectFiles'
 import { saveProject } from '../persistence/projectRepository'
+import { InspectorTabs, type InspectorTab } from './InspectorTabs'
+import { WorkshopIcon } from './WorkshopIcon'
 import './editor.css'
 
-type Drawer = 'assets' | 'properties' | null
+type Drawer = 'assets' | 'properties' | 'tools' | null
 
-export default function App() {
+export default function App({ active = true, onSaveStateChange }: { active?: boolean; onSaveStateChange?: (state: AutosaveState) => void } = {}) {
   const project = useEditorStore((state) => state.project)
   const loadProject = useEditorStore((state) => state.loadProject)
   const undo = useEditorStore((state) => state.undo)
@@ -30,7 +32,9 @@ export default function App() {
   const canRedo = useEditorStore((state) => state.future.length > 0)
   const [activeAssetId, setActiveAssetId] = useState<string | null>(null)
   const [drawer, setDrawer] = useState<Drawer>(null)
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('object')
   const [autosaveState, setAutosaveState] = useState<AutosaveState>({ status: 'idle', error: null })
+  const [autosavePending, setAutosavePending] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
   const canvasRef = useRef<HTMLElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
@@ -38,7 +42,10 @@ export default function App() {
   const previousProjectRef = useRef(project)
   const sessionIdsRef = useRef(createSessionIdAllocator([]))
   const autosave = useMemo(
-    () => createAutosaveCoordinator(saveProject, setAutosaveState),
+    () => createAutosaveCoordinator(saveProject, (nextState) => {
+      setAutosaveState(nextState)
+      if (nextState.status === 'saved') setAutosavePending(false)
+    }),
     [],
   )
   const assetIds = useMemo(() => Array.from(new Set([
@@ -56,8 +63,13 @@ export default function App() {
     if (!scene) return
     const definition = getAsset(activeAssetId)
     const sequence = scene.objects.length + scene.spawnPoints.length + scene.portals.length + 1
-    const position = { x: 2 + sequence * 2, y: 6 }
     if (definition.category === 'terrain') return
+    const position = findAssetPlacement(scene, definition, { x: 2 + sequence * 2, y: 6 })
+    if (!position) {
+      setFileError('目前場景沒有足夠空間放置這個素材。')
+      return
+    }
+    setFileError(null)
     if (definition.category === 'spawn') {
       execute(addSpawnPoint(scene.id, { id: sessionIdsRef.current.next(`${scene.id}-spawn`), position }))
       return
@@ -80,26 +92,46 @@ export default function App() {
     if (definition.category === 'portal') {
       const target = project.scenes.find(({ id }) => id !== scene.id)
       if (!target) return
-      const targetSpawnId = target.spawnPoints[0]?.id ?? sessionIdsRef.current.next(`${target.id}-portal-spawn`)
-      if (target.spawnPoints.length === 0) {
-        commands.push(addSpawnPoint(target.id, { id: targetSpawnId, position: { x: 2, y: 2 } }))
+      const returnDefinition = getAsset('portal')
+      const returnPosition = findAssetPlacement(target, returnDefinition, { x: 4, y: 2 })
+      if (!returnPosition) {
+        setFileError('目標場景沒有足夠空間放置返回入口。')
+        return
       }
-      const currentSpawnId = scene.spawnPoints[0]?.id ?? sessionIdsRef.current.next(`${scene.id}-portal-spawn`)
-      if (scene.spawnPoints.length === 0) {
-        commands.push(addSpawnPoint(scene.id, { id: currentSpawnId, position: { x: 2, y: 2 } }))
-      }
-      commands.push(addPortalPair(scene.id, object, {
-        id: object.id, position, targetSceneId: target.id, targetSpawnId,
-      }))
-      const returnPosition = { x: 4, y: 2 }
       const returnObject = {
         ...object,
         id: sessionIdsRef.current.next(`portal-${target.id}`),
+        assetId: returnDefinition.id,
+        collision: returnDefinition.defaultCollision,
         name: `${definition.name} return`,
         position: returnPosition,
       }
+      const spawnForEntrance = (owner: MapScene, entrance: MapObject) => {
+        // Reserve both the new collider and door before choosing a reachable spawn.
+        const reserved: MapScene = {
+          ...owner,
+          objects: [...owner.objects, entrance],
+          portals: [...owner.portals, { id: entrance.id, position: entrance.position, targetSceneId: '', targetSpawnId: '' }],
+        }
+        const grid = buildWalkGrid(reserved, assetManifest)
+        const existing = owner.spawnPoints.find((spawn) => findPath(grid, spawn.position, entrance.position).path !== null)
+        if (existing) return existing
+        const spawnPosition = findAssetPlacement(reserved, getAsset('spawn'), { x: 2, y: 2 }, entrance.position)
+        return spawnPosition ? { id: sessionIdsRef.current.next(`${owner.id}-portal-spawn`), position: spawnPosition } : null
+      }
+      const currentSpawn = spawnForEntrance(scene, object)
+      const targetSpawn = spawnForEntrance(target, returnObject)
+      if (!currentSpawn || !targetSpawn) {
+        setFileError('入口附近沒有足夠空間放置可通行的出生點。')
+        return
+      }
+      if (!scene.spawnPoints.some(({ id }) => id === currentSpawn.id)) commands.push(addSpawnPoint(scene.id, currentSpawn))
+      if (!target.spawnPoints.some(({ id }) => id === targetSpawn.id)) commands.push(addSpawnPoint(target.id, targetSpawn))
+      commands.push(addPortalPair(scene.id, object, {
+        id: object.id, position, targetSceneId: target.id, targetSpawnId: targetSpawn.id,
+      }))
       commands.push(addPortalPair(target.id, returnObject, {
-        id: returnObject.id, position: returnPosition, targetSceneId: scene.id, targetSpawnId: currentSpawnId,
+        id: returnObject.id, position: returnPosition, targetSceneId: scene.id, targetSpawnId: currentSpawn.id,
       }))
     }
     execute(batchCommands(`Add ${definition.name}`, commands))
@@ -114,24 +146,26 @@ export default function App() {
       onAddAsset={addSelectedAsset}
     />
   )
-  const desktopProperties = (
-    <>
-      <LayerPanel headingId="desktop-layers-heading" />
-      <PropertyPanel headingId="desktop-properties-heading" />
-      <ValidationPanel issues={validationIssues} />
-    </>
-  )
-  const drawerProperties = (
-    <>
-      <LayerPanel headingId="drawer-layers-heading" />
-      <PropertyPanel headingId="drawer-properties-heading" />
-      <ValidationPanel issues={validationIssues} />
-    </>
-  )
+  const activeScene = project.scenes.find(({ id }) => id === activeSceneId)
+  const autosaveLabels: Record<AutosaveState['status'], string> = {
+    idle: '等待編輯', saving: '儲存中…', saved: '已自動儲存', error: '儲存失敗',
+  }
+  const autosaveLabel = autosavePending && autosaveState.status !== 'error' && autosaveState.status !== 'saving'
+    ? '等待儲存…'
+    : autosaveLabels[autosaveState.status]
+
+  useEffect(() => { onSaveStateChange?.(autosaveState) }, [autosaveState, onSaveStateChange])
+  useEffect(() => {
+    if (!active) {
+      focusAfterCloseRef.current = null
+      setDrawer(null)
+    }
+  }, [active])
 
   useEffect(() => {
     if (previousProjectRef.current !== project) {
       previousProjectRef.current = project
+      setAutosavePending(true)
       autosave.schedule(project)
     }
   }, [autosave, project])
@@ -151,7 +185,7 @@ export default function App() {
 
   useEffect(() => {
     if (drawer) {
-      drawerRef.current?.querySelector<HTMLElement>('button, input')?.focus()
+      drawerRef.current?.querySelector<HTMLElement>('button, input, select, a[href]')?.focus()
     } else {
       focusAfterCloseRef.current?.focus()
     }
@@ -221,8 +255,8 @@ export default function App() {
     if (event.key !== 'Tab') return
 
     const focusable = Array.from(drawerRef.current?.querySelectorAll<HTMLElement>(
-      'button:not(:disabled), input:not(:disabled)',
-    ) ?? [])
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
+    ) ?? []).filter((element) => !element.closest('[hidden]') && element.tabIndex >= 0)
     if (focusable.length === 0) return
     const first = focusable[0]
     const last = focusable[focusable.length - 1]
@@ -242,48 +276,30 @@ export default function App() {
         className="editor-background"
         inert={drawer ? true : undefined}
       >
-      <div className="window-titlebar">
-        <span className="window-lights" aria-hidden="true"><i /><i /><i /></span>
-        <strong>AI 小鎮・網頁地圖編輯器</strong>
-        <span className="autosave-indicator">{autosaveState.status === 'saving' ? '儲存中…' : '已自動儲存'}</span>
-      </div>
       <header className="editor-toolbar">
-        <strong className="project-title"><span>室內模組搭建器</span><small>{project.name}</small></strong>
-        <div aria-label="場景" className="scene-switcher" role="group">
-          {project.scenes.map((scene) => (
-            <button aria-pressed={scene.id === activeSceneId} key={scene.id} onClick={() => setActiveScene(scene.id)} type="button">{scene.name}</button>
-          ))}
-        </div>
+        <div className="workshop-brand"><span className="brand-emblem"><WorkshopIcon name="town" /></span><strong>小鎮工坊<small>AI TOWN · MAP STUDIO</small></strong></div>
+        <div className="project-title"><span>正在建造</span><strong title={project.name}>{project.name}</strong></div>
         <div className="toolbar-actions">
           <label className="toolbar-file-button">
-            匯入
+            <WorkshopIcon name="import" /><span>匯入</span>
             <input accept="application/json,.json" aria-label="匯入專案" onChange={handleImport} type="file" />
           </label>
-          <button className="primary-action" disabled={exportBlocked} onClick={handleExport} title={exportBlocked ? '請先修正驗證錯誤' : undefined} type="button">匯出 JSON</button>
-          <button disabled={!canUndo} onClick={undo} type="button">復原</button>
-          <button disabled={!canRedo} onClick={redo} type="button">重做</button>
+          <button className="primary-action" disabled={exportBlocked} onClick={handleExport} title={exportBlocked ? '請先修正驗證錯誤' : undefined} type="button"><WorkshopIcon name="export" /><span>匯出 JSON</span></button>
         </div>
-        <div className="mobile-panel-actions">
-          <button
-            aria-controls="assets-drawer"
-            aria-expanded={drawer === 'assets'}
-            aria-label="開啟素材庫"
-            onClick={(event) => openDrawer('assets', event.currentTarget)}
-            type="button"
-          >
-            素材
-          </button>
-          <button
-            aria-controls="properties-drawer"
-            aria-expanded={drawer === 'properties'}
-            aria-label="開啟圖層與屬性"
-            onClick={(event) => openDrawer('properties', event.currentTarget)}
-            type="button"
-          >
-            圖層
-          </button>
+        <div aria-label="編輯歷史" className="history-actions" role="group">
+          <button aria-label="復原" disabled={!canUndo} onClick={undo} title="復原" type="button"><WorkshopIcon name="undo" /></button>
+          <button aria-label="重做" disabled={!canRedo} onClick={redo} title="重做" type="button"><WorkshopIcon name="redo" /></button>
         </div>
       </header>
+      <nav aria-label="場景導覽" className="scene-bar">
+        <span className="scene-bar-label"><span className="pixel-dot" />我的場景</span>
+        <div aria-label="場景" className="scene-switcher" role="group">
+          {project.scenes.map((scene) => (
+            <button aria-pressed={scene.id === activeSceneId} key={scene.id} onClick={() => setActiveScene(scene.id)} type="button"><span aria-hidden="true">{scene.kind === 'indoor' ? '▣' : '▤'}</span>{scene.name}</button>
+          ))}
+        </div>
+        <span aria-live="polite" className={`autosave-indicator autosave-${autosaveState.status}`} role="status"><span className="pixel-dot" />{autosaveLabel}</span>
+      </nav>
 
       {(autosaveState.status === 'error' || fileError) && (
         <div className="persistence-error" role="alert">
@@ -297,13 +313,43 @@ export default function App() {
       <div className="editor-grid">
         <aside aria-label="素材庫" className="desktop-panel left-panel">{assets}</aside>
         <main aria-label="地圖畫布" className="canvas-area" ref={canvasRef} tabIndex={-1}>
-          <EditorCanvas activeAssetId={activeAssetId} />
+          <div className="canvas-scene-heading"><div><span className="panel-eyebrow">YOUR LITTLE WORLD</span><h1>{activeScene?.name ?? '我的小鎮'}</h1></div><span>{activeScene?.width} × {activeScene?.height}<small>地圖格數</small></span></div>
+          <EditorCanvas activeAssetId={activeAssetId} toolsOpen={drawer === 'tools'} onToolsClose={closeDrawer} />
+          <div className="canvas-caption"><span><span className="pixel-dot" />{activeScene?.objects.length ?? 0} 個物件</span><span>慢慢佈置，讓想像住進來。</span></div>
         </main>
-        <aside aria-label="圖層與屬性" className="desktop-panel right-panel">{desktopProperties}</aside>
+        <aside aria-label="圖層與屬性" className="desktop-panel right-panel"><InspectorTabs id="desktop" activeTab={inspectorTab} onChange={setInspectorTab} issues={validationIssues} /></aside>
       </div>
+      <footer className="workshop-footer"><span><WorkshopIcon name="town" />讓每一格，都有故事。</span><div><span>拖曳物件移動</span><i /> <span>滾輪縮放</span><i /><span>24 px 網格</span></div><strong>小鎮工坊 <span>01</span></strong></footer>
+      <nav aria-label="編輯面板" className="mobile-panel-actions">
+          <button
+            aria-controls="tools-drawer"
+            aria-expanded={drawer === 'tools'}
+            aria-label="開啟工具"
+            onClick={(event) => openDrawer('tools', event.currentTarget)}
+            type="button"
+          ><WorkshopIcon name="tools" />工具</button>
+          <button
+            aria-controls="assets-drawer"
+            aria-expanded={drawer === 'assets'}
+            aria-label="開啟素材庫"
+            onClick={(event) => openDrawer('assets', event.currentTarget)}
+            type="button"
+          >
+            <WorkshopIcon name="assets" />素材
+          </button>
+          <button
+            aria-controls="properties-drawer"
+            aria-expanded={drawer === 'properties'}
+            aria-label="開啟圖層與屬性"
+            onClick={(event) => openDrawer('properties', event.currentTarget)}
+            type="button"
+          >
+            <WorkshopIcon name="object" />物件
+          </button>
+      </nav>
       </div>
 
-      {drawer && (
+      {drawer && drawer !== 'tools' && (
         <div className="drawer-backdrop" onMouseDown={closeDrawer}>
           <section
             aria-label={drawer === 'assets' ? '素材庫' : '圖層與屬性'}
@@ -315,15 +361,15 @@ export default function App() {
             ref={drawerRef}
             role="dialog"
           >
-            <button
+            <div className="drawer-heading"><span>小鎮工坊 / {drawer === 'assets' ? '素材收藏' : '工作台'}</span><button
               aria-label={drawer === 'assets' ? '關閉素材庫' : '關閉圖層與屬性'}
               className="drawer-close"
               onClick={closeDrawer}
               type="button"
             >
-              ×
-            </button>
-            {drawer === 'assets' ? assets : drawerProperties}
+              <WorkshopIcon name="close" />
+            </button></div>
+            {drawer === 'assets' ? assets : <InspectorTabs id="drawer" activeTab={inspectorTab} onChange={setInspectorTab} issues={validationIssues} />}
           </section>
         </div>
       )}

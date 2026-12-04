@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+import { createTownProject } from '../domain/townProject'
+import { validatePlan, type PlanInput } from './plans'
+import { residentDefinitions } from './residents'
+import { activePlan, applyResidentDecision, applyResidentPlan, createTownSimulation, replayDecision, tellResident, tickTownSimulation, type TownSimulationState } from './townSimulation'
+
+const project = createTownProject('plan-test')
+const sceneIds = new Set(project.scenes.map(({ id }) => id))
+const residentIds = new Set(residentDefinitions.map(({ id }) => id))
+const lin = residentDefinitions.find(({ id }) => id === 'lin')!
+const find = (state: TownSimulationState, id: string) => state.residents.find((resident) => resident.id === id)!
+
+const libraryDay = (day = 0): PlanInput => ({
+  day, thought: '今天想去書屋找一本詩集。',
+  stops: [
+    { sceneId: 'library-interior', activity: 'visiting', action: '讀詩集', minutes: 40, note: '想安靜一下' },
+    { sceneId: 'cafe-interior', activity: 'working', action: '沖泡咖啡', minutes: 90 },
+  ],
+})
+
+function tickUntil(state: TownSimulationState, done: (state: TownSimulationState) => boolean, limit = 900) {
+  for (let second = 0; second < limit && !done(state); second += 1) state = tickTownSimulation(state, project, 1)
+  return state
+}
+
+describe('resident self-made daily plans', () => {
+  it('turns an AI suggestion into a plan the town can actually walk', () => {
+    const plan = validatePlan({
+      day: 0, thought: '「今天\n想到處走走」',
+      stops: [
+        { sceneId: 'library-interior', activity: 'working', action: '幫忙整理書', minutes: 5 },
+        { sceneId: 'cafe-interior', activity: 'resting', action: '在咖啡館打盹', minutes: 999 },
+        { sceneId: 'home-river', activity: 'resting', action: '午睡', minutes: 40, meetId: 'lin' },
+        { sceneId: 'moon-base', activity: 'visiting', action: '去月球', minutes: 30 },
+        { sceneId: 'cafe-interior', activity: 'working', action: '沖泡咖啡', minutes: 60, meetId: 'xia' },
+        { sceneId: 'town-square', activity: 'visiting', action: '', minutes: 30 },
+      ],
+    }, lin, sceneIds, residentIds)!
+    expect(plan.thought).toBe('今天 想到處走走')
+    expect(plan.stops.map(({ sceneId, activity, durationMinutes }) => [sceneId, activity, durationMinutes])).toEqual([
+      ['library-interior', 'visiting', 15], // 不是自己的店，不能「工作」；時間至少 15 分鐘
+      ['cafe-interior', 'visiting', 150], // 只能在自己家休息；時間最多 150 分鐘
+      ['home-river', 'resting', 40],
+      ['cafe-interior', 'working', 60],
+    ])
+    expect(plan.stops[2].friendId).toBeUndefined() // 不能約自己
+    expect(plan.stops[3].friendId).toBe('xia')
+    expect(validatePlan({ day: 0, thought: '', stops: [{ sceneId: 'town-square', activity: 'visiting', action: '散步', minutes: 30 }] }, lin, sceneIds, residentIds)).toBeNull()
+  })
+
+  it('a resident who is between activities follows the new plan right away', () => {
+    const start = createTownSimulation(project, { interactions: false })
+    const { state, plan } = applyResidentPlan(start, project, 'lin', libraryDay())
+    expect(plan).not.toBeNull()
+    expect(start.residents[0].plan).toBeNull() // 不改動傳入的狀態
+    expect(state.decisionLog).toEqual([{ kind: 'plan', time: 480, residentId: 'lin', input: libraryDay() }])
+    expect(state.journal[0].text).toBe('小琳想了想今天要做的事：今天想去書屋找一本詩集。')
+    const arrived = tickUntil(state, (current) => find(current, 'lin').currentAction === '讀詩集')
+    expect(find(arrived, 'lin')).toMatchObject({ sceneId: 'library-interior', activity: 'visiting' })
+    const next = tickUntil(arrived, (current) => find(current, 'lin').currentAction === '沖泡咖啡')
+    expect(find(next, 'lin')).toMatchObject({ sceneId: 'cafe-interior', activity: 'working' })
+  })
+
+  it('a busy resident finishes what they are doing before starting the first stop', () => {
+    let state = tickUntil(createTownSimulation(project, { interactions: false }), (current) => find(current, 'lin').activity === 'working')
+    const until = find(state, 'lin').activityUntil
+    state = applyResidentPlan(state, project, 'lin', libraryDay()).state
+    expect(find(state, 'lin').plan).toMatchObject({ index: 0, started: false })
+    state = tickUntil(state, (current) => current.timeMinutes >= until - 1)
+    expect(find(state, 'lin').currentAction).toBe('沖泡咖啡')
+    state = tickUntil(state, (current) => find(current, 'lin').activity === 'walking', 30)
+    expect(find(state, 'lin').targetSceneId).toBe('library-interior')
+    expect(find(state, 'lin').plan).toMatchObject({ index: 0, started: true })
+  })
+
+  it('a plan made at night for tomorrow starts when the day begins', () => {
+    let state = createTownSimulation(project, { interactions: false, startTimeMinutes: 1300 })
+    state = applyResidentPlan(state, project, 'lin', libraryDay(1)).state
+    expect(state.journal[0].text).toContain('想好了明天的計畫')
+    expect(activePlan(find(state, 'lin'), state.timeMinutes)).toBeNull()
+    expect(find(state, 'lin').targetSceneId).not.toBe('library-interior')
+    state = tickUntil(state, (current) => current.timeMinutes >= 1440 + 425)
+    expect(activePlan(find(state, 'lin'), state.timeMinutes)).not.toBeNull()
+    expect(find(state, 'lin').targetSceneId).toBe('library-interior')
+    // 隔天沒有新計畫就回到固定作息。
+    state = tickUntil(state, (current) => current.timeMinutes >= 2880 + 425, 2000)
+    expect(activePlan(find(state, 'lin'), state.timeMinutes)).toBeNull()
+    expect(find(state, 'lin').targetSceneId).toBe('cafe-interior')
+  })
+
+  it('residents with a plan stop rolling random impulses, and seek out the neighbour they planned to meet', () => {
+    let state = createTownSimulation(project, { seed: 5 })
+    state = applyResidentPlan(state, project, 'xia', {
+      day: 0, thought: '想找小琳聊聊新食譜。',
+      stops: [
+        { sceneId: 'cafe-interior', activity: 'visiting', action: '找小琳聊天', minutes: 40, meetId: 'lin' },
+        { sceneId: 'town-square', activity: 'visiting', action: '散步', minutes: 30 },
+      ],
+    }).state
+    const texts: string[] = []
+    for (let second = 0; second < 400; second += 1) {
+      state = tickTownSimulation(state, project, 1)
+      texts.push(...state.journal.map(({ text }) => text))
+    }
+    expect(texts.some((text) => text.startsWith('小夏') && (text.includes('臨時起意') || text.includes('突然想去')))).toBe(false)
+    expect(texts.some((text) => text.includes('小夏和小琳') || text.includes('小琳和小夏'))).toBe(true)
+  })
+
+  it('replaying the decision log reproduces the same town', () => {
+    const plans: Array<[number, string, PlanInput]> = [
+      [20, 'lin', libraryDay()],
+      [90, 'chen', { day: 0, thought: '今天想早點收店去廣場。', stops: [
+        { sceneId: 'market-interior', activity: 'working', action: '整理貨架', minutes: 60 },
+        { sceneId: 'town-square', activity: 'visiting', action: '在噴泉邊發呆', minutes: 45, meetId: 'mu' },
+      ] }],
+    ]
+    let live = createTownSimulation(project, { seed: 9 })
+    for (let second = 0; second < 240; second += 1) {
+      for (const [at, id, input] of plans) if (second === at) live = applyResidentPlan(live, project, id, input).state
+      if (second === 60) live = tellResident(live, project, 'xia', { text: '下午三點廣場有市集', sceneId: 'town-square', at: 900 }).state
+      if (second === 130) live = applyResidentDecision(live, project, 'mu', { thought: '想去廣場畫市集', stop: { sceneId: 'town-square', activity: 'visiting', action: '畫市集', minutes: 40 } }).state
+      live = tickTownSimulation(live, project, 1)
+    }
+    let replay = createTownSimulation(project, { seed: 9 })
+    const log = [...live.decisionLog]
+    for (let second = 0; second < 240; second += 1) {
+      while (log.length && log[0].time === replay.timeMinutes) {
+        const entry = log.shift()!
+        replay = replayDecision(replay, project, entry)
+      }
+      replay = tickTownSimulation(replay, project, 1)
+    }
+    expect(live.decisionLog.map(({ kind }) => kind)).toEqual(['plan', 'whisper', 'plan', 'decision'])
+    expect(replay).toEqual(live)
+  })
+})

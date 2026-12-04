@@ -78,15 +78,13 @@ const mapSceneSchema = z
 
 const mapScenesSchema = z
   .array(mapSceneSchema)
-  .length(2)
+  .min(2)
   .superRefine((scenes, context) => {
-    for (const kind of ['outdoor', 'indoor'] as const) {
-      if (scenes.filter((scene) => scene.kind === kind).length !== 1) {
-        context.addIssue({
-          code: 'custom',
-          message: `Expected exactly one ${kind} scene`,
-        })
-      }
+    if (scenes.filter((scene) => scene.kind === 'outdoor').length !== 1) {
+      context.addIssue({ code: 'custom', message: 'Expected exactly one outdoor scene' })
+    }
+    if (!scenes.some((scene) => scene.kind === 'indoor')) {
+      context.addIssue({ code: 'custom', message: 'Expected at least one indoor scene' })
     }
   })
 

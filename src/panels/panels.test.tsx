@@ -110,9 +110,11 @@ describe('responsive editor panels', () => {
     fireEvent.click(asset)
     expect(asset.getAttribute('aria-pressed')).toBe('true')
 
+    fireEvent.click(screen.getByRole('tab', { name: '圖層' }))
     fireEvent.click(screen.getByRole('button', { name: '選取物件 Table' }))
     fireEvent.click(screen.getByRole('button', { name: '隱藏 Table' }))
     fireEvent.click(screen.getByRole('button', { name: '鎖定 Table' }))
+    fireEvent.click(screen.getByRole('tab', { name: '物件' }))
 
     const nameInput = screen.getByRole('textbox', { name: '名稱' })
     fireEvent.change(nameInput, { target: { value: 'Dining table' } })
@@ -130,7 +132,9 @@ describe('responsive editor panels', () => {
 
   it('commits an Enter property edit as exactly one history command', () => {
     render(<App />)
+    fireEvent.click(screen.getByRole('tab', { name: '圖層' }))
     fireEvent.click(screen.getByRole('button', { name: '選取物件 Table' }))
+    fireEvent.click(screen.getByRole('tab', { name: '物件' }))
     const historyLength = useEditorStore.getState().past.length
     const nameInput = screen.getByRole('textbox', { name: '名稱' })
 
@@ -144,7 +148,9 @@ describe('responsive editor panels', () => {
 
   it('rotates an unlocked object with accessible reversible direction controls', () => {
     render(<App />)
+    fireEvent.click(screen.getByRole('tab', { name: '圖層' }))
     fireEvent.click(screen.getByRole('button', { name: '選取物件 Table' }))
+    fireEvent.click(screen.getByRole('tab', { name: '物件' }))
 
     const direction = screen.getByRole('group', { name: '方向' })
     const buttons = within(direction).getAllByRole('button')
@@ -166,7 +172,9 @@ describe('responsive editor panels', () => {
     project.scenes[0].objects[0].locked = true
     useEditorStore.getState().loadProject(project)
     render(<App />)
+    fireEvent.click(screen.getByRole('tab', { name: '圖層' }))
     fireEvent.click(screen.getByRole('button', { name: '選取物件 Table' }))
+    fireEvent.click(screen.getByRole('tab', { name: '物件' }))
 
     const buttons = within(screen.getByRole('group', { name: '方向' })).getAllByRole('button')
     expect(buttons).toHaveLength(4)
@@ -175,13 +183,16 @@ describe('responsive editor panels', () => {
 
   it('edits coordinates and provides reversible duplicate and delete controls', () => {
     render(<App />)
+    fireEvent.click(screen.getByRole('tab', { name: '圖層' }))
     fireEvent.click(screen.getByRole('button', { name: '選取物件 Table' }))
+    fireEvent.click(screen.getByRole('tab', { name: '物件' }))
 
     const xInput = screen.getByRole('textbox', { name: 'X 座標' })
     fireEvent.change(xInput, { target: { value: '6' } })
     fireEvent.blur(xInput)
     expect(useEditorStore.getState().project.scenes[0].objects[0].position.x).toBe(6)
 
+    fireEvent.click(screen.getByRole('tab', { name: '圖層' }))
     fireEvent.click(screen.getByRole('button', { name: '複製 Table' }))
     expect(useEditorStore.getState().project.scenes[0].objects).toHaveLength(2)
 
@@ -202,6 +213,35 @@ describe('responsive editor panels', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '關閉素材庫' }))
     expect(assetsToggle.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('keeps property drafts mounted across inspector tabs and supports keyboard tab navigation', () => {
+    act(() => useEditorStore.getState().selectObject('table'))
+    render(<App />)
+    const name = screen.getByRole('textbox', { name: '名稱' })
+    fireEvent.change(name, { target: { value: 'Work in progress' } })
+    fireEvent.click(screen.getByRole('tab', { name: '圖層' }))
+    expect(screen.queryByRole('textbox', { name: '名稱' })).toBeNull()
+    const layersTab = screen.getByRole('tab', { name: '圖層' })
+    fireEvent.keyDown(layersTab, { key: 'Home' })
+    expect(screen.getByRole('tab', { name: '物件' }).getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: '物件' }))
+    expect((screen.getByRole('textbox', { name: '名稱' }) as HTMLInputElement).value).toBe('Work in progress')
+    expect(useEditorStore.getState().project.scenes[0].objects[0].name).toBe('Table')
+  })
+
+  it('traps property drawer focus using the active tab and excludes hidden property controls', () => {
+    act(() => useEditorStore.getState().selectObject('table'))
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '開啟圖層與屬性' }))
+    const dialog = screen.getByRole('dialog', { name: '圖層與屬性' })
+    const close = within(dialog).getByRole('button', { name: '關閉圖層與屬性' })
+    fireEvent.click(within(dialog).getByRole('tab', { name: '圖層' }))
+    close.focus()
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: '刪除 Table' }))
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
+    expect(document.activeElement).toBe(close)
   })
 
   it('traps drawer focus, closes on Escape, and restores the opener', () => {

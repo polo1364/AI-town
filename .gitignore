@@ -12,3 +12,10 @@ coverage/
 .map-editor.error.log
 *.bak.*
 tmp/
+
+# 本機金鑰（居民 AI 對話）
+.env.local
+.env.*.local
+
+# 右上角 AI 設定（模型、花費上限與用量）
+.town-ai.local.json

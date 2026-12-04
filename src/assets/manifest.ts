@@ -1,61 +1,62 @@
 import type { CardinalRotation, CollisionRect, HalfGridPoint } from '../domain/mapProject'
-import grassSrc from './placeholders/grass.svg'
-import houseSrc from './placeholders/house.svg'
-import interactionSrc from './placeholders/interaction.svg'
+import workshopVisualData from './workshop/directional-visuals.json'
+import grassSrc from './workshop/grass.png'
+import houseSrc from './workshop/house.png'
+import interactionSrc from './workshop/interaction.png'
 import placeholderSrc from './placeholders/placeholder.svg'
-import portalSrc from './placeholders/portal.svg'
-import roadSrc from './placeholders/road.svg'
-import spawnSrc from './placeholders/spawn.svg'
-import tableSrc from './placeholders/table.svg'
-import cafeBookshelfSrc from './cafe/cafe-bookshelf.png'
-import cafeCabinetSrc from './cafe/cafe-cabinet.png'
-import cafeChairSrc from './cafe/cafe-chair.png'
-import cafeCounterSrc from './cafe/cafe-counter.png'
-import cafeDisplayCaseSrc from './cafe/cafe-display-case.png'
-import cafeMachineSrc from './cafe/cafe-machine.png'
-import cafePendantLightSrc from './cafe/cafe-pendant-light.png'
-import cafePlantSrc from './cafe/cafe-plant.png'
-import cafeRoomShellSrc from './cafe/cafe-room-shell.png'
-import cafeRoundTableSrc from './cafe/cafe-round-table.png'
-import cafeRugSrc from './cafe/cafe-rug.png'
-import cafeSmallPlantSrc from './cafe/cafe-small-plant.png'
-import cafeSofaSrc from './cafe/cafe-sofa.png'
-import cafeSquareTableSrc from './cafe/cafe-square-table.png'
-import cafeWallLightSrc from './cafe/cafe-wall-light.png'
-import warmWallSrc from './cafe/warm-wall.png'
-import woodFloorSrc from './cafe/wood-floor.png'
-import cafeBookshelf0Src from './cafe/directions/cafe-bookshelf-0.png'
-import cafeBookshelf90Src from './cafe/directions/cafe-bookshelf-90.png'
-import cafeBookshelf180Src from './cafe/directions/cafe-bookshelf-180.png'
-import cafeBookshelf270Src from './cafe/directions/cafe-bookshelf-270.png'
-import cafeCabinet0Src from './cafe/directions/cafe-cabinet-0.png'
-import cafeCabinet90Src from './cafe/directions/cafe-cabinet-90.png'
-import cafeCabinet180Src from './cafe/directions/cafe-cabinet-180.png'
-import cafeCabinet270Src from './cafe/directions/cafe-cabinet-270.png'
-import cafeChair0Src from './cafe/directions/cafe-chair-0.png'
-import cafeChair90Src from './cafe/directions/cafe-chair-90.png'
-import cafeChair180Src from './cafe/directions/cafe-chair-180.png'
-import cafeChair270Src from './cafe/directions/cafe-chair-270.png'
-import cafeCounter0Src from './cafe/directions/cafe-counter-0.png'
-import cafeCounter90Src from './cafe/directions/cafe-counter-90.png'
-import cafeCounter180Src from './cafe/directions/cafe-counter-180.png'
-import cafeCounter270Src from './cafe/directions/cafe-counter-270.png'
-import cafeDisplayCase0Src from './cafe/directions/cafe-display-case-0.png'
-import cafeDisplayCase90Src from './cafe/directions/cafe-display-case-90.png'
-import cafeDisplayCase180Src from './cafe/directions/cafe-display-case-180.png'
-import cafeDisplayCase270Src from './cafe/directions/cafe-display-case-270.png'
-import cafeMachine0Src from './cafe/directions/cafe-machine-0.png'
-import cafeMachine90Src from './cafe/directions/cafe-machine-90.png'
-import cafeMachine180Src from './cafe/directions/cafe-machine-180.png'
-import cafeMachine270Src from './cafe/directions/cafe-machine-270.png'
-import cafeSofa0Src from './cafe/directions/cafe-sofa-0.png'
-import cafeSofa90Src from './cafe/directions/cafe-sofa-90.png'
-import cafeSofa180Src from './cafe/directions/cafe-sofa-180.png'
-import cafeSofa270Src from './cafe/directions/cafe-sofa-270.png'
-import cafeSquareTable0Src from './cafe/directions/cafe-square-table-0.png'
-import cafeSquareTable90Src from './cafe/directions/cafe-square-table-90.png'
-import cafeSquareTable180Src from './cafe/directions/cafe-square-table-180.png'
-import cafeSquareTable270Src from './cafe/directions/cafe-square-table-270.png'
+import portalSrc from './workshop/portal.png'
+import roadSrc from './workshop/road.png'
+import spawnSrc from './workshop/spawn.png'
+import tableSrc from './workshop/table.png'
+import cafeBookshelfSrc from './workshop/cafe-bookshelf.png'
+import cafeCabinetSrc from './workshop/cafe-cabinet.png'
+import cafeChairSrc from './workshop/cafe-chair.png'
+import cafeCounterSrc from './workshop/cafe-counter.png'
+import cafeDisplayCaseSrc from './workshop/cafe-display-case.png'
+import cafeMachineSrc from './workshop/cafe-machine.png'
+import cafePendantLightSrc from './workshop/cafe-pendant-light.png'
+import cafePlantSrc from './workshop/cafe-plant.png'
+import cafeRoomShellSrc from './workshop/cafe-room-shell.png'
+import cafeRoundTableSrc from './workshop/cafe-round-table.png'
+import cafeRugSrc from './workshop/cafe-rug.png'
+import cafeSmallPlantSrc from './workshop/cafe-small-plant.png'
+import cafeSofaSrc from './workshop/cafe-sofa.png'
+import cafeSquareTableSrc from './workshop/cafe-square-table.png'
+import cafeWallLightSrc from './workshop/cafe-wall-light.png'
+import warmWallSrc from './workshop/warm-wall.png'
+import woodFloorSrc from './workshop/wood-floor.png'
+import cafeBookshelf0Src from './workshop/directions/cafe-bookshelf-0.png'
+import cafeBookshelf90Src from './workshop/directions/cafe-bookshelf-90.png'
+import cafeBookshelf180Src from './workshop/directions/cafe-bookshelf-180.png'
+import cafeBookshelf270Src from './workshop/directions/cafe-bookshelf-270.png'
+import cafeCabinet0Src from './workshop/directions/cafe-cabinet-0.png'
+import cafeCabinet90Src from './workshop/directions/cafe-cabinet-90.png'
+import cafeCabinet180Src from './workshop/directions/cafe-cabinet-180.png'
+import cafeCabinet270Src from './workshop/directions/cafe-cabinet-270.png'
+import cafeChair0Src from './workshop/directions/cafe-chair-0.png'
+import cafeChair90Src from './workshop/directions/cafe-chair-90.png'
+import cafeChair180Src from './workshop/directions/cafe-chair-180.png'
+import cafeChair270Src from './workshop/directions/cafe-chair-270.png'
+import cafeCounter0Src from './workshop/directions/cafe-counter-0.png'
+import cafeCounter90Src from './workshop/directions/cafe-counter-90.png'
+import cafeCounter180Src from './workshop/directions/cafe-counter-180.png'
+import cafeCounter270Src from './workshop/directions/cafe-counter-270.png'
+import cafeDisplayCase0Src from './workshop/directions/cafe-display-case-0.png'
+import cafeDisplayCase90Src from './workshop/directions/cafe-display-case-90.png'
+import cafeDisplayCase180Src from './workshop/directions/cafe-display-case-180.png'
+import cafeDisplayCase270Src from './workshop/directions/cafe-display-case-270.png'
+import cafeMachine0Src from './workshop/directions/cafe-machine-0.png'
+import cafeMachine90Src from './workshop/directions/cafe-machine-90.png'
+import cafeMachine180Src from './workshop/directions/cafe-machine-180.png'
+import cafeMachine270Src from './workshop/directions/cafe-machine-270.png'
+import cafeSofa0Src from './workshop/directions/cafe-sofa-0.png'
+import cafeSofa90Src from './workshop/directions/cafe-sofa-90.png'
+import cafeSofa180Src from './workshop/directions/cafe-sofa-180.png'
+import cafeSofa270Src from './workshop/directions/cafe-sofa-270.png'
+import cafeSquareTable0Src from './workshop/directions/cafe-square-table-0.png'
+import cafeSquareTable90Src from './workshop/directions/cafe-square-table-90.png'
+import cafeSquareTable180Src from './workshop/directions/cafe-square-table-180.png'
+import cafeSquareTable270Src from './workshop/directions/cafe-square-table-270.png'
 
 export type AssetCategory =
   | 'terrain'
@@ -75,8 +76,18 @@ export interface AssetDefinition {
   anchor: HalfGridPoint
   defaultCollision: CollisionRect[]
   kind: 'asset' | 'placeholder'
+  rendering: 'smooth' | 'pixel'
   directionalSources?: Partial<Record<CardinalRotation, string>>
+  /** Sprite dimensions at the native 24 px grid; presentation only, never collision geometry. */
+  visualSizeByRotation?: Partial<Record<CardinalRotation, { width: number; height: number }>>
+  visualAlignment?: 'bottom-center' | 'top-left'
 }
+
+const fixedVisualSize = (width: number, height: number) => {
+  const size = { width, height }
+  return { 0: size, 90: size, 180: size, 270: size }
+}
+const workshopVisuals: Partial<Record<string, AssetDefinition['visualSizeByRotation']>> = workshopVisualData
 
 const asset = (
   id: string,
@@ -96,7 +107,9 @@ const asset = (
   anchor: { x: 0, y: 0 },
   defaultCollision,
   kind: 'asset',
+  rendering: id.startsWith('town-') ? 'smooth' : 'pixel',
   directionalSources,
+  visualSizeByRotation: { ...fixedVisualSize(width * 12, height * 12), ...workshopVisuals[id] },
 })
 
 const directions = (
@@ -116,7 +129,11 @@ const solid = (width: number, height: number): CollisionRect[] => [{
 export const cafeAssets: readonly AssetDefinition[] = [
   asset('wood-floor', '胡桃木地板', 'terrain', woodFloorSrc),
   asset('warm-wall', '奶油木牆', 'terrain', warmWallSrc),
-  asset('cafe-room-shell', '咖啡館室內', 'building', cafeRoomShellSrc, 64, 43),
+  {
+    ...asset('cafe-room-shell', '咖啡館室內', 'building', cafeRoomShellSrc, 64, 43),
+    visualSizeByRotation: fixedVisualSize(768, 576),
+    visualAlignment: 'top-left',
+  },
   asset('cafe-counter', 'L 型咖啡櫃台', 'furniture', cafeCounterSrc, 16, 8, solid(16, 8), directions(cafeCounter0Src, cafeCounter90Src, cafeCounter180Src, cafeCounter270Src)),
   asset('cafe-display-case', '甜點展示櫃', 'furniture', cafeDisplayCaseSrc, 10, 8, solid(10, 8), directions(cafeDisplayCase0Src, cafeDisplayCase90Src, cafeDisplayCase180Src, cafeDisplayCase270Src)),
   asset('cafe-machine', '咖啡機工作站', 'furniture', cafeMachineSrc, 8, 8, solid(8, 8), directions(cafeMachine0Src, cafeMachine90Src, cafeMachine180Src, cafeMachine270Src)),
@@ -133,15 +150,148 @@ export const cafeAssets: readonly AssetDefinition[] = [
   asset('cafe-rug', '綠色入口地毯', 'decor', cafeRugSrc, 10, 5),
 ]
 
+const townSources = import.meta.glob<string>('./town/*.png', { eager: true, import: 'default', query: '?url' })
+export const getTownSprite = (id: string): string => townSources[`./town/${id}.png`] ?? placeholderSrc
+/** 這張小鎮圖是否已經畫好（還沒畫的會先用預留圖）。 */
+export const hasTownSprite = (id: string): boolean => `./town/${id}.png` in townSources
+
+const townFurniture = (id: string, name: string, width: number, height: number): AssetDefinition => {
+  const footprint = { width: Math.ceil(width / 12), height: Math.ceil(height / 12) }
+  return {
+    ...asset(id, name, 'furniture', getTownSprite(id), footprint.width, footprint.height, solid(footprint.width, footprint.height)),
+    visualSizeByRotation: fixedVisualSize(width, height),
+  }
+}
+
+const townHouseVisuals: Record<string, { width: number; height: number }> = {
+  'town-cafe': { width: 130, height: 203 },
+  'town-market': { width: 185, height: 192 },
+  'town-library': { width: 166, height: 140 },
+  'town-florist': { width: 172, height: 97 },
+  'town-home-river': { width: 172, height: 114 },
+  'town-home-hill': { width: 150, height: 152 },
+  // 第六輪：河對岸新街區。五層樓電梯大樓比一般房子高，但門口與佔地仍是 16×10 半格。
+  'town-apartment': { width: 190, height: 320 },
+  'town-home-pine': { width: 160, height: 132 },
+}
+
+const townPropVisuals: Record<string, { width: number; height: number }> = {
+  'town-tree': { width: 129, height: 161 },
+  'town-shrub': { width: 49, height: 31 },
+  'town-flowerbed': { width: 74, height: 24 },
+  'town-bench': { width: 36, height: 21 },
+  'town-fountain': { width: 76, height: 64 },
+  'town-bridge': { width: 192, height: 72 },
+  'town-fence': { width: 65, height: 23 },
+  'town-market-stall': { width: 59, height: 74 },
+  'town-street-lamp': { width: 23, height: 85 },
+  'town-mailbox': { width: 13, height: 27 },
+  'town-signpost': { width: 19, height: 51 },
+  // 第八輪：噴泉旁的布告欄，玩家貼公告、下指令的地方。
+  'town-notice-board': { width: 54, height: 60 },
+  'town-crates': { width: 27, height: 26 },
+  'town-garden-bed': { width: 53, height: 28 },
+  'town-patio-table': { width: 46, height: 65 },
+  'town-window': { width: 44, height: 51 },
+  'town-rug': { width: 72, height: 50 },
+  'town-round-rug': { width: 85, height: 85 },
+  'town-pendant': { width: 24, height: 38 },
+  'town-wall-art': { width: 36, height: 38 },
+  'town-room-plant': { width: 56, height: 70 },
+  'town-stairs-up': { width: 44, height: 72 },
+  'town-stairs-down': { width: 47, height: 48 },
+  'town-mailbox-wall': { width: 72, height: 60 },
+  'town-moving-boxes': { width: 35, height: 34 },
+  'town-elevator': { width: 60, height: 84 },
+  'town-elevator-open': { width: 60, height: 84 },
+  'town-elevator-call': { width: 12, height: 12 },
+  'town-unit-door': { width: 46, height: 84 },
+  'town-unit-door-open': { width: 46, height: 84 },
+  'town-lobby-counter': { width: 84, height: 52 },
+}
+
+const townProp = (
+  id: string,
+  name: string,
+  category: AssetCategory,
+  width: number,
+  height: number,
+  defaultCollision: CollisionRect[] = [],
+): AssetDefinition => ({
+  ...asset(id, name, category, getTownSprite(id), width, height, defaultCollision),
+  visualSizeByRotation: fixedVisualSize(townPropVisuals[id].width, townPropVisuals[id].height),
+})
+
+const townHouse = (id: string, name: string): AssetDefinition => ({
+  ...asset(id, name, 'portal', getTownSprite(id), 16, 10, [{ x: 0, y: 0, width: 16, height: 9 }]),
+  anchor: { x: 8, y: 10 },
+  visualSizeByRotation: fixedVisualSize(townHouseVisuals[id].width, townHouseVisuals[id].height),
+})
+
+export const townAssets: readonly AssetDefinition[] = [
+  ...['grass', 'path', 'water', 'room-floor', 'room-wall'].map((id, index) =>
+    asset(`town-${id}`, ['嫩綠草地', '暖石小徑', '溪水', '淺木地板', '奶油牆面'][index], 'terrain', getTownSprite(`town-${id}`))),
+  townHouse('town-cafe', '小麥咖啡館'), townHouse('town-market', '山谷雜貨鋪'),
+  townHouse('town-library', '森林書屋'), townHouse('town-florist', '花房工坊'),
+  townHouse('town-home-river', '溪畔小屋'), townHouse('town-home-hill', '山坡小屋'),
+  townHouse('town-apartment', '晨光大樓'), townHouse('town-home-pine', '松林小屋'),
+  // 樓梯是室內的傳送點，人要能站上去，所以沒有碰撞。
+  // 定位點在樓梯口（人站的那一格），所以樓梯物件和傳送點位置相同。
+  { ...townProp('town-stairs-up', '往上的樓梯', 'portal', 5, 6), anchor: { x: 2, y: 6 } },
+  { ...townProp('town-stairs-down', '往下的樓梯', 'portal', 5, 4), anchor: { x: 2, y: 2 } },
+  townProp('town-mailbox-wall', '公寓信箱牆', 'furniture', 6, 5, solid(6, 5)),
+  townProp('town-moving-boxes', '搬家紙箱', 'decor', 4, 3, solid(4, 3)),
+  // 現代電梯大樓：電梯和住戶大門都是室內傳送點，定位點在門前站的那一格。
+  { ...townProp('town-elevator', '電梯', 'portal', 5, 7), anchor: { x: 2, y: 8 } },
+  { ...townProp('town-elevator-open', '電梯（門打開）', 'decor', 5, 7), anchor: { x: 2, y: 8 } },
+  // 搭電梯到其他樓層的按鈕：疊在電梯門前，本身不畫出來。
+  { ...townProp('town-elevator-call', '電梯樓層按鈕', 'portal', 1, 1) },
+  { ...townProp('town-unit-door', '住戶大門', 'portal', 4, 7), anchor: { x: 2, y: 8 } },
+  { ...townProp('town-unit-door-open', '住戶大門（門打開）', 'decor', 4, 7), anchor: { x: 2, y: 8 } },
+  townProp('town-lobby-counter', '大廳管理櫃台', 'furniture', 7, 5, solid(7, 5)),
+  townProp('town-tree', '圓冠樹', 'decor', 6, 9, solid(6, 9)),
+  townProp('town-flowerbed', '花圃', 'decor', 6, 3, solid(6, 3)),
+  townProp('town-bench', '長椅', 'furniture', 6, 4, solid(6, 4)),
+  townProp('town-fountain', '廣場噴泉', 'decor', 8, 8, [{ x: 1, y: 3, width: 6, height: 5 }]),
+  townProp('town-bridge', '木橋', 'decor', 16, 6),
+  townProp('town-fence', '木柵欄', 'decor', 6, 3, solid(6, 3)),
+  townFurniture('town-bed', '拼布床', 61, 65), townFurniture('town-kitchen', '鄉村廚房', 97, 51),
+  townFurniture('town-dining-table', '木餐桌', 61, 49), townFurniture('town-stool', '圓木凳', 28, 32),
+  townFurniture('town-flower-workbench', '花藝工作桌', 60, 53), townFurniture('town-grocery-shelf', '雜貨貨架', 65, 95),
+  townFurniture('town-reading-desk', '閱讀書桌', 52, 47), townFurniture('town-bookcase', '開放書架', 55, 96),
+  townFurniture('town-couch', '布面長沙發', 76, 43), townFurniture('town-easel', '畫架', 40, 85),
+  townFurniture('town-coffee-counter', '淺木咖啡吧台', 231, 56),
+  townFurniture('town-coffee-machine', '手沖咖啡工作站', 17, 29),
+  townFurniture('town-pastry-case', '晨光甜點櫃', 40, 50),
+  townFurniture('town-sideboard', '陶器餐邊櫃', 57, 48),
+  townFurniture('town-cafe-chair', '軟墊木餐椅', 24, 46),
+  townProp('town-window', '亞麻簾木窗', 'decor', 8, 6),
+  townProp('town-rug', '苔綠編織地毯', 'decor', 12, 8),
+  townProp('town-round-rug', '陶土地織圓毯', 'decor', 8, 8),
+  townProp('town-pendant', '暖光黃銅吊燈', 'decor', 4, 6),
+  townProp('town-wall-art', '植物木框畫', 'decor', 6, 5),
+  townProp('town-room-plant', '陶盆綠植', 'decor', 5, 6, solid(5, 6)),
+  townProp('town-market-stall', '條紋蔬果攤', 'furniture', 9, 8, solid(9, 8)),
+  townProp('town-street-lamp', '暖光街燈', 'decor', 3, 7, [{ x: 1, y: 6, width: 1, height: 1 }]),
+  townProp('town-mailbox', '小屋信箱', 'decor', 3, 4, solid(3, 4)),
+  townProp('town-signpost', '街角木指路牌', 'decor', 4, 5, solid(4, 5)),
+  townProp('town-notice-board', '小鎮布告欄', 'decor', 5, 5, [{ x: 0, y: 4, width: 5, height: 1 }]),
+  townProp('town-crates', '新鮮蔬果木箱', 'decor', 5, 4, solid(5, 4)),
+  townProp('town-garden-bed', '鄰里菜圃', 'decor', 8, 4, solid(8, 4)),
+  townProp('town-patio-table', '庭院遮陽傘桌', 'furniture', 8, 9, [{ x: 3, y: 6, width: 2, height: 3 }]),
+  townProp('town-shrub', '矮花灌叢', 'decor', 6, 3, solid(6, 3)),
+]
+
 export const assets: readonly AssetDefinition[] = [
   ...cafeAssets,
-  asset('grass', 'Grass', 'terrain', grassSrc),
-  asset('road', 'Road', 'terrain', roadSrc),
-  asset('house', 'House', 'building', houseSrc, 6, 6),
-  asset('table', 'Table', 'furniture', tableSrc, 4, 2),
-  asset('portal', 'Portal', 'portal', portalSrc),
-  asset('interaction', 'Interaction', 'interaction', interactionSrc),
-  asset('spawn', 'Spawn', 'spawn', spawnSrc),
+  asset('grass', '苔綠草地', 'terrain', grassSrc),
+  asset('road', '暖石步道', 'terrain', roadSrc),
+  asset('house', '木屋', 'building', houseSrc, 6, 6),
+  asset('table', '戶外木桌', 'furniture', tableSrc, 4, 2),
+  asset('portal', '場景入口', 'portal', portalSrc),
+  asset('interaction', '互動標記', 'interaction', interactionSrc),
+  asset('spawn', '出生標記', 'spawn', spawnSrc),
+  ...townAssets,
 ]
 
 const assetsById = new Map(assets.map((definition) => [definition.id, definition]))

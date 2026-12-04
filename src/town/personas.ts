@@ -1,0 +1,47 @@
+/** 給 AI 看的居民個性、工作與各地點的用途。 */
+import { apartmentFloors, apartmentUnits } from '../domain/townProject'
+import { newcomerDefinitions } from '../simulation/residents'
+
+export const personas: Record<string, string> = {
+  lin: '小麥咖啡館的店長，開朗細心，熱愛研究咖啡豆與拉花',
+  yu: '花房工坊的花藝師，溫柔慢步調，說話常帶季節感',
+  chen: '山谷雜貨鋪老闆，爽朗健談，消息靈通愛照顧人',
+  an: '森林書屋的管理員，安靜愛讀書，偶爾冒出冷知識',
+  mu: '住在山坡的畫家，天馬行空，對光影和顏色很敏感',
+  xia: '住在溪畔的居民，喜歡散步和下廚，好奇心旺盛',
+  mayor: '晨光小鎮的鎮長，五十歲上下，戴圓框眼鏡、打酒紅色領結，親切穩重，記得每位居民的名字，常在布告欄貼公告',
+  ...Object.fromEntries(newcomerDefinitions.map(({ id, persona }) => [id, persona])),
+}
+
+export const workDescriptions: Record<string, string> = {
+  lin: '在小麥咖啡館煮咖啡、招呼客人',
+  yu: '在花房工坊照顧花草、包花束',
+  chen: '在山谷雜貨鋪整理貨架、招呼客人',
+  an: '在森林書屋整理圖書、推薦好書',
+  mu: '在山坡小屋的家裡作畫',
+  xia: '',
+  mayor: '照顧整個小鎮：整理噴泉旁的布告欄、和居民打招呼、關心店家，晚上在家批公文',
+  ...Object.fromEntries(newcomerDefinitions.map(({ id, work }) => [id, work])),
+}
+
+export const placeUses: Record<string, string> = {
+  'cafe-interior': '喝咖啡、吃早餐點心、和人聊天',
+  'market-interior': '採買食材和日用品',
+  'library-interior': '看書、借書、安靜待著',
+  'florist-interior': '看花、買花、聞花香',
+  'town-square': '街道和廣場，散步、在噴泉邊休息、寫生',
+  'home-hill': '山坡小屋，阿雨、小安、小沐的家',
+  'home-river': '溪畔小屋，小琳、阿辰、小夏的家',
+  'home-pine': '河對岸的松林小屋，給新搬來的人住的三人木屋',
+  'apartment-lobby': '晨光大樓（五層樓電梯大樓）一樓大廳，有住戶信箱和管理員櫃台',
+  ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level }) => [sceneId, `晨光大樓 ${level} 樓的走廊，搭電梯上下樓`])),
+  ...Object.fromEntries(apartmentUnits.map(({ sceneId, name }) => [sceneId, `${name}，一戶人家的家`])),
+}
+
+export const placeNames: Record<string, string> = {
+  'cafe-interior': '小麥咖啡館', 'market-interior': '山谷雜貨鋪', 'library-interior': '森林書屋',
+  'florist-interior': '花房工坊', 'home-hill': '山坡小屋', 'home-river': '溪畔小屋', 'town-square': '小鎮街道',
+  'home-pine': '松林小屋', 'apartment-lobby': '晨光大樓大廳',
+  ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level }) => [sceneId, `晨光大樓 ${level} 樓走廊`])),
+  ...Object.fromEntries(apartmentUnits.map(({ sceneId, name }) => [sceneId, name])),
+}

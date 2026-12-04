@@ -100,12 +100,24 @@ export function validateProject(
         issues.push({ severity: 'error', code: 'PORTAL_METADATA_MISSING', message: `Portal metadata is missing: ${object.id}`, sceneId: scene.id, objectId: object.id })
       }
     }
-    if (scene.kind === 'indoor' && !scene.portals.some((portal) => {
-      const target = scenes.get(portal.targetSceneId)
-      return target?.kind === 'outdoor' && target.spawnPoints.some((spawn) => spawn.id === portal.targetSpawnId)
-    })) {
+    if (scene.kind === 'indoor' && !reachesOutdoors(scene, scenes)) {
       issues.push({ severity: 'error', code: 'INDOOR_RETURN_PORTAL_MISSING', message: 'Indoor scene needs a portal back outdoors', sceneId: scene.id })
     }
   }
   return issues
+}
+
+/** 室內要能回到戶外：可以直接有門，也可以像公寓樓上那樣走樓梯經過其他室內場景。 */
+function reachesOutdoors(start: MapScene, scenes: ReadonlyMap<string, MapScene>): boolean {
+  const seen = new Set([start.id])
+  const queue = [start]
+  for (let index = 0; index < queue.length; index += 1) {
+    for (const portal of queue[index].portals) {
+      const target = scenes.get(portal.targetSceneId)
+      if (!target || !target.spawnPoints.some((spawn) => spawn.id === portal.targetSpawnId)) continue
+      if (target.kind === 'outdoor') return true
+      if (!seen.has(target.id)) { seen.add(target.id); queue.push(target) }
+    }
+  }
+  return false
 }

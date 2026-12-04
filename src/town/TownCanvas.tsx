@@ -1,0 +1,240 @@
+import Konva from 'konva'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text } from 'react-konva'
+import { assets, getAsset, getAssetSource, hasTownSprite } from '../assets/manifest'
+import { useAssetImage } from '../canvas/assetImage'
+import { objectVisualBounds } from '../canvas/objectVisualBounds'
+import { TerrainLayer } from '../canvas/TerrainLayer'
+import type { MapObject, MapScene } from '../domain/mapProject'
+import { rotatedBounds } from '../domain/rotation'
+import type { BoardPost, ResidentState } from '../simulation/townSimulation'
+import { buildWalkGrid } from '../preview/navigation'
+import { AmbientLayer, type AmbientSnapshot } from './AmbientLayer'
+import { AnimatedDoor } from './AnimatedDoor'
+import { SWAY_AMPLITUDE, swayingObjectIds } from './ambientMotion'
+import { ResidentSprite } from './ResidentSprite'
+import type { ResidentMotionClock, ResidentPose } from './residentMotion'
+import { townTimePhase } from './timeOfDay'
+
+const TownTerrain = memo(TerrainLayer)
+const floorDecorationIds = new Set(['town-rug', 'town-round-rug'])
+// Measured transparent top padding in the native 192 x 168 building frames.
+const buildingTopPadding: Readonly<Record<string, number>> = {
+  'town-cafe': 47, 'town-market': 40, 'town-library': 22,
+  'town-florist': 17, 'town-home-hill': 30, 'town-home-river': 45,
+  'town-apartment': 0, 'town-home-pine': 4,
+}
+
+const doorArt: Readonly<Record<string, { open: string; mode: 'slide' | 'swing' }>> = {
+  'town-elevator': { open: 'town-elevator-open', mode: 'slide' },
+  'town-unit-door': { open: 'town-unit-door-open', mode: 'swing' },
+}
+const visualPixels = (object: MapObject) => {
+  const visual = objectVisualBounds(getAsset(object.assetId), object.rotation)
+  return { x: (object.position.x + visual.x) * 12, y: (object.position.y + visual.y) * 12, width: visual.width * 12, height: visual.height * 12 }
+}
+
+const TownObject = memo(function TownObject({ object, destination, scale, exit = false, exitY, exitLabel = '回到小鎮', open = false, sway: swayEnabled = false, onEnter, onActivate }: {
+  object: MapObject; destination?: string; scale: number; exit?: boolean; exitY?: number; exitLabel?: string
+  /** 畫在環境動畫層、會被風吹的樹和花。 */
+  sway?: boolean
+  /** 電梯門或住戶大門打開（有人正要進出）。 */
+  open?: boolean
+  onEnter(sceneId: string): void
+  /** 點了不是進門、而是打開某個面板（例如布告欄）。 */
+  onActivate?: () => void
+}) {
+  const asset = getAsset(object.assetId)
+  const image = useAssetImage(getAssetSource(asset, object.rotation))
+  const visual = objectVisualBounds(asset, object.rotation)
+  const x = (object.position.x + visual.x) * 12
+  const y = (object.position.y + visual.y) * 12
+  const enter = () => onActivate ? onActivate() : destination && onEnter(destination)
+  const hover = (event: Konva.KonvaEventObject<MouseEvent>, active: boolean) => {
+    const container = event.target.getStage()?.container()
+    if (container && (destination || onActivate)) container.style.cursor = active ? 'pointer' : 'grab'
+  }
+  // 出口標示跨在房間底邊上，像門口的地墊招牌，不會蓋到室內家具。
+  if (exit && destination) return <Group
+    x={object.position.x * 12} y={exitY ?? object.position.y * 12}
+    onClick={enter} onTap={enter}
+    onMouseEnter={(event) => hover(event, true)} onMouseLeave={(event) => hover(event, false)}
+  >
+    <Rect x={-36 / scale} y={-22 / scale} width={72 / scale} height={44 / scale} fill="transparent" />
+    <Rect x={-36 / scale} y={-14 / scale} width={72 / scale} height={28 / scale} fill="#faf3dceF" stroke="#b3a378" strokeWidth={1 / scale} shadowColor="#624b30" shadowOpacity={0.16} shadowBlur={3 / scale} shadowOffsetY={2 / scale} listening={false} />
+    <Text x={-32 / scale} y={-9 / scale} width={18 / scale} text="↓" align="center" fontSize={18 / scale} fill="#9f7744" listening={false} />
+    <Text x={-13 / scale} y={-5 / scale} width={48 / scale} text={exitLabel} align="center" fontFamily="Microsoft JhengHei" fontSize={11 / scale} fill="#796741" listening={false} />
+  </Group>
+  if (object.assetId === 'town-fence' && (object.rotation === 90 || object.rotation === 270)) {
+    const footprint = rotatedBounds(asset.sizeInHalfGrid.width, asset.sizeInHalfGrid.height, asset.anchor, object.rotation)
+    const baseVisual = objectVisualBounds(asset, 0)
+    const centerX = (object.position.x + footprint.x + footprint.width / 2) * 12
+    const centerY = (object.position.y + footprint.y + footprint.height / 2) * 12
+    const width = baseVisual.width * 12
+    const height = baseVisual.height * 12
+    return <Group x={centerX} y={centerY} onClick={enter} onTap={enter} onMouseEnter={(event) => hover(event, true)} onMouseLeave={(event) => hover(event, false)}>
+      {image && <KonvaImage image={image} x={0} y={0} width={width} height={height} offsetX={width / 2} offsetY={height / 2} rotation={object.rotation} />}
+    </Group>
+  }
+  const width = visual.width * 12
+  const height = visual.height * 12
+  const door = doorArt[object.assetId]
+  const sway = swayEnabled ? SWAY_AMPLITUDE[object.assetId] : undefined
+  return <Group onClick={enter} onTap={enter} onMouseEnter={(event) => hover(event, true)} onMouseLeave={(event) => hover(event, false)}>
+    {door ? <AnimatedDoor closedSrc={getAssetSource(asset, 0)} openSrc={getAssetSource(getAsset(door.open), 0)} hasOpenArt={hasTownSprite(door.open) && hasTownSprite(object.assetId)}
+      x={x} y={y} width={width} height={height} open={open} mode={door.mode} />
+      // 樹和花叢以底部為軸被風吹斜，AmbientLayer 會持續更新 skewX。
+      : image && (sway ? <KonvaImage name="ambient-sway" swayX={x + width / 2} swayAmplitude={sway} image={image} x={x + width / 2} y={y + height} offsetX={width / 2} offsetY={height} width={width} height={height} />
+        : <KonvaImage image={image} x={x} y={y} width={width} height={height} />)}
+  </Group>
+})
+
+function BuildingLabel({ object, scale }: { object: MapObject; scale: number }) {
+  const fontSize = Math.max(12, 11 / scale)
+  const width = Math.max(112, (object.name.length + 1.5) * fontSize)
+  const height = fontSize + 10 / scale
+  const visual = objectVisualBounds(getAsset(object.assetId), object.rotation)
+  const x = object.position.x * 12 - width / 2
+  const y = (object.position.y + visual.y) * 12 + (buildingTopPadding[object.assetId] ?? 0) - height - 3 / scale
+  // 名牌在每格重畫的環境動畫層上；陰影模糊很耗時，所以快取成一張小圖。
+  const groupRef = useRef<Konva.Group>(null)
+  useEffect(() => {
+    const group = groupRef.current
+    if (!group) return
+    group.cache({ pixelRatio: Math.min(4, scale * (window.devicePixelRatio || 1)) })
+    return () => { group.clearCache() }
+  }, [scale, object.name, x, y])
+  return <Group ref={groupRef} listening={false}>
+    <Rect x={x} y={y} width={width} height={height} fill="#fff8e4ed" stroke="#b19b6e" strokeWidth={0.7 / scale} shadowColor="#776543" shadowOpacity={0.12} shadowBlur={2 / scale} shadowOffsetY={1 / scale} />
+    <Text x={x} y={y + 5 / scale} width={width} align="center" text={object.name} fill="#73603e" fontSize={fontSize} fontFamily="Microsoft JhengHei" />
+  </Group>
+}
+
+/** 布告欄上方的小牌子，提醒可以點它貼公告。 */
+function boardLabelBox(object: MapObject, scale: number, count: number) {
+  const fontSize = Math.max(10, 9.5 / scale)
+  const text = count ? `布告欄 · ${count} 張紙條` : '布告欄 · 點我貼公告'
+  const width = (text.length + 1.2) * fontSize * 0.92
+  const height = fontSize + 8 / scale
+  const visual = visualPixels(object)
+  return { text, fontSize, width, height, x: visual.x + visual.width / 2 - width / 2, y: visual.y - height - 2 / scale }
+}
+
+function BoardLabel({ object, scale, count }: { object: MapObject; scale: number; count: number }) {
+  const { text, fontSize, width, height, x, y } = boardLabelBox(object, scale, count)
+  const groupRef = useRef<Konva.Group>(null)
+  useEffect(() => {
+    const group = groupRef.current
+    if (!group) return
+    group.cache({ pixelRatio: Math.min(4, scale * (window.devicePixelRatio || 1)) })
+    return () => { group.clearCache() }
+  }, [scale, text, x, y])
+  return <Group ref={groupRef} listening={false}>
+    <Rect x={x} y={y} width={width} height={height} cornerRadius={height / 2} fill="#fff4d6ee" stroke="#c9a35f" strokeWidth={0.7 / scale} />
+    <Text x={x} y={y + 4 / scale} width={width} align="center" text={text} fill="#7a5a2c" fontSize={fontSize} fontFamily="Microsoft JhengHei" />
+  </Group>
+}
+
+export function TownCanvas({ scene, residents, board = [], motionClock, selectedId, onSelectResident, onEnter, onOpenBoard }: {
+  scene: MapScene; residents: readonly ResidentState[]; motionClock: ResidentMotionClock; selectedId: string | null
+  /** 布告欄上的紙條。 */
+  board?: readonly BoardPost[]
+  onSelectResident(id: string): void; onEnter(sceneId: string): void
+  onOpenBoard?(): void
+}) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<Konva.Stage>(null)
+  // The hidden editor temporarily unmounts the zero-size Stage. Keep fractional
+  // feet positions and gait phases so returning does not rewind a paused stride.
+  const residentPoses = useRef(new Map<string, ResidentPose>())
+  const ambientSnapshot = useRef<AmbientSnapshot>({ residents, timeMinutes: motionClock.timeMinutes, running: motionClock.running, board })
+  useEffect(() => { ambientSnapshot.current = { residents, timeMinutes: motionClock.timeMinutes, running: motionClock.running, board } })
+  const [size, setSize] = useState({ width: 1, height: 1 })
+  const [view, setView] = useState({ x: 0, y: 0, scale: 1 })
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const resize = () => setSize({ width: container.clientWidth, height: container.clientHeight })
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [])
+  const fit = useCallback((initial = false) => {
+    // 室內房間縮小到真實尺寸後需放大填滿畫面；素材為 2 倍解析度，放到 2 倍仍清晰。
+    const maxFitScale = scene.kind === 'indoor' ? 2 : 1.5
+    const fitScale = Math.min((size.width - 24) / (scene.width * 24), (size.height - 34) / (scene.height * 24), maxFitScale)
+    const phoneOutdoor = initial && scene.kind === 'outdoor' && window.innerWidth <= 600
+    const scale = Math.max(0.15, fitScale) * (phoneOutdoor ? 1.05 : 1)
+    setView({ scale, x: (size.width - scene.width * 24 * scale) / 2, y: (size.height - scene.height * 24 * scale) / 2 })
+  }, [scene.width, scene.height, scene.kind, size.width, size.height])
+  // scene.id 也要觸發：四間店面同為 14×11、兩間住家同為 13×9，換屋時仍須重新置中。
+  useEffect(() => fit(true), [fit, scene.id])
+  const zoom = (factor: number) => setView((current) => {
+    const scale = Math.min(3, Math.max(0.2, current.scale * factor))
+    return { scale, x: size.width / 2 - (size.width / 2 - current.x) * scale / current.scale, y: size.height / 2 - (size.height / 2 - current.y) * scale / current.scale }
+  })
+  const walkGrid = useMemo(() => buildWalkGrid(scene, assets), [scene])
+  const visibleResidents = residents.filter(({ sceneId }) => sceneId === scene.id)
+  const motionSnapshot = useRef({ residents: new Map<string, ResidentState>(), clock: motionClock })
+  motionSnapshot.current = { residents: new Map(visibleResidents.map((resident) => [resident.id, resident])), clock: motionClock }
+  const objects = scene.objects.filter(({ visible }) => visible)
+  const timePhase = townTimePhase(motionClock.timeMinutes)
+  const floorDecorations = objects.filter(({ assetId }) => floorDecorationIds.has(assetId))
+  const sceneObjects = objects.filter(({ assetId }) => !floorDecorationIds.has(assetId))
+  const swaying = useMemo(() => swayingObjectIds(scene.objects.filter(({ visible, assetId }) => visible && !floorDecorationIds.has(assetId)), visualPixels), [scene.objects])
+  const renderObject = (object: MapObject) => {
+    const portal = scene.portals.find(({ id }) => id === object.id)
+    return <TownObject key={object.id} object={object} destination={portal?.targetSceneId} exit={scene.kind === 'indoor' && object.assetId === 'portal'}
+      exitLabel={portal && portal.targetSceneId !== 'town-square' && portal.targetSceneId.startsWith('apartment-') ? '回到走廊' : '回到小鎮'}
+      sway={swaying.has(object.id)}
+      open={object.assetId === 'town-elevator' ? elevatorOpen : object.assetId === 'town-unit-door' && nearDoor(object)} exitY={scene.height * 24} scale={view.scale} onEnter={onEnter}
+      onActivate={object.assetId === 'town-notice-board' ? onOpenBoard : undefined} />
+  }
+  // 有人在等最後一分鐘的電梯、或剛走出電梯時，電梯門是開的。
+  const now = motionClock.timeMinutes
+  const elevatorOpen = visibleResidents.some(({ elevatorAt, leftElevatorAt }) =>
+    (elevatorAt !== undefined && elevatorAt - now <= 1) || (leftElevatorAt !== undefined && now - leftElevatorAt >= 0 && now - leftElevatorAt < 1))
+  // 有人走到住戶大門前（要進門或剛出來），門就打開。
+  const nearDoor = (door: MapObject) => visibleResidents.some(({ position }) =>
+    Math.abs(position.x - door.position.x) <= 2 && position.y - door.position.y >= -1 && position.y - door.position.y <= 3)
+  return <div className={`town-canvas ${scene.kind}`} ref={containerRef} data-scene-id={scene.id} data-time-phase={timePhase} data-resident-count={visibleResidents.length} data-view-transform={`${view.x},${view.y},${view.scale}`}>
+    {size.width > 0 && size.height > 0 && <Stage ref={stageRef} width={size.width} height={size.height} x={view.x} y={view.y} scaleX={view.scale} scaleY={view.scale} draggable
+      onDragEnd={(event) => { if (event.target === event.target.getStage()) setView((current) => ({ ...current, x: event.target.x(), y: event.target.y() })) }}
+      onWheel={(event) => { event.evt.preventDefault(); zoom(event.evt.deltaY < 0 ? 1.12 : 1 / 1.12) }}>
+      <TownTerrain scene={scene} gridSize={24} animateWater backgroundColor={scene.kind === 'outdoor' ? '#b4c984' : '#ead4a1'} />
+      <Layer name="town-static-objects" imageSmoothingEnabled>
+        {floorDecorations.map((object) => <TownObject key={object.id} object={object} scale={view.scale} onEnter={onEnter} />)}
+        {scene.kind === 'indoor' && <>
+          <Line points={[0, scene.height * 24, 0, 0, scene.width * 24, 0, scene.width * 24, scene.height * 24]} stroke="#ad8753" strokeWidth={10} listening={false} />
+          <Line points={[5, scene.height * 24, 5, 5, scene.width * 24 - 5, 5, scene.width * 24 - 5, scene.height * 24]} stroke="#e7cda0" strokeWidth={3} listening={false} />
+          {scene.tileLayers.some(({ tiles }) => Object.values(tiles).includes('town-room-wall')) && <>
+            <Line points={[5, 72, scene.width * 24 - 5, 72]} stroke="#ad8753" strokeWidth={5} listening={false} />
+            <Line points={[5, 69, scene.width * 24 - 5, 69]} stroke="#e7cda0" strokeWidth={2} listening={false} />
+          </>}
+        </>}
+        {sceneObjects.filter(({ id }) => !swaying.has(id)).map(renderObject)}
+      </Layer>
+      <AmbientLayer scene={scene} visualOf={visualPixels} snapshot={ambientSnapshot}
+        overlay={scene.kind === 'outdoor' && <>
+          {objects.filter((object) => object.assetId.startsWith('town-') && scene.portals.some(({ id }) => id === object.id)).map((object) => <BuildingLabel key={object.id} object={object} scale={view.scale} />)}
+          {objects.filter(({ assetId }) => assetId === 'town-notice-board').map((object) => <BoardLabel key={object.id} object={object} scale={view.scale} count={board.length} />)}
+        </>}>
+        {sceneObjects.filter(({ id }) => swaying.has(id)).map(renderObject)}
+      </AmbientLayer>
+      <Layer name="town-residents" imageSmoothingEnabled>
+        {visibleResidents.map((resident) => <ResidentSprite key={`${resident.id}:${scene.id}`} resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} />)}
+        {/* 布告欄名牌永遠點得到：有居民站在布告欄前看公告時，點板子會點到居民。 */}
+        {scene.kind === 'outdoor' && onOpenBoard && objects.filter(({ assetId }) => assetId === 'town-notice-board').map((object) => {
+          const label = boardLabelBox(object, view.scale, board.length)
+          return <Rect key={`board-hotspot:${object.id}`} name="board-label-hotspot" x={label.x} y={label.y} width={label.width} height={label.height} fill="transparent"
+            onClick={onOpenBoard} onTap={onOpenBoard}
+            onMouseEnter={(event) => { const container = event.target.getStage()?.container(); if (container) container.style.cursor = 'pointer' }}
+            onMouseLeave={(event) => { const container = event.target.getStage()?.container(); if (container) container.style.cursor = 'grab' }} />
+        })}
+      </Layer>
+    </Stage>}
+    <div className="town-map-controls" aria-label="地圖縮放"><button onClick={() => zoom(1.3)} aria-label="放大地圖">＋</button><button onClick={() => zoom(1 / 1.3)} aria-label="縮小地圖">−</button><button onClick={() => fit()}>全景</button></div>
+    {scene.kind === 'outdoor' && <div className="town-map-hint">點房屋進入 · 點居民觀看<span>拖曳移動地圖</span></div>}
+  </div>
+}

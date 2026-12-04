@@ -1,0 +1,786 @@
+import { assets } from '../assets/manifest'
+import { elevatorMinutes, homeCapacity, NOTICE_BOARD_ID, TOWN_GATE_SPAWN, towerLevelOf } from '../domain/townProject'
+import type { HalfGridPoint, MapObject, MapProject, MapScene } from '../domain/mapProject'
+import { buildWalkGrid, findPath, type WalkGrid } from '../preview/navigation'
+import {
+  DEFAULT_SEED, finishInteractions, initialFriendships, logJournal, pairKey, random, rollImpulse, startInteractions,
+  type ImpulseStop, type JournalEntry, type ResidentInteraction, type Speech,
+} from './interactions'
+import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, type NewsItem } from './news'
+import {
+  cleanThought, dayOf, validatePlan, validateStop,
+  type DecisionEntry, type DecisionInput, type PlanInput, type PlannedStop, type ResidentPlan, type WhisperInput,
+} from './plans'
+import {
+  definitionOf, MAYOR_ID, newcomerDefinitions, newcomerOf, residentDefinitions,
+  type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop,
+} from './residents'
+
+type Facing = NonNullable<MapObject['interaction']>['facing']
+type Destination = {
+  kind: 'portal'
+  position: HalfGridPoint
+  portalId: string
+  targetSceneId: string
+  targetSpawnId: string
+} | {
+  kind: 'activity'
+  position: HalfGridPoint
+  objectId: string | null
+  action: string
+  facing: Facing
+}
+
+export interface ResidentState {
+  id: string
+  name: string
+  role: ResidentRole
+  spriteId: string
+  homeSceneId: string
+  sceneId: string
+  position: HalfGridPoint
+  activity: ResidentActivity
+  currentAction: string
+  targetSceneId: string | null
+  facing: Facing
+  routineIndex: number
+  phase: 'day' | 'night'
+  path: HalfGridPoint[]
+  destination: Destination | null
+  activityUntil: number
+  retryAtMinutes: number
+  movementCredit: number
+  /** 正在進行的閒聊；聊完會回到 resume 記錄的活動。 */
+  interaction: ResidentInteraction | null
+  /** 頭上對話泡泡的文字與顯示時段（模擬分鐘）。 */
+  speech: Speech | null
+  /** 臨時起意插入的行程，完成後回到原本的作息。 */
+  impulse: ImpulseStop | null
+  socialCooldownUntil: number
+  /** 居民自己排的今天計畫；沒有或不是今天的就照固定作息。 */
+  plan: ResidentPlan | null
+  /** 這一站想碰到的居民（計畫或臨時起意指定）。 */
+  seekingId: string | null
+  /** 當下決定要做的事：手上的事做完就去做，然後回到原本的計畫。 */
+  nextUp: PlannedStop | null
+  /** 從外地搬來的居民：搬進小鎮的模擬時間。原本就住在這裡的居民沒有。 */
+  arrivedAt?: number
+  /** 站在電梯前等電梯：電梯到的時間。 */
+  elevatorAt?: number
+  /** 剛走出電梯的時間（電梯門會開一下）。 */
+  leftElevatorAt?: number
+}
+
+export interface TownSimulationState {
+  /** Absolute simulation minutes: 480 is day one at 08:00. */
+  timeMinutes: number
+  minutesPerSecond: number
+  remainderMinutes: number
+  residents: ResidentState[]
+  /** 是否啟用居民之間的隨機互動與臨時行程。 */
+  interactionsEnabled: boolean
+  rngState: number
+  friendships: Record<string, number>
+  pairCooldowns: Record<string, number>
+  journal: JournalEntry[]
+  journalSeq: number
+  /** 外部（AI）送進來的計畫，依收到的模擬時間記錄；照順序重放可得到同一段生活。 */
+  decisionLog: DecisionEntry[]
+  /** 小鎮裡流傳的消息。 */
+  news: NewsItem[]
+  newsSeq: number
+  /** 是否會有新居民隨機從外地搬來。 */
+  newcomersEnabled: boolean
+  /** 搬家用的亂數（和居民日常的亂數分開，搬家不會打亂其他人的偶遇）。 */
+  moveInRngState: number
+  /** 上一次看有沒有人要搬來的是第幾天；每天 10:00 看一次。 */
+  moveInDay: number
+  /** 連續幾天沒有人搬來；連續兩天落空，第三天一定有人來。 */
+  moveInMisses: number
+  /** 噴泉旁布告欄上的公告，最新的在最後。 */
+  board: BoardPost[]
+  boardSeq: number
+  /** 鎮長手上還沒貼出去的公告：走到布告欄才貼。 */
+  pendingNotices: Array<{ input: WhisperInput; queuedAt: number }>
+}
+
+/** 布告欄上的一張公告；看過的人記在對應消息的 heard 裡。 */
+export interface BoardPost {
+  id: number
+  text: string
+  postedAt: number
+  newsId: number
+  /** 誰貼的（鎮長的 id）。 */
+  by?: string
+}
+
+/** 布告欄上最多留幾張紙條；紙條貼一天後就被風吹舊、收掉了。 */
+export const BOARD_LIMIT = 6
+export const BOARD_POST_MINUTES = 1440
+/** 站在布告欄前多近看得到公告（半格）。 */
+export const BOARD_READ_RANGE = { x: 10, y: 8 }
+
+export interface SimulationOptions {
+  minutesPerSecond?: number
+  startTimeMinutes?: number
+  /** 隨機互動的種子；同一個種子會重現同一段小鎮生活。 */
+  seed?: number
+  /** 關閉後只跑固定作息，供需要精確行程的測試使用。 */
+  interactions?: boolean
+  /** 開啟後，每天早上可能有新居民從外地搬來（小鎮畫面會開啟；測試預設關閉）。 */
+  newcomers?: boolean
+}
+
+/** 每天幾點看有沒有人搬來（一天中的分鐘數）。 */
+export const MOVE_IN_MINUTE = 600
+/** 第一位新居民之後，每天有人搬來的機率。 */
+export const MOVE_IN_CHANCE = 0.4
+
+const STEP_MINUTES = 0.25
+const RETRY_MINUTES = 5
+const HALF_GRID_STEPS_PER_MINUTE = 2
+const samePoint = (left: HalfGridPoint, right: HalfGridPoint) => left.x === right.x && left.y === right.y
+const nightAt = (minutes: number) => minutes % 1440 < 420 || minutes % 1440 >= 1260
+const canStand = (grid: WalkGrid, point: HalfGridPoint) => Number.isInteger(point.x)
+  && Number.isInteger(point.y) && grid.walkable[point.y]?.[point.x] === true
+
+// Editor commands replace scene objects. Reuse their grids until that immutable scene changes.
+const grids = new WeakMap<MapScene, WalkGrid>()
+function walkGrid(scene: MapScene): WalkGrid {
+  let grid = grids.get(scene)
+  if (!grid) {
+    grid = buildWalkGrid(scene, assets)
+    grids.set(scene, grid)
+  }
+  return grid
+}
+
+function nearbyPoints(grid: WalkGrid, origin: HalfGridPoint): HalfGridPoint[] {
+  const points: HalfGridPoint[] = []
+  for (let y = 0; y < grid.height; y += 1) {
+    for (let x = 0; x < grid.width; x += 1) {
+      if (grid.walkable[y][x]) points.push({ x, y })
+    }
+  }
+  return points.sort((left, right) =>
+    Math.abs(left.x - origin.x) + Math.abs(left.y - origin.y)
+    - Math.abs(right.x - origin.x) - Math.abs(right.y - origin.y)
+    || left.y - right.y || left.x - right.x)
+}
+
+const DECISION_LOG_LIMIT = 120
+
+const residentFrom = (definition: ResidentDefinition, sceneId: string, position: HalfGridPoint, timeMinutes: number): ResidentState => ({
+  id: definition.id, name: definition.name, role: definition.role, spriteId: definition.spriteId,
+  homeSceneId: definition.homeSceneId, sceneId, position: { ...position },
+  activity: 'waiting', currentAction: '準備開始今天的生活', targetSceneId: null, facing: 'down',
+  routineIndex: 0, phase: nightAt(timeMinutes) ? 'night' : 'day', path: [], destination: null,
+  activityUntil: timeMinutes, retryAtMinutes: timeMinutes, movementCredit: 0,
+  interaction: null, speech: null, impulse: null, socialCooldownUntil: timeMinutes,
+  plan: null, seekingId: null, nextUp: null,
+})
+
+/** 今天有效的計畫。 */
+export function activePlan(resident: Pick<ResidentState, 'plan'>, now: number): ResidentPlan | null {
+  const plan = resident.plan
+  return plan && plan.day === dayOf(now) && plan.stops.length ? plan : null
+}
+
+function routineFor(resident: ResidentState, definition: ResidentDefinition, now: number): ImpulseStop {
+  if (resident.phase === 'night') return { sceneId: definition.homeSceneId, activity: 'resting', action: '回家睡覺', preferredActions: ['睡', '休息'], durationMinutes: 60 }
+  if (resident.impulse) return resident.impulse
+  const plan = activePlan(resident, now)
+  if (plan) return plan.stops[plan.index % plan.stops.length]
+  return definition.routine[resident.routineIndex % definition.routine.length]
+}
+
+export function createTownSimulation(project: MapProject, options: SimulationOptions = {}): TownSimulationState {
+  const timeMinutes = Number.isFinite(options.startTimeMinutes) && options.startTimeMinutes! >= 0
+    ? options.startTimeMinutes! : 480
+  const minutesPerSecond = Number.isFinite(options.minutesPerSecond) && options.minutesPerSecond! > 0
+    ? options.minutesPerSecond! : 2
+  const outdoor = project.scenes.find((scene) => scene.kind === 'outdoor') ?? project.scenes[0]
+  const candidates = outdoor ? nearbyPoints(walkGrid(outdoor), outdoor.spawnPoints[0]?.position ?? { x: 0, y: 0 }) : []
+  const startingPositions: HalfGridPoint[] = []
+  for (let index = 0; index < residentDefinitions.length; index += 1) {
+    const spaced = candidates.find((point) => startingPositions.every((other) => Math.abs(point.x - other.x) + Math.abs(point.y - other.y) >= 4))
+    startingPositions.push(spaced ?? candidates[index] ?? candidates[0] ?? { x: 0, y: 0 })
+  }
+  const seed = Number.isFinite(options.seed) ? Math.floor(options.seed!) >>> 0 : DEFAULT_SEED
+  return {
+    timeMinutes, minutesPerSecond, remainderMinutes: 0,
+    interactionsEnabled: options.interactions ?? true,
+    rngState: seed, friendships: initialFriendships(residentDefinitions), pairCooldowns: {}, journal: [], journalSeq: 0,
+    residents: residentDefinitions.map((definition, index) => residentFrom(definition, outdoor?.id ?? '', startingPositions[index], timeMinutes)),
+    decisionLog: [], news: [], newsSeq: 0,
+    newcomersEnabled: options.newcomers ?? false,
+    moveInRngState: (seed ^ 0x9e3779b9) >>> 0,
+    // 開始的那天如果還沒到 10:00，當天就會有第一位新居民。
+    moveInDay: timeMinutes % 1440 < MOVE_IN_MINUTE ? dayOf(timeMinutes) - 1 : dayOf(timeMinutes),
+    moveInMisses: 0,
+    board: [], boardSeq: 0, pendingNotices: [],
+  }
+}
+
+/**
+ * 套用居民自己排的計畫（純函式）。計畫會先經過檢查；不合格就原封不動回傳。
+ * 正在走路或等待的居民立刻改走新行程；正在做事的居民做完手上的事才開始。
+ */
+export function applyResidentPlan(state: TownSimulationState, project: MapProject, residentId: string, input: PlanInput): { state: TownSimulationState; plan: ResidentPlan | null } {
+  const definition = definitionOf(residentId)
+  const index = state.residents.findIndex(({ id }) => id === residentId)
+  if (!definition || index < 0) return { state, plan: null }
+  const plan = validatePlan(input, definition, new Set(project.scenes.map(({ id }) => id)), new Set(state.residents.map(({ id }) => id)))
+  if (!plan) return { state, plan: null }
+  const resident: ResidentState = { ...state.residents[index], position: { ...state.residents[index].position }, path: [...state.residents[index].path] }
+  const today = plan.day === dayOf(state.timeMinutes)
+  if (today && resident.phase === 'day') {
+    const busy = (activity: ResidentActivity) => activity === 'working' || activity === 'resting' || activity === 'visiting'
+    if (resident.interaction) {
+      const resumeBusy = busy(resident.interaction.resume.activity)
+      plan.started = !resumeBusy
+      if (!resumeBusy) {
+        resident.interaction = { ...resident.interaction, resume: { activity: 'waiting', currentAction: '想想接下來要做什麼' } }
+        resident.destination = null
+        resident.path = []
+      }
+    } else if (busy(resident.activity)) {
+      plan.started = false
+    } else {
+      resident.destination = null
+      resident.path = []
+      resident.activity = 'waiting'
+      resident.retryAtMinutes = state.timeMinutes
+    }
+    resident.impulse = null
+  }
+  resident.plan = plan
+  const next: TownSimulationState = {
+    ...state,
+    residents: state.residents.map((current, position) => position === index ? resident : current),
+    decisionLog: [...state.decisionLog, { kind: 'plan' as const, time: state.timeMinutes, residentId, input }].slice(-DECISION_LOG_LIMIT),
+  }
+  if (plan.thought) logJournal(next, [residentId], `${resident.name}${today ? '想了想今天要做的事' : '想好了明天的計畫'}：${plan.thought}`)
+  return { state: next, plan }
+}
+
+const busyWith = (activity: ResidentActivity) => activity === 'working' || activity === 'resting' || activity === 'visiting'
+
+/**
+ * 當下的決定（純函式）：正在做事的居民做完手上的事再去；正在走路或等待的居民立刻改去。
+ * 那一站做完會回到原本的計畫。晚上不接受新的決定。
+ */
+export function applyResidentDecision(state: TownSimulationState, project: MapProject, residentId: string, input: DecisionInput): { state: TownSimulationState; stop: PlannedStop | null } {
+  const definition = definitionOf(residentId)
+  const index = state.residents.findIndex(({ id }) => id === residentId)
+  if (!definition || index < 0 || state.residents[index].phase === 'night') return { state, stop: null }
+  const stop = validateStop(input.stop, definition, new Set(project.scenes.map(({ id }) => id)), new Set(state.residents.map(({ id }) => id)))
+  if (!stop) return { state, stop: null }
+  const resident: ResidentState = { ...state.residents[index], position: { ...state.residents[index].position }, path: [...state.residents[index].path] }
+  if (resident.interaction && busyWith(resident.interaction.resume.activity)) resident.nextUp = stop
+  else if (resident.interaction) {
+    resident.impulse = stop
+    resident.nextUp = null
+    resident.interaction = { ...resident.interaction, resume: { activity: 'waiting', currentAction: '想想接下來要做什麼' } }
+    resident.destination = null
+    resident.path = []
+  } else if (busyWith(resident.activity)) resident.nextUp = stop
+  else {
+    resident.impulse = stop
+    resident.nextUp = null
+    resident.destination = null
+    resident.path = []
+    resident.activity = 'waiting'
+    resident.retryAtMinutes = state.timeMinutes
+  }
+  const next: TownSimulationState = {
+    ...state,
+    residents: state.residents.map((current, position) => position === index ? resident : current),
+    decisionLog: [...state.decisionLog, { kind: 'decision' as const, time: state.timeMinutes, residentId, input }].slice(-DECISION_LOG_LIMIT),
+  }
+  const thought = cleanThought(input.thought)
+  const later = resident.nextUp === stop ? '（做完手上的事就去）' : ''
+  if (input.requestedBy === 'player') logJournal(next, [residentId], residentId === MAYOR_ID ? `${resident.name}決定${stop.action}${later}` : `${resident.name}答應了鎮長的請託：${stop.action}${later}`)
+  else logJournal(next, [residentId], `${resident.name}改變主意，想${stop.action}${thought ? `：${thought}` : ''}`)
+  return { state: next, stop }
+}
+
+/**
+ * 讓某位居民知道一件事（純函式）。kind 為 whisper 時是玩家的悄悄話；
+ * share 時是居民自己想讓大家知道的事。之後聊天時，消息會一個傳一個。
+ */
+export function tellResident(state: TownSimulationState, project: MapProject, residentId: string, input: WhisperInput, kind: 'whisper' | 'share' = 'whisper'): { state: TownSimulationState; news: NewsItem | null } {
+  const resident = state.residents.find(({ id }) => id === residentId)
+  if (!resident) return { state, news: null }
+  const sceneId = input.sceneId && project.scenes.some(({ id }) => id === input.sceneId) ? input.sceneId : null
+  const at = typeof input.at === 'number' && Number.isFinite(input.at) && input.at >= 0 ? Math.round(input.at) : null
+  const next: TownSimulationState = {
+    ...state,
+    decisionLog: [...state.decisionLog, { kind, time: state.timeMinutes, residentId, input }].slice(-DECISION_LOG_LIMIT),
+  }
+  const news = createNews(next, { text: input.text, sceneId, at, origin: kind === 'whisper' ? 'player' : residentId, tellIds: [residentId] })
+  if (!news) return { state, news: null }
+  logJournal(next, [residentId], kind === 'whisper' ? `你悄悄告訴${resident.name}：「${news.text}」` : `${resident.name}想讓大家知道：「${news.text}」`)
+  return { state: next, news }
+}
+
+/** 布告欄在哪裡：居民站著看公告的位置。這個小鎮沒有布告欄就回傳 null。 */
+export function noticeBoardOf(project: MapProject) {
+  const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')
+  const board = outdoor?.objects.find(({ id, visible }) => id === NOTICE_BOARD_ID && visible)
+  if (!outdoor || !board) return null
+  return { sceneId: outdoor.id, object: board, standAt: board.interaction?.standAt ?? { x: board.position.x + 2, y: board.position.y + 6 } }
+}
+
+/** 還貼在布告欄上的公告（一天內、最多 BOARD_LIMIT 張）。 */
+export function boardPosts(state: Pick<TownSimulationState, 'board' | 'timeMinutes'>) {
+  return state.board.filter(({ postedAt }) => state.timeMinutes - postedAt < BOARD_POST_MINUTES).slice(-BOARD_LIMIT)
+}
+
+/**
+ * 在布告欄貼一張公告（純函式）。by 是貼的人（鎮長），他自己當然知道內容；其他人一開始都不知道，
+ * 在附近、手上沒事的居民會走過來看，之後路過布告欄的人也會看到，再在聊天時一個傳一個。
+ */
+export function postNotice(state: TownSimulationState, project: MapProject, input: WhisperInput, by?: string): { state: TownSimulationState; post: BoardPost | null; news: NewsItem | null } {
+  const board = noticeBoardOf(project)
+  if (!board) return { state, post: null, news: null }
+  const poster = by ? state.residents.find(({ id }) => id === by) : undefined
+  const sceneId = input.sceneId && project.scenes.some(({ id }) => id === input.sceneId) ? input.sceneId : null
+  const at = typeof input.at === 'number' && Number.isFinite(input.at) && input.at >= 0 ? Math.round(input.at) : null
+  const next: TownSimulationState = {
+    ...state,
+    residents: state.residents.map((resident) => ({ ...resident })),
+    decisionLog: [...state.decisionLog, { kind: 'notice' as const, time: state.timeMinutes, residentId: poster?.id ?? BOARD_ORIGIN, input }].slice(-DECISION_LOG_LIMIT),
+  }
+  const news = createNews(next, { text: input.text, sceneId, at, origin: BOARD_ORIGIN, tellIds: poster ? [poster.id] : [] })
+  if (!news) return { state, post: null, news: null }
+  next.boardSeq += 1
+  const post: BoardPost = { id: next.boardSeq, text: news.text, postedAt: next.timeMinutes, newsId: news.id, ...(poster ? { by: poster.id } : {}) }
+  next.board = [...boardPosts(next), post].slice(-BOARD_LIMIT)
+  logJournal(next, poster ? [poster.id] : [], `${poster ? `${poster.name}在布告欄貼上` : '布告欄貼出'}新公告：「${news.text}」`)
+  // 附近閒著的人（最多兩位）注意到有新紙條，走過去看看。
+  const curious = next.residents
+    .filter((resident) => resident.id !== poster?.id && resident.sceneId === board.sceneId && resident.phase === 'day' && !resident.interaction && !resident.impulse
+      && (resident.activity === 'walking' || resident.activity === 'waiting'))
+    .map((resident) => ({ resident, distance: Math.abs(resident.position.x - board.standAt.x) + Math.abs(resident.position.y - board.standAt.y) }))
+    .filter(({ distance }) => distance <= 40)
+    .sort((left, right) => left.distance - right.distance || left.resident.id.localeCompare(right.resident.id))
+    .slice(0, 2)
+  for (const { resident } of curious) {
+    resident.impulse = { sceneId: board.sceneId, activity: 'visiting', action: '看布告欄的新公告', preferredActions: ['布告欄'], durationMinutes: 15, keepAction: true }
+    resident.nextUp = null
+    resident.destination = null
+    resident.path = []
+    resident.activity = 'waiting'
+    resident.retryAtMinutes = next.timeMinutes
+    logJournal(next, [resident.id], `${resident.name}注意到布告欄貼了新公告，走過去看看`)
+  }
+  return { state: next, post, news }
+}
+
+/** 鎮長走到布告欄前多近才貼（半格）；交代後多久還沒走到，就請路過的人幫忙貼上。 */
+export const MAYOR_POST_RANGE = 5
+export const MAYOR_POST_PATIENCE = 90
+
+/**
+ * 交給鎮長一張公告（純函式）：白天他會走到布告欄親手貼上；晚上或小鎮沒有鎮長時直接貼出。
+ * 回傳 posted 表示已經貼上，否則鎮長正在走過去。
+ */
+export function queueMayorNotice(state: TownSimulationState, project: MapProject, input: WhisperInput): { state: TownSimulationState; ok: boolean; posted: boolean } {
+  const board = noticeBoardOf(project)
+  const mayor = state.residents.find(({ id }) => id === MAYOR_ID)
+  if (!board || !cleanNewsText(String(input.text ?? ''))) return { state, ok: false, posted: false }
+  if (!mayor || mayor.phase === 'night') {
+    const result = postNotice(state, project, input, mayor?.id)
+    return { state: result.state, ok: Boolean(result.news), posted: true }
+  }
+  let next: TownSimulationState = { ...state, pendingNotices: [...state.pendingNotices, { input, queuedAt: state.timeMinutes }] }
+  if (!nearBoard(mayor, board)) {
+    next = applyResidentDecision(next, project, MAYOR_ID, {
+      thought: '要去布告欄貼公告', requestedBy: 'player',
+      stop: { sceneId: board.sceneId, activity: 'visiting', action: '去布告欄貼公告', minutes: 20, spot: '布告欄' },
+    }).state
+  }
+  return { state: next, ok: true, posted: false }
+}
+
+const nearBoard = (resident: Pick<ResidentState, 'sceneId' | 'position'>, board: NonNullable<ReturnType<typeof noticeBoardOf>>) =>
+  resident.sceneId === board.sceneId && Math.abs(resident.position.x - board.standAt.x) <= MAYOR_POST_RANGE && Math.abs(resident.position.y - board.standAt.y) <= MAYOR_POST_RANGE
+
+/**
+ * 鎮長請一位居民聽一句話（純函式）：鎮長先記在心裡、去找那個人，見面聊天時就會轉告。
+ */
+export function mayorTell(state: TownSimulationState, project: MapProject, residentId: string, text: string): { state: TownSimulationState; ok: boolean } {
+  const mayor = state.residents.find(({ id }) => id === MAYOR_ID)
+  const target = state.residents.find(({ id }) => id === residentId)
+  if (!mayor || !target || target.id === mayor.id || mayor.phase === 'night' || target.phase === 'night') return { state, ok: false }
+  const next: TownSimulationState = { ...state }
+  const news = createNews(next, { text, origin: MAYOR_ID, tellIds: [MAYOR_ID] })
+  if (!news) return { state, ok: false }
+  const sought = applyResidentDecision(next, project, MAYOR_ID, {
+    thought: `想親口告訴${target.name}`, requestedBy: 'player',
+    stop: { sceneId: target.sceneId, activity: 'visiting', action: `去找${target.name}`, minutes: 30, meetId: target.id },
+  })
+  return { state: sought.stop ? sought.state : next, ok: true }
+}
+
+/** 每一步：鎮長走到布告欄就貼上手上的公告；白天在布告欄附近的居民會看到還沒看過的公告（會直接修改傳入的狀態）。 */
+function serviceBoard(state: TownSimulationState, project: MapProject) {
+  const board = noticeBoardOf(project)
+  if (!board) return
+  if (state.pendingNotices.length) {
+    const mayor = state.residents.find(({ id }) => id === MAYOR_ID)
+    const due = state.pendingNotices.filter(({ queuedAt }) => mayor && nearBoard(mayor, board) || state.timeMinutes - queuedAt >= MAYOR_POST_PATIENCE)
+    if (due.length) {
+      state.pendingNotices = state.pendingNotices.filter((item) => !due.includes(item))
+      for (const { input } of due) Object.assign(state, postNotice(state, project, input, mayor?.id).state)
+    }
+  }
+  const notices = state.news.filter((item) => item.origin === BOARD_ORIGIN && isFresh(item, state.timeMinutes))
+  if (!notices.length) return
+  for (const resident of state.residents) {
+    if (resident.sceneId !== board.sceneId || resident.phase !== 'day') continue
+    if (Math.abs(resident.position.x - board.standAt.x) > BOARD_READ_RANGE.x || Math.abs(resident.position.y - board.standAt.y) > BOARD_READ_RANGE.y) continue
+    for (const notice of notices) {
+      const current = state.news.find(({ id }) => id === notice.id)!
+      if (current.heard[resident.id]) continue
+      const updated: NewsItem = { ...current, heard: { ...current.heard, [resident.id]: { from: BOARD_ORIGIN, at: state.timeMinutes } } }
+      state.news = state.news.map((item) => item.id === updated.id ? updated : item)
+      logJournal(state, [resident.id], `${resident.name}在布告欄看到：「${updated.text}」`)
+    }
+  }
+}
+
+/** 還有空房、也還沒搬來的新居民。 */
+export function waitingNewcomers(state: Pick<TownSimulationState, 'residents'>, project: MapProject) {
+  const living = new Set(state.residents.map(({ id }) => id))
+  return newcomerDefinitions.filter((definition) => {
+    if (living.has(definition.id) || !project.scenes.some(({ id }) => id === definition.homeSceneId)) return false
+    const housemates = state.residents.filter(({ homeSceneId }) => homeSceneId === definition.homeSceneId).length
+    return housemates < (homeCapacity[definition.homeSceneId] ?? 3)
+  })
+}
+
+/**
+ * 一位新居民從外地搬來（會直接修改傳入的狀態，呼叫端負責先複製）。
+ * 從小鎮入口走進來、先回新家整理行李；和每個人都還不認識；
+ * 看到他搬來的鄰居會把消息傳開。
+ */
+function moveInto(state: TownSimulationState, project: MapProject, residentId: string): ResidentState | null {
+  const definition = newcomerOf(residentId)
+  const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')
+  const home = project.scenes.find(({ id }) => id === definition?.homeSceneId)
+  if (!definition || !outdoor || !home || state.residents.some(({ id }) => id === residentId)) return null
+  const grid = walkGrid(outdoor)
+  const gate = outdoor.spawnPoints.find(({ id }) => id === TOWN_GATE_SPAWN)?.position ?? outdoor.spawnPoints[0]?.position ?? { x: 0, y: 0 }
+  const position = canStand(grid, gate) ? gate : nearbyPoints(grid, gate)[0]
+  if (!position) return null
+  const resident = residentFrom(definition, outdoor.id, position, state.timeMinutes)
+  resident.facing = 'left'
+  resident.currentAction = `剛從${definition.origin}搬來`
+  resident.arrivedAt = state.timeMinutes
+  resident.impulse = {
+    sceneId: home.id, activity: 'resting', action: '搬進新家、整理行李', durationMinutes: 45,
+    preferredActions: ['休息', '用餐'], keepAction: true,
+  }
+  const homeName = home.name
+  // 誰也還不認識。
+  const friendships = { ...state.friendships }
+  for (const other of state.residents) friendships[pairKey(resident.id, other.id)] = 0
+  state.friendships = friendships
+  // 離入口最近、在外面的鄰居看到了，會把消息傳開。
+  const witnesses = state.residents
+    .filter((other) => other.sceneId === outdoor.id && other.phase === 'day')
+    .sort((left, right) => Math.abs(left.position.x - position.x) + Math.abs(left.position.y - position.y)
+      - Math.abs(right.position.x - position.x) - Math.abs(right.position.y - position.y))
+  const witness = witnesses[0] ?? state.residents.find(({ homeSceneId }) => homeSceneId === home.id) ?? state.residents[0]
+  state.residents = [...state.residents, resident]
+  logJournal(state, [resident.id], `${resident.name}從${definition.origin}搬來了，住進${homeName}`)
+  createNews(state, {
+    text: `${resident.name}從${definition.origin}搬來，住進了${homeName}`, sceneId: home.id, origin: resident.id,
+    tellIds: witness ? [resident.id, witness.id] : [resident.id], aboutId: resident.id,
+  })
+  if (witness) logJournal(state, [witness.id, resident.id], `${witness.name}看到${resident.name}提著行李走進小鎮`)
+  return resident
+}
+
+/** 讓某位新居民現在搬來（純函式）；已經住在這裡、沒有空房或房子不存在就原封不動回傳。 */
+export function moveInResident(state: TownSimulationState, project: MapProject, residentId: string): { state: TownSimulationState; resident: ResidentState | null } {
+  if (!waitingNewcomers(state, project).some(({ id }) => id === residentId)) return { state, resident: null }
+  const next: TownSimulationState = { ...state, residents: [...state.residents] }
+  const resident = moveInto(next, project, residentId)
+  return resident ? { state: next, resident } : { state, resident: null }
+}
+
+/** 每天 10:00 看一次有沒有人搬來。第一位一定會來，之後每天 40%，連續兩天沒人來第三天一定有。 */
+function checkMoveIn(state: TownSimulationState, project: MapProject) {
+  const day = dayOf(state.timeMinutes)
+  const minute = state.timeMinutes % 1440
+  if (!state.newcomersEnabled || day <= state.moveInDay || minute < MOVE_IN_MINUTE || minute >= 1080) return
+  state.moveInDay = day
+  const candidates = waitingNewcomers(state, project)
+  if (!candidates.length) return
+  const rng = { rngState: state.moveInRngState } as Parameters<typeof random>[0]
+  const first = !state.residents.some(({ arrivedAt }) => arrivedAt !== undefined)
+  const roll = random(rng)
+  if (first || state.moveInMisses >= 2 || roll < MOVE_IN_CHANCE) {
+    const choice = candidates[Math.floor(random(rng) * candidates.length) % candidates.length]
+    state.moveInRngState = rng.rngState
+    state.moveInMisses = 0
+    moveInto(state, project, choice.id)
+  } else {
+    state.moveInRngState = rng.rngState
+    state.moveInMisses += 1
+  }
+}
+
+/** 照決策紀錄重放一筆外部輸入。 */
+export function replayDecision(state: TownSimulationState, project: MapProject, entry: DecisionEntry): TownSimulationState {
+  if (entry.kind === 'plan') return applyResidentPlan(state, project, entry.residentId, entry.input).state
+  if (entry.kind === 'decision') return applyResidentDecision(state, project, entry.residentId, entry.input).state
+  if (entry.kind === 'notice') return postNotice(state, project, entry.input, entry.residentId === BOARD_ORIGIN ? undefined : entry.residentId).state
+  return tellResident(state, project, entry.residentId, entry.input, entry.kind).state
+}
+
+function waitSafely(resident: ResidentState, now: number, reason: string) {
+  resident.activity = 'waiting'
+  resident.currentAction = reason
+  resident.destination = null
+  resident.path = []
+  resident.movementCredit = 0
+  resident.retryAtMinutes = now + RETRY_MINUTES
+}
+
+function validPortal(project: MapProject, scene: MapScene, portal: MapScene['portals'][number]) {
+  const target = project.scenes.find(({ id }) => id === portal.targetSceneId)
+  const spawn = target?.spawnPoints.find(({ id }) => id === portal.targetSpawnId)
+  return target && spawn && canStand(walkGrid(scene), portal.position) && canStand(walkGrid(target), spawn.position)
+    ? { target, spawn } : null
+}
+
+/** Find a connected sequence of real portals, checking each entry-to-exit walk. */
+function nextPortal(project: MapProject, resident: ResidentState, targetSceneId: string): { destination: Destination; path: HalfGridPoint[] } | null {
+  type Hop = { scene: MapScene; position: HalfGridPoint; first: { destination: Destination; path: HalfGridPoint[] } | null }
+  const start = project.scenes.find(({ id }) => id === resident.sceneId)
+  if (!start) return null
+  const queue: Hop[] = [{ scene: start, position: resident.position, first: null }]
+  const seen = new Set<string>([`${start.id}:${resident.position.x},${resident.position.y}`])
+  for (let index = 0; index < queue.length; index += 1) {
+    const hop = queue[index]
+    if (hop.scene.id === targetSceneId) return hop.first
+    for (const portal of hop.scene.portals) {
+      const connection = validPortal(project, hop.scene, portal)
+      if (!connection) continue
+      const key = `${connection.target.id}:${connection.spawn.position.x},${connection.spawn.position.y}`
+      if (seen.has(key)) continue
+      const path = findPath(walkGrid(hop.scene), hop.position, portal.position).path
+      if (!path) continue
+      seen.add(key)
+      const first = hop.first ?? {
+        destination: { kind: 'portal' as const, position: { ...portal.position }, portalId: portal.id, targetSceneId: portal.targetSceneId, targetSpawnId: portal.targetSpawnId },
+        path: path.slice(1),
+      }
+      queue.push({ scene: connection.target, position: connection.spawn.position, first })
+    }
+  }
+  return null
+}
+
+function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineStop): { destination: Destination; path: HalfGridPoint[] } | null {
+  const grid = walkGrid(scene)
+  const interactions = scene.objects.filter((object) => object.visible && object.interaction)
+  const rank = (object: MapObject) => {
+    const match = stop.preferredActions.findIndex((word) => object.interaction!.action.includes(word))
+    return match < 0 ? stop.preferredActions.length : match
+  }
+  interactions.sort((left, right) => rank(left) - rank(right) || left.id.localeCompare(right.id))
+  for (const object of interactions) {
+    const interaction = object.interaction!
+    const path = findPath(grid, resident.position, interaction.standAt).path
+    if (path) return {
+      destination: { kind: 'activity', position: { ...interaction.standAt }, objectId: object.id, action: interaction.action, facing: interaction.facing },
+      path: path.slice(1),
+    }
+  }
+  // An unreachable valid goal returns the whole reachable component. Use it to
+  // avoid repeatedly searching every tile when the center is behind a wall.
+  const center = { x: scene.width, y: scene.height }
+  const closest = nearbyPoints(grid, center)[0]
+  if (!closest) return null
+  const result = findPath(grid, resident.position, closest)
+  const position = result.path ? closest : result.visited.reduce<HalfGridPoint | null>((best, point) =>
+    !best || Math.abs(point.x - center.x) + Math.abs(point.y - center.y)
+      < Math.abs(best.x - center.x) + Math.abs(best.y - center.y) ? point : best, null)
+  if (!position) return null
+  const path = result.path ?? findPath(grid, resident.position, position).path
+  return path ? {
+    destination: { kind: 'activity', position, objectId: null, action: stop.action, facing: 'down' },
+    path: path.slice(1),
+  } : null
+}
+
+function destinationValid(project: MapProject, scene: MapScene, destination: Destination): boolean {
+  if (!canStand(walkGrid(scene), destination.position)) return false
+  if (destination.kind === 'portal') {
+    const portal = scene.portals.find(({ id }) => id === destination.portalId)
+    return !!portal && samePoint(portal.position, destination.position)
+      && portal.targetSceneId === destination.targetSceneId && portal.targetSpawnId === destination.targetSpawnId
+      && validPortal(project, scene, portal) !== null
+  }
+  if (!destination.objectId) return true
+  const object = scene.objects.find(({ id }) => id === destination.objectId)
+  return !!object?.visible && !!object.interaction && samePoint(object.interaction.standAt, destination.position)
+    && object.interaction.action === destination.action
+}
+
+function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop & { planned?: boolean }, now: number) {
+  const destination = resident.destination
+  if (!destination) return
+  resident.path = []
+  resident.movementCredit = 0
+  if (destination.kind === 'portal') {
+    const target = project.scenes.find(({ id }) => id === destination.targetSceneId)!
+    const spawn = target.spawnPoints.find(({ id }) => id === destination.targetSpawnId)!
+    // 搭電梯：先站在電梯門前等電梯來，再搭到要去的樓層。
+    const elevator = destination.portalId.includes('-elevator')
+    if (elevator && resident.elevatorAt === undefined) {
+      resident.elevatorAt = now + elevatorMinutes(towerLevelOf(resident.sceneId) ?? 1, towerLevelOf(target.id) ?? 1)
+      resident.currentAction = '等電梯'
+      resident.facing = 'up'
+      return
+    }
+    if (elevator && now < resident.elevatorAt!) return
+    resident.elevatorAt = undefined
+    if (elevator) resident.leftElevatorAt = now
+    resident.sceneId = target.id
+    resident.position = { ...spawn.position }
+    resident.destination = null
+    resident.activity = 'waiting'
+    resident.currentAction = elevator ? `搭電梯到${target.name}` : `走進${target.name}`
+    resident.retryAtMinutes = now
+  } else {
+    resident.activity = stop.activity
+    resident.currentAction = stop.planned || stop.keepAction ? stop.action : destination.action
+    resident.facing = destination.facing
+    resident.activityUntil = now + stop.durationMinutes
+  }
+}
+
+function advanceResident(resident: ResidentState, definition: ResidentDefinition, project: MapProject, now: number, town: TownSimulationState) {
+  // 聊天中的居民停在原地；聊完由 finishInteractions 還原原本的活動。
+  if (resident.interaction) return
+  const phase = nightAt(now) ? 'night' : 'day'
+  if (resident.phase !== phase) {
+    resident.phase = phase
+    resident.routineIndex = 0
+    resident.impulse = null
+    resident.nextUp = null
+    const plan = activePlan(resident, now)
+    if (plan) resident.plan = { ...plan, index: 0, started: true }
+    resident.destination = null
+    resident.path = []
+    resident.activity = 'waiting'
+    resident.retryAtMinutes = now
+  }
+  const stop = routineFor(resident, definition, now)
+  resident.targetSceneId = stop.sceneId
+  resident.seekingId = stop.friendId ?? null
+  const scene = project.scenes.find(({ id }) => id === resident.sceneId)
+  if (!scene || !project.scenes.some(({ id }) => id === stop.sceneId)) {
+    waitSafely(resident, now, '場所暫時不存在，等待恢復')
+    return
+  }
+  const grid = walkGrid(scene)
+  if (!canStand(grid, resident.position)) {
+    waitSafely(resident, now, '所在位置被阻擋，等待道路恢復')
+    return
+  }
+  if (resident.destination && !destinationValid(project, scene, resident.destination)) {
+    waitSafely(resident, now, '目的地已改動，重新規劃路線')
+    return
+  }
+  if (resident.activity !== 'walking' && resident.activity !== 'waiting') {
+    if (now < resident.activityUntil) return
+    const plan = activePlan(resident, now)
+    if (resident.impulse) resident.impulse = null
+    else if (resident.phase === 'day' && plan) {
+      // 自己排的計畫裡已經決定了要去哪，不再擲骰子臨時起意。
+      resident.plan = plan.started ? { ...plan, index: plan.index + 1 } : { ...plan, started: true }
+    } else if (resident.phase === 'day') {
+      resident.routineIndex = (resident.routineIndex + 1) % definition.routine.length
+      if (town.interactionsEnabled && !resident.nextUp) {
+        const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')
+        if (outdoor) resident.impulse = rollImpulse(town, resident, town.residents, new Set(project.scenes.map(({ id }) => id)), outdoor.id)
+      }
+    }
+    // 剛剛決定好的事排在下一站。
+    if (resident.nextUp && resident.phase === 'day') {
+      resident.impulse = resident.nextUp
+      resident.nextUp = null
+    }
+    resident.destination = null
+    resident.activity = 'waiting'
+    resident.retryAtMinutes = now
+    return
+  }
+  if (!resident.destination) {
+    if (now < resident.retryAtMinutes) return
+    const route = scene.id === stop.sceneId ? activityRoute(scene, resident, stop) : nextPortal(project, resident, stop.sceneId)
+    if (!route) {
+      waitSafely(resident, now, '目前沒有可通行路線，稍後再試')
+      return
+    }
+    resident.destination = route.destination
+    resident.path = route.path
+    // 新的路線：之前等到一半的電梯不算。
+    resident.elevatorAt = undefined
+    resident.activity = 'walking'
+    resident.currentAction = scene.id === stop.sceneId ? `準備${stop.action}` : `前往${project.scenes.find(({ id }) => id === stop.sceneId)!.name}`
+    // Planning starts this journey now. Do not charge the preceding fixed step
+    // as distance traveled, which otherwise makes the first visible stride jump.
+    resident.movementCredit = 0
+    if (resident.path.length > 0) return
+  }
+  if (resident.path.length === 0) {
+    arrive(resident, project, stop, now)
+    return
+  }
+  const next = resident.path[0]
+  if (!canStand(grid, next) || Math.abs(next.x - resident.position.x) + Math.abs(next.y - resident.position.y) !== 1) {
+    waitSafely(resident, now, '道路已改動，重新規劃路線')
+    return
+  }
+  resident.movementCredit += STEP_MINUTES * HALF_GRID_STEPS_PER_MINUTE
+  if (resident.movementCredit < 1) return
+  resident.movementCredit -= 1
+  resident.facing = next.x < resident.position.x ? 'left' : next.x > resident.position.x ? 'right' : next.y < resident.position.y ? 'up' : 'down'
+  resident.position = { ...next }
+  resident.path = resident.path.slice(1)
+  if (resident.path.length === 0) arrive(resident, project, stop, now)
+}
+
+/** Pure state transition. Passing zero seconds pauses clock, travel and activities. */
+export function tickTownSimulation(state: TownSimulationState, project: MapProject, deltaSeconds: number): TownSimulationState {
+  if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0 || !Number.isFinite(state.minutesPerSecond) || state.minutesPerSecond <= 0) return state
+  const available = state.remainderMinutes + deltaSeconds * state.minutesPerSecond
+  if (!Number.isFinite(available)) return state
+  const steps = Math.floor((available + 1e-9) / STEP_MINUTES)
+  const next: TownSimulationState = {
+    ...state,
+    remainderMinutes: Number(Math.max(0, available - steps * STEP_MINUTES).toFixed(10)),
+    residents: state.residents.map((resident) => ({ ...resident, position: { ...resident.position }, path: [...resident.path] })),
+  }
+  const outdoorId = (project.scenes.find(({ kind }) => kind === 'outdoor') ?? project.scenes[0])?.id ?? ''
+  for (let step = 0; step < steps; step += 1) {
+    next.timeMinutes += STEP_MINUTES
+    if (next.interactionsEnabled) finishInteractions(next.residents, next.timeMinutes)
+    checkMoveIn(next, project)
+    for (const resident of next.residents) {
+      const definition = definitionOf(resident.id)
+      if (definition) advanceResident(resident, definition, project, next.timeMinutes, next)
+    }
+    serviceBoard(next, project)
+    if (next.interactionsEnabled) startInteractions(next, next.residents, next.timeMinutes, outdoorId)
+  }
+  return next
+}

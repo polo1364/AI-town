@@ -1,0 +1,277 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { z } from 'zod/v4'
+import { createClaudeCaller, type CallFailure, type ClaudeCallerOptions } from './claude.ts'
+import { readBody, sendJson, TALK_MODEL } from './townTalk.ts'
+
+/**
+ * 居民的「腦」：每晚回想當天寫成心得與目標，每天早上依個性、心得與記憶替自己排行程。
+ * 伺服器只負責問 Claude 並整理格式；行程是否走得通，由模擬再檢查一次。
+ */
+
+export const MIND_MODEL = TALK_MODEL
+const MAX_STOPS = 6
+
+const id = z.string().regex(/^[a-z]{1,16}$/)
+const person = z.object({ id, name: z.string().min(1).max(8), persona: z.string().min(1).max(80) })
+const lines = (count: number, length: number) => z.array(z.string().max(length)).max(count)
+
+export const planRequestSchema = z.object({
+  resident: person.extend({ work: z.string().max(40) }),
+  places: z.array(z.object({ id: z.string().regex(/^[a-z][a-z-]{0,31}$/), name: z.string().min(1).max(16), use: z.string().max(40) })).min(2).max(10),
+  others: z.array(person).max(8),
+  lifeDay: z.number().int().min(1).max(100_000),
+  forToday: z.boolean(),
+  time: z.string().regex(/^\d{2}:\d{2}$/),
+  reflections: lines(5, 80),
+  goals: lines(3, 40),
+  memories: lines(12, 80),
+  usual: lines(6, 40),
+  news: lines(5, 80).default([]),
+})
+export type PlanRequest = z.input<typeof planRequestSchema>
+
+const placeSchema = z.object({ id: z.string().regex(/^[a-z][a-z-]{0,31}$/), name: z.string().min(1).max(16), use: z.string().max(40) })
+
+export const decideRequestSchema = z.object({
+  resident: person,
+  places: z.array(placeSchema).min(2).max(10),
+  others: z.array(person.extend({ now: z.string().max(40) })).max(8),
+  lifeDay: z.number().int().min(1).max(100_000),
+  time: z.string().regex(/^\d{2}:\d{2}$/),
+  doing: z.string().max(40),
+  next: z.string().max(40),
+  trigger: z.string().max(80),
+  news: lines(5, 80),
+  goals: lines(3, 40),
+  reflections: lines(3, 80),
+  memories: lines(8, 80),
+})
+export type DecideRequest = z.infer<typeof decideRequestSchema>
+
+export const reflectRequestSchema = z.object({
+  resident: person,
+  lifeDay: z.number().int().min(1).max(100_000),
+  memories: z.array(z.string().max(80)).min(1).max(20),
+  previous: lines(5, 80),
+  goals: lines(3, 40),
+})
+export type ReflectRequest = z.infer<typeof reflectRequestSchema>
+
+export interface PlannedStopReply { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string }
+export interface PlanReply { thought: string; stops: PlannedStopReply[] }
+export interface ReflectReply { reflections: string[]; goals: string[]; mood: string; share: string }
+export interface DecideReply { change: boolean; thought: string; stop: PlannedStopReply | null }
+
+const RULES = [
+  '- 使用台灣慣用的繁體中文，第一人稱，語氣自然。',
+  '- 不要提到遊戲、模擬、AI 或任何現實世界的品牌與真人。',
+].join('\n')
+
+export const PLAN_SYSTEM = [
+  '你在扮演一座溫馨小鎮裡的一位居民，要替自己安排一天的行程（白天是 07:00 到 21:00，晚上會回家睡覺）。',
+  '請依照自己的個性、工作、最近的心得、想完成的目標和記得的事來安排，讓這一天像真的人會過的樣子。',
+  '規則：',
+  '- 地點只能從清單裡挑，place 填地點的 id。',
+  '- activity：working 只能用在自己的工作地點；resting 只能用在自己家；其他都用 visiting。有工作的人要記得照顧自己的店。',
+  '- 排 3 到 5 站，每站 20 到 120 分鐘，總長大約 300 到 600 分鐘；做完會從第一站再走一遍。',
+  '- action 是 2 到 8 個字的動作，例如「沖泡咖啡」「去找阿辰聊天」「在噴泉邊寫生」。',
+  '- 想見某位鄰居時，在 meet 填他的 id，並去他那時候可能在的地方；不需要就填 none。',
+  '- thought 用一句話（30 字以內）說今天心裡在想什麼；reason 簡短說明這一站的理由。',
+  RULES,
+].join('\n')
+
+export const DECIDE_SYSTEM = [
+  '你在扮演一座溫馨小鎮裡的一位居民。手上的事快做完了，或剛聽到一件事，要決定接下來照原本的安排，還是臨時去做別的事。',
+  '- 大多數時候照原本的安排就好（choice 填 continue）。只有真的有理由才改（change），例如聽到感興趣的消息、想見某位鄰居、想完成某個目標。',
+  '- 改的話只安排「一站」：place 填地點 id，activity 規則同排行程（working 只在自己的工作地點，resting 只在自己家，其他用 visiting），minutes 20 到 90 分鐘。',
+  '- 聽到的消息如果有時間，要考慮現在去是否來得及、會不會太早。',
+  '- action 是 2 到 8 個字的動作；meet 填想見的鄰居 id 或 none；thought 用一句話（30 字以內）說心裡的想法；reason 簡短說明。',
+  '- 選 continue 時，place、activity、action 等欄位照樣要填，但不會被採用。',
+  RULES,
+].join('\n')
+
+export const REFLECT_SYSTEM = [
+  '你在扮演一座溫馨小鎮裡的一位居民，睡前回想今天發生的事。',
+  '- reflections：寫 1 到 3 條心得，每條 30 字以內。可以是對某位鄰居的感受、今天學到的事，或想改變的習慣。',
+  '- goals：寫 0 到 2 個接下來幾天想做的小事，每個 16 字以內，要是在小鎮裡做得到的（例如「找小安借一本旅行書」）。',
+  '- mood：用 2 到 4 個字形容現在的心情。',
+  '- share：想讓鄰居們知道的一件事（20 字以內），例如打算辦的小活動、店裡的新東西；要寫清楚時間或地點。沒有就留空字串，大多數晚上都是空的。',
+  '- 只根據提供的記憶，不要編造沒發生過的大事件。',
+  RULES,
+].join('\n')
+
+const bullet = (items: readonly string[], empty: string) => items.length ? items.map((item) => `- ${item}`).join('\n') : empty
+
+export function buildPlanPrompt(request: PlanRequest): string {
+  const { resident } = request
+  return [
+    `我是${resident.name}（${resident.persona}）。工作：${resident.work || '沒有固定工作'}。`,
+    `現在是小鎮生活的第 ${request.lifeDay} 天 ${request.time}，要安排的是${request.forToday ? '今天接下來' : '明天一整天'}的行程。`,
+    `可以去的地點：\n${request.places.map((place) => `- ${place.id}：${place.name}（${place.use}）`).join('\n')}`,
+    `鄰居：\n${request.others.map((other) => `- ${other.id}：${other.name}（${other.persona}）`).join('\n')}`,
+    `平常的作息參考：${request.usual.join('、') || '沒有'}`,
+    `最近的心得：\n${bullet(request.reflections, '（還沒有）')}`,
+    `想完成的事：\n${bullet(request.goals, '（還沒有）')}`,
+    `記得的事：\n${bullet(request.memories, '（還沒有）')}`,
+    `聽說的消息：\n${bullet(request.news ?? [], '（沒有）')}`,
+  ].join('\n')
+}
+
+export function buildDecidePrompt(request: DecideRequest): string {
+  const { resident } = request
+  return [
+    `我是${resident.name}（${resident.persona}）。現在是小鎮生活的第 ${request.lifeDay} 天 ${request.time}。`,
+    `正在做：${request.doing || '沒有特別的事'}；原本接下來要：${request.next || '照平常的作息'}。`,
+    `為什麼現在要想一想：${request.trigger}`,
+    `可以去的地點：\n${request.places.map((place) => `- ${place.id}：${place.name}（${place.use}）`).join('\n')}`,
+    `鄰居現在在做什麼：\n${request.others.map((other) => `- ${other.id}：${other.name}（${other.persona}）— ${other.now}`).join('\n')}`,
+    `聽說的消息：\n${bullet(request.news, '（沒有）')}`,
+    `想完成的事：\n${bullet(request.goals, '（還沒有）')}`,
+    `最近的心得：\n${bullet(request.reflections, '（還沒有）')}`,
+    `記得的事：\n${bullet(request.memories, '（還沒有）')}`,
+  ].join('\n')
+}
+
+export function buildReflectPrompt(request: ReflectRequest): string {
+  return [
+    `我是${request.resident.name}（${request.resident.persona}）。今天是小鎮生活的第 ${request.lifeDay} 天，準備睡覺了。`,
+    `今天記得的事：\n${bullet(request.memories, '（沒什麼特別的）')}`,
+    `之前的心得：\n${bullet(request.previous, '（還沒有）')}`,
+    `之前想完成的事：\n${bullet(request.goals, '（還沒有）')}`,
+  ].join('\n')
+}
+
+const short = (text: string, limit: number) => [...text.replace(/[「」"\r\n]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, limit).join('')
+
+function planSchemaFor(request: PlanRequest) {
+  const placeIds = request.places.map(({ id: placeId }) => placeId) as [string, ...string[]]
+  const meetIds: [string, ...string[]] = ['none', ...request.others.map(({ id: otherId }) => otherId)]
+  return z.object({
+    thought: z.string(),
+    stops: z.array(z.object({
+      place: z.enum(placeIds),
+      activity: z.enum(['working', 'visiting', 'resting']),
+      action: z.string(),
+      minutes: z.number(),
+      meet: z.enum(meetIds),
+      reason: z.string(),
+    })),
+  })
+}
+
+const reflectSchema = z.object({ reflections: z.array(z.string()), goals: z.array(z.string()), mood: z.string(), share: z.string() })
+
+function decideSchemaFor(request: DecideRequest) {
+  const placeIds = request.places.map(({ id: placeId }) => placeId) as [string, ...string[]]
+  const meetIds: [string, ...string[]] = ['none', ...request.others.map(({ id: otherId }) => otherId)]
+  return z.object({
+    choice: z.enum(['continue', 'change']),
+    thought: z.string(),
+    place: z.enum(placeIds),
+    activity: z.enum(['working', 'visiting', 'resting']),
+    action: z.string(),
+    minutes: z.number(),
+    meet: z.enum(meetIds),
+    reason: z.string(),
+  })
+}
+
+export function normalizeDecision(value: z.infer<ReturnType<typeof decideSchemaFor>>): DecideReply {
+  const action = short(value.action, 10)
+  const change = value.choice === 'change' && action.length > 0
+  return {
+    change, thought: short(value.thought, 40),
+    stop: change ? {
+      sceneId: value.place, activity: value.activity, action,
+      minutes: Math.round(Math.min(90, Math.max(15, Number.isFinite(value.minutes) ? value.minutes : 30))),
+      meetId: value.meet === 'none' ? null : value.meet, note: short(value.reason, 40),
+    } : null,
+  }
+}
+
+export function normalizePlan(value: z.infer<ReturnType<typeof planSchemaFor>>): PlanReply {
+  return {
+    thought: short(value.thought, 40),
+    stops: value.stops.slice(0, MAX_STOPS).map((stop) => ({
+      sceneId: stop.place, activity: stop.activity, action: short(stop.action, 10),
+      minutes: Math.round(Math.min(150, Math.max(15, Number.isFinite(stop.minutes) ? stop.minutes : 30))),
+      meetId: stop.meet === 'none' ? null : stop.meet, note: short(stop.reason, 40),
+    })).filter(({ action }) => action.length > 0),
+  }
+}
+
+export function normalizeReflection(value: z.infer<typeof reflectSchema>): ReflectReply {
+  return {
+    reflections: value.reflections.map((text) => short(text, 40)).filter(Boolean).slice(0, 3),
+    goals: value.goals.map((text) => short(text, 24)).filter(Boolean).slice(0, 2),
+    mood: short(value.mood, 8),
+    share: short(value.share ?? '', 24),
+  }
+}
+
+export type MindResult<T> = { ok: true; value: T } | CallFailure
+
+export interface MindServiceOptions extends Omit<ClaudeCallerOptions, 'requestsPerMinute' | 'maxInFlight'> {
+  requestsPerMinute?: number
+  maxInFlight?: number
+}
+
+export function createMindService(options: MindServiceOptions) {
+  const caller = createClaudeCaller({ requestsPerMinute: 40, maxInFlight: 3, ...options })
+  async function plan(request: PlanRequest): Promise<MindResult<PlanReply>> {
+    const result = await caller.call({
+      model: MIND_MODEL, effort: 'low', schema: planSchemaFor(request), system: PLAN_SYSTEM, prompt: buildPlanPrompt(request),
+      accept: (value) => normalizePlan(value).stops.length >= 2 ? value : null,
+    })
+    return result.ok ? { ok: true, value: normalizePlan(result.value) } : result
+  }
+  async function reflect(request: ReflectRequest): Promise<MindResult<ReflectReply>> {
+    const result = await caller.call({
+      model: MIND_MODEL, effort: 'low', schema: reflectSchema, system: REFLECT_SYSTEM, prompt: buildReflectPrompt(request),
+      accept: (value) => normalizeReflection(value).reflections.length >= 1 ? value : null,
+    })
+    return result.ok ? { ok: true, value: normalizeReflection(result.value) } : result
+  }
+  async function decide(request: DecideRequest): Promise<MindResult<DecideReply>> {
+    const result = await caller.call({
+      model: MIND_MODEL, effort: 'low', schema: decideSchemaFor(request), system: DECIDE_SYSTEM, prompt: buildDecidePrompt(request),
+      accept: (value) => value,
+    })
+    return result.ok ? { ok: true, value: normalizeDecision(result.value) } : result
+  }
+  const status = () => ({ enabled: caller.usable(), model: caller.model() ?? MIND_MODEL, ...caller.stats() })
+  return { plan, reflect, decide, status }
+}
+
+export type MindService = ReturnType<typeof createMindService>
+
+export function createMindMiddleware(service: MindService) {
+  return async (request: IncomingMessage, response: ServerResponse, next: () => void) => {
+    const url = request.url?.split('?')[0]
+    if (url === '/api/mind/status' && request.method === 'GET') return sendJson(response, 200, service.status())
+    if (url !== '/api/mind/plan' && url !== '/api/mind/reflect' && url !== '/api/mind/decide') return next()
+    if (request.method !== 'POST') return sendJson(response, 405, { error: 'method' })
+    let body: unknown
+    try {
+      body = JSON.parse(await readBody(request))
+    } catch {
+      return sendJson(response, 400, { error: 'invalid' })
+    }
+    if (url === '/api/mind/plan') {
+      const parsed = planRequestSchema.safeParse(body)
+      if (!parsed.success) return sendJson(response, 400, { error: 'invalid' })
+      const result = await service.plan(parsed.data)
+      return result.ok ? sendJson(response, 200, result.value) : sendJson(response, result.status, { error: result.reason })
+    }
+    if (url === '/api/mind/decide') {
+      const parsed = decideRequestSchema.safeParse(body)
+      if (!parsed.success) return sendJson(response, 400, { error: 'invalid' })
+      const result = await service.decide(parsed.data)
+      return result.ok ? sendJson(response, 200, result.value) : sendJson(response, result.status, { error: result.reason })
+    }
+    const parsed = reflectRequestSchema.safeParse(body)
+    if (!parsed.success) return sendJson(response, 400, { error: 'invalid' })
+    const result = await service.reflect(parsed.data)
+    return result.ok ? sendJson(response, 200, result.value) : sendJson(response, result.status, { error: result.reason })
+  }
+}

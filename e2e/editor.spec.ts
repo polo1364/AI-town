@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test'
-import { captureUnhandledErrors, exportProjectJson, selectAndAdd } from './helpers'
+import { captureUnhandledErrors, exportProjectJson, selectAndAdd, selectObjectViaLayers } from './helpers'
 
 test('opens, edits, and exports the furnished pixel cafe', async ({ page }) => {
   const errors = captureUnhandledErrors(page)
-  await page.goto('/')
+  await page.goto('/?example=cafe')
 
   await expect(page.getByText('AI 小鎮・暖陽咖啡館', { exact: true })).toBeVisible()
   await expect(page.getByRole('img', { name: '綠絨雙人沙發', exact: true })).toBeVisible()
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-object-count', '24')
-  await page.getByRole('button', { name: '選取物件 綠絨雙人沙發', exact: true }).click()
+  await selectObjectViaLayers(page, '綠絨雙人沙發')
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-asset-source', /cafe-sofa-0/)
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-bounds', '12x8')
   await page.getByRole('button', { name: '右 90°', exact: true }).click()
@@ -53,7 +53,7 @@ test('opens, edits, and exports the furnished pixel cafe', async ({ page }) => {
   await expect(page.getByText(json.name, { exact: true })).toBeVisible()
   await expect(page.locator('.editor-canvas')).not.toHaveAttribute('data-selected-bounds', /.+/)
   await page.getByRole('button', { name: '咖啡館室內', exact: true }).click()
-  await page.getByRole('button', { name: '選取物件 綠絨雙人沙發', exact: true }).click()
+  await selectObjectViaLayers(page, '綠絨雙人沙發')
   await expect(page.getByRole('button', { name: '右 90°', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-asset-source', /cafe-sofa-90/)
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-selected-bounds', '8x12')
@@ -62,7 +62,7 @@ test('opens, edits, and exports the furnished pixel cafe', async ({ page }) => {
 
 test('keeps primary editor controls usable on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
+  await page.goto('/?example=cafe')
 
   await expect(page.getByRole('main', { name: '地圖畫布', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '開啟素材庫', exact: true }).click()
@@ -101,7 +101,7 @@ test('keeps 100x100 terrain and 500 objects responsive', async ({ page }, testIn
     schemaVersion: 1, projectId: 'benchmark', name: 'Benchmark', gridSize: 24,
     assetPackIds: ['grass', 'house', 'table', 'portal'], scenes: [scene('outdoor', 'outdoor'), scene('indoor', 'indoor')],
   }
-  await page.goto('/')
+  await page.goto('/?example=cafe')
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByLabel('匯入專案').setInputFiles({
     name: 'benchmark.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)),

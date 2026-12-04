@@ -14,6 +14,12 @@ export async function selectAndAdd(page: Page, assetId: string) {
   await page.getByRole('button', { name: '放置選取素材', exact: true }).click()
 }
 
+export async function selectObjectViaLayers(page: Page, name: string) {
+  await page.getByRole('tab', { name: '圖層', exact: true }).click()
+  await page.getByRole('button', { name: `選取物件 ${name}`, exact: true }).click()
+  await page.getByRole('tab', { name: '物件', exact: true }).click()
+}
+
 export async function exportProjectJson(page: Page) {
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: '匯出 JSON', exact: true }).click()

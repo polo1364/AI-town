@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -38,6 +39,40 @@ afterEach(() => {
 })
 
 describe('persistence UI', () => {
+  it('shows truthful initial, pending, saved and failed save states', async () => {
+    render(<App />)
+    expect(screen.getByText('等待編輯')).toBeVisible()
+    expect(screen.queryByText('已自動儲存')).not.toBeInTheDocument()
+    act(() => useEditorStore.getState().loadProject(fixtureProject('First edit')))
+    expect(screen.getByText('等待儲存…')).toBeVisible()
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(screen.getByText('已自動儲存')).toBeVisible()
+
+    saveProject.mockRejectedValueOnce(new Error('storage unavailable'))
+    act(() => useEditorStore.getState().loadProject(fixtureProject('Second edit')))
+    expect(screen.getByText('等待儲存…')).toBeVisible()
+    expect(screen.queryByText('已自動儲存')).not.toBeInTheDocument()
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(screen.getByText('儲存失敗')).toBeVisible()
+    expect(screen.queryByText('已自動儲存')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重試儲存' }))
+    await act(async () => Promise.resolve())
+    expect(screen.getByText('已自動儲存')).toBeVisible()
+    expect(useEditorStore.getState().project.name).toBe('Second edit')
+  })
+
+  it('rejects an unsupported import before confirmation or replacing current edits', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<App />)
+    const file = new File(['{"schemaVersion":99}'], 'unsupported.json', { type: 'application/json' })
+    fireEvent.change(screen.getByLabelText('匯入專案'), { target: { files: [file] } })
+    await act(async () => vi.runAllTimersAsync())
+    expect(confirm).not.toHaveBeenCalled()
+    expect(useEditorStore.getState().project.name).toBe('Fixture')
+    expect(screen.getByRole('alert')).toHaveTextContent('Unsupported map project')
+    expect(saveProject).not.toHaveBeenCalled()
+  })
+
   it('autosaves a committed command but not transient editor state', async () => {
     render(<App />)
     act(() => useEditorStore.getState().previewObjectMove('ghost', { x: 2, y: 2 }))
