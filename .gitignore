@@ -19,3 +19,6 @@ tmp/
 
 # 右上角 AI 設定（模型、花費上限與用量）
 .town-ai.local.json
+
+# 截圖、備份、比較圖等工作檔（很大，只留在本機）
+artifacts/
