@@ -393,7 +393,9 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
     }
     self.activity = 'chatting'
     self.currentAction = `和${partner.name}${topic.label}`
-    self.facing = facingToward(self.position, partner.position, self.facing)
+    // 兩人站在同一格（例如都在看同一個貨架）時，畫面上會照 id 順序左右排開：左邊的朝右、右邊的朝左，才是面對面聊天。
+    const sameSpot = self.position.x === partner.position.x && self.position.y === partner.position.y
+    self.facing = sameSpot ? (self.id < partner.id ? 'right' : 'left') : facingToward(self.position, partner.position, self.facing)
     self.movementCredit = 0
   }
   first.speech = { text: topic.lines[0], from: now, until: now + half }

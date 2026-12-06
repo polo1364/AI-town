@@ -110,3 +110,23 @@ describe('resident random interactions', () => {
     expect(friendshipOf(state, 'lin', 'chen')).toBe(45)
   })
 })
+
+describe('chatting on the same spot', () => {
+  it('turns the two residents toward each other instead of leaving both facing the shelf', () => {
+    const project = createTownProject('same-spot-test')
+    for (let seed = 1; seed < 60; seed += 1) {
+      let state = createTownSimulation(project, { seed })
+      for (let step = 0; step < 1500; step += 1) {
+        state = tickTownSimulation(state, project, 1)
+        const pair = state.residents.filter((resident) => resident.interaction?.kind === 'chat' && state.residents.some((other) => other.id === resident.interaction!.partnerId
+          && other.sceneId === resident.sceneId && other.position.x === resident.position.x && other.position.y === resident.position.y))
+        if (pair.length < 2) continue
+        const [left, right] = [...pair].sort((a, b) => a.id.localeCompare(b.id))
+        expect(left.facing).toBe('right')
+        expect(right.facing).toBe('left')
+        return
+      }
+    }
+    throw new Error('no two residents chatted on the same spot')
+  })
+})

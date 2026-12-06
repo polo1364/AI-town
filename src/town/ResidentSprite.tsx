@@ -49,6 +49,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   const bubbleTextRef = useRef<Konva.Text>(null)
   const poseRef = useRef<ResidentPose | null>(poseCache.get(resident.id) ?? null)
   const crowdRef = useRef(0)
+  const slidRef = useRef(false)
   // 划船的時鐘：小鎮暫停時船也停下來，加速時划得比較快。
   const rowClock = useRef({ ms: 0, at: 0 })
   const initialFacing = useRef(resident.facing)
@@ -122,7 +123,9 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       const crowdTarget = crowdOffset(currentResident.id, pose, poseCache, (id) => motionSnapshot.current.residents.has(id), width * 0.8)
       const crowdBefore = crowdRef.current
       // 暫停時畫面整個停住，連挪位置也等繼續後再滑；剛畫出來時直接站到挪好的位置。
-      if (!previous) crowdRef.current = crowdTarget
+      // 暫停中才走進這個場景的話，其他人的位置要晚一兩幀才量得到：還沒在時間流動時畫過，就一直直接站到位，不會疊成一個人。
+      if (currentClock.running) slidRef.current = true
+      if (!previous || (!currentClock.running && !slidRef.current)) crowdRef.current = crowdTarget
       else if (currentClock.running) crowdRef.current = Math.abs(crowdTarget - crowdBefore) < 0.3 ? crowdTarget : crowdBefore + (crowdTarget - crowdBefore) * 0.18
       if (previous && crowdRef.current === crowdBefore && !stoppedRowing && !stoppedPosing && previous.position.x === pose.position.x && previous.position.y === pose.position.y
         && previous.frame === pose.frame && previous.facing === pose.facing && previous.walking === pose.walking
