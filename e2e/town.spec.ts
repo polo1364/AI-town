@@ -508,3 +508,40 @@ test('a new game lets every resident get a personality and ends with a town endi
   await page.screenshot({ path: `${captureDirectory}/journal.png` })
   expect(errors).toEqual([])
 })
+
+test('reloading the page keeps the town where it was; only a new game starts over', async ({ page }) => {
+  const errors = captureUnhandledErrors(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openTown(page)
+  // 過一天半：第 2 天晚上。
+  await page.evaluate(() => (window as unknown as { __townFastForward: (minutes: number) => void }).__townFastForward(2160))
+  await expect(page.locator('.town-clock small')).toContainText('第 2 天')
+  await page.getByRole('button', { name: '暫停小鎮時間', exact: true }).click()
+  const clock = await page.getByTestId('town-clock').textContent()
+  const lin = page.locator('.town-notebook [data-resident-id="lin"]')
+  const position = await lin.getAttribute('data-position')
+  const scene = await lin.getAttribute('data-scene-id')
+  const population = await page.locator('.town-notebook [data-resident-id]').count()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: '繼續小鎮時間', exact: true })).toBeVisible()
+  await expect(page.locator('.town-clock small')).toContainText('第 2 天')
+  await expect(page.getByTestId('town-clock')).toHaveText(clock!)
+  await expect(lin).toHaveAttribute('data-position', position!)
+  await expect(lin).toHaveAttribute('data-scene-id', scene!)
+  await expect(page.locator('.town-notebook [data-resident-id]')).toHaveCount(population)
+  // 接著過日子：時間從存檔的地方往下走。
+  await page.getByRole('button', { name: '繼續小鎮時間', exact: true }).click()
+  await expect(page.getByTestId('town-clock')).not.toHaveText(clock!)
+  await expect(page.locator('.town-clock small')).toContainText('第 2 天')
+
+  // 開新遊戲才回到第 1 天，重新整理後也還是這場新的。
+  await page.getByRole('button', { name: '開新遊戲', exact: true }).click()
+  await page.getByRole('dialog', { name: '開新遊戲' }).getByRole('button', { name: '開始新遊戲' }).click()
+  await expect(page.locator('.town-clock small')).toContainText('第 1 天')
+  await expect(page.getByTestId('town-clock')).toHaveText('08:00')
+  await page.reload()
+  await expect(page.locator('.town-clock small')).toContainText('第 1 天')
+  await expect(page.getByTestId('town-clock')).toHaveText('08:00')
+  expect(errors).toEqual([])
+})

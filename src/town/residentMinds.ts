@@ -118,8 +118,11 @@ export class ResidentMinds {
     this.emit()
   }
 
-  /** 換一座小鎮（或重新開始模擬）時載入那座小鎮居民的記憶。 */
-  load(projectId: string) {
+  /**
+   * 換一座小鎮（或重新開始模擬）時載入那座小鎮居民的記憶。
+   * resume 是接著玩的存檔：日子接著算，存檔裡已經發生過的事不再記一次。
+   */
+  load(projectId: string, resume?: TownSimulationState) {
     this.save(true)
     this.projectId = projectId
     this.minds.clear()
@@ -135,6 +138,13 @@ export class ResidentMinds {
     const valid = saved?.version === 1 && saved.minds && typeof saved.minds === 'object'
     this.offset = valid ? Math.max(0, Math.floor(saved!.lastLifeDay) || 0) : 0
     this.lastLifeDay = this.offset
+    if (resume) {
+      // 記憶裡的天數已經算到存檔那一天；扣掉這場已經過的天數，日子才不會重複算。
+      this.offset = Math.max(0, this.offset - (dayOf(resume.timeMinutes) + 1))
+      this.lastLifeDay = Math.max(this.lastLifeDay, this.lifeDayAt(resume.timeMinutes))
+      this.journalSeq = resume.journalSeq
+      for (const resident of resume.residents) this.lastActions.set(resident.id, resident.currentAction)
+    }
     for (const definition of allResidentDefinitions) {
       const restored = valid ? saved!.minds[definition.id] : undefined
       this.minds.set(definition.id, restored ? { ...emptyMind(), ...restored } : emptyMind())

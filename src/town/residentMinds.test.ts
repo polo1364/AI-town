@@ -235,3 +235,24 @@ describe('resident minds', () => {
   })
 })
 
+
+describe('resuming a saved town', () => {
+  it('keeps counting the same days and does not remember saved events twice', () => {
+    const storage = memoryStorage()
+    let simulation: TownSimulationState = createTownSimulation(project, { seed: 3 })
+    const actions: MindActions = { applyPlan: () => false, applyDecision: () => false, share: () => false }
+    const first = new ResidentMinds({ fetch: vi.fn(async () => Response.json({ enabled: false })), now: () => 0, storage, enabled: () => false })
+    first.load('resume-test')
+    // 過到第 2 天下午。
+    for (let step = 0; step < 900; step += 1) { simulation = tickTownSimulation(simulation, project, 1); first.observe(simulation, project, actions) }
+    expect(first.lifeDayAt(simulation.timeMinutes)).toBe(2)
+    const remembered = first.mindOf('lin')!.memories.length
+    first.save(true)
+
+    const second = new ResidentMinds({ fetch: vi.fn(async () => Response.json({ enabled: false })), now: () => 0, storage, enabled: () => false })
+    second.load('resume-test', simulation)
+    second.observe(simulation, project, actions)
+    expect(second.lifeDayAt(simulation.timeMinutes)).toBe(2)
+    expect(second.mindOf('lin')!.memories.length).toBe(remembered)
+  })
+})

@@ -24,6 +24,7 @@ import { loadSetup, saveSetup, SETUP_RESIDENT_IDS, type GameSetup } from './game
 import { NewGamePanel } from './NewGamePanel'
 import { EndingPanel } from './EndingPanel'
 import { JournalPanel } from './JournalPanel'
+import { clearTown, loadTown, saveTown } from './townSave'
 import { EVENT_LIMIT, todayDigest, type DigestItem, type TownEvent } from './townEvents'
 import type { MapProject } from '../domain/mapProject'
 import './town.css'
@@ -58,6 +59,9 @@ const ORDER_EXAMPLES = ['去咖啡館看看', '小琳去書屋看書', '大家�
 /** 搬來一天內的居民在居民簿上標「新搬來」。 */
 const NEW_BADGE_MINUTES = 1440
 
+/** 每隔幾秒把小鎮的進度存進瀏覽器（離開或重新整理頁面時也會存）。 */
+const SAVE_INTERVAL_MS = 3000
+
 const randomSeed = () => Math.floor(Math.random() * 0x100000000)
 /** 照新遊戲設定開一座小鎮：每次種子不同，居民的偶遇與臨時行程每次都不同。 */
 function startTown(project: MapProject, setup: GameSetup) {
@@ -68,14 +72,23 @@ function startTown(project: MapProject, setup: GameSetup) {
   return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities, gameDays: setup.gameDays })
 }
 
+/** 接著上次存下來的小鎮：把那場遊戲的性格和 AI 分配套回去。 */
+function resumeTown(simulation: TownSimulationState, setup: GameSetup) {
+  setPersonaChoices(simulation.personalities ?? uniquePersonalities(SETUP_RESIDENT_IDS, setup.personalities))
+  setAiChoices(setup.ais)
+  return simulation
+}
+
 export default function TownApp({ project }: { project: MapProject }) {
   // 現在正在看的場景（小鎮廣場或某一間屋子）。
   const [activeSceneId, setActiveScene] = useState(() => project.scenes[0]?.id ?? '')
   const [setup, setSetup] = useState<GameSetup>(loadSetup)
-  const [simulation, setSimulation] = useState<TownSimulationState>(() => startTown(project, setup))
+  // 有存檔就接著上次的進度；沒有（或按了新遊戲）才從第 1 天開始。
+  const [restored] = useState(() => loadTown(project))
+  const [simulation, setSimulation] = useState<TownSimulationState>(() => restored ? resumeTown(restored.simulation, setup) : startTown(project, setup))
   const [newGameOpen, setNewGameOpen] = useState(false)
   const [endingOpen, setEndingOpen] = useState(false)
-  const endingDoneRef = useRef(false)
+  const endingDoneRef = useRef(restored?.endingDone ?? false)
   const [simulationGeneration, setSimulationGeneration] = useState(0)
   // 進遊戲先暫停：看清楚小鎮、按「▶ 繼續」才開始過日子。
   const [paused, setPaused] = useState(true)
@@ -84,7 +97,9 @@ export default function TownApp({ project }: { project: MapProject }) {
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [following, setFollowing] = useState(false)
-  const [events, setEvents] = useState<TownEvent[]>([])
+  const [events, setEvents] = useState<TownEvent[]>(() => restored?.events ?? [])
+  const eventsRef = useRef(events)
+  eventsRef.current = events
   const [aiMode, setAiMode] = useState(aiDialogue.mode)
   const [aiVersion, setAiVersion] = useState(0)
   const [arrival, setArrival] = useState<{ id: string; text: string } | null>(null)
@@ -132,6 +147,18 @@ export default function TownApp({ project }: { project: MapProject }) {
   const actionsRef = useRef(new Map<string, string>())
   const eventId = useRef(0)
   const journalSeqRef = useRef(0)
+  // 接著玩：存檔裡已經記過的事不再記一次。
+  const resumedRef = useRef(false)
+  if (restored && !resumedRef.current) {
+    resumedRef.current = true
+    journalSeqRef.current = restored.simulation.journalSeq
+    eventId.current = restored.events.reduce((highest, { id }) => Math.max(highest, id), 0)
+    for (const resident of restored.simulation.residents) actionsRef.current.set(resident.id, resident.currentAction)
+    for (const item of restored.simulation.news) {
+      if (item.origin !== BOARD_ORIGIN) continue
+      for (const [residentId, heard] of Object.entries(item.heard)) if (heard.from === BOARD_ORIGIN) boardReadersRef.current.add(`${item.id}:${residentId}`)
+    }
+  }
   const sheetRef = useRef<HTMLElement>(null)
   const worldRef = useRef<HTMLElement>(null)
   const sheetOpenerRef = useRef<HTMLButtonElement | null>(null)
@@ -166,6 +193,7 @@ export default function TownApp({ project }: { project: MapProject }) {
 
   function startNewGame(next: GameSetup) {
     saveSetup(next)
+    clearTown()
     setSetup(next)
     resetTown(startTown(projectRef.current, next))
     // 新的一場遊戲：居民重新認識彼此，AI 的記憶也清空。
@@ -235,7 +263,7 @@ export default function TownApp({ project }: { project: MapProject }) {
     void aiDialogue.checkAvailability()
     // 居民的思考跟著同一個 AI 開關；記憶依小鎮分開保存。
     residentMinds.setEnabledSource(() => aiDialogue.userEnabled)
-    residentMinds.load(projectRef.current.projectId)
+    residentMinds.load(projectRef.current.projectId, restored?.simulation)
     const unsubscribeMinds = residentMinds.subscribe(() => setMindVersion((value) => value + 1))
     void residentMinds.checkAvailability()
     aiDialogue.onLines = (lines) => {
@@ -247,6 +275,26 @@ export default function TownApp({ project }: { project: MapProject }) {
     return () => {
       unsubscribe(); unsubscribeMinds(); aiDialogue.reset(); aiDialogue.onLines = null
       window.removeEventListener('pagehide', saveMinds); saveMinds()
+    }
+  }, [restored])
+
+  // 自動存檔：重新整理或關掉分頁後，下次打開接著過日子。
+  const savedSimulationRef = useRef<TownSimulationState | null>(restored?.simulation ?? null)
+  useEffect(() => {
+    const save = () => {
+      const current = simulationRef.current
+      if (savedSimulationRef.current === current) return
+      if (saveTown(projectRef.current, { simulation: current, events: eventsRef.current, endingDone: endingDoneRef.current })) savedSimulationRef.current = current
+    }
+    const saveWhenHidden = () => { if (document.visibilityState === 'hidden') save() }
+    const timer = window.setInterval(save, SAVE_INTERVAL_MS)
+    window.addEventListener('pagehide', save)
+    document.addEventListener('visibilitychange', saveWhenHidden)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('pagehide', save)
+      document.removeEventListener('visibilitychange', saveWhenHidden)
+      save()
     }
   }, [])
 
