@@ -19,7 +19,7 @@ import { SWAY_AMPLITUDE, swayingObjectIds } from './ambientMotion'
 import { poseSpotsOf } from './actionPoses'
 import { ResidentSprite } from './ResidentSprite'
 import type { ResidentMotionClock, ResidentPose } from './residentMotion'
-import { townTimePhase } from './timeOfDay'
+import { skyColor, townTimePhase } from './timeOfDay'
 
 const TownTerrain = memo(TerrainLayer)
 const floorDecorationIds = new Set(['town-rug', 'town-round-rug'])
@@ -285,6 +285,7 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
       </Layer>
       {weather && <WeatherLayer scene={scene} visualOf={visualPixels} snapshot={weatherSnapshot} />}
     </Stage>}
+    <div className="town-sky" aria-hidden="true" style={{ backgroundColor: skyColor(motionClock.timeMinutes, scene.kind === 'indoor') }} />
     <div className="town-map-controls" aria-label="地圖縮放"><button onClick={() => zoom(1.3)} aria-label="放大地圖">＋</button><button onClick={() => zoom(1 / 1.3)} aria-label="縮小地圖">−</button><button onClick={() => fit()}>全景</button></div>
     {scene.kind === 'outdoor' && <div className="town-map-hint">點房屋進入 · 點居民觀看<span>拖曳移動地圖</span></div>}
   </div>
