@@ -142,10 +142,10 @@ test('moving to a denser display updates town and editor backing canvases', asyn
     const canvas = element as HTMLCanvasElement
     return Math.round(canvas.width / canvas.clientWidth * 10) / 10
   }))
-  await expect.poll(() => canvasRatios('.town-canvas canvas')).toEqual([2, 2, 2, 2])
+  await expect.poll(() => canvasRatios('.town-canvas canvas')).toEqual([2, 2, 2, 2, 2])
   const session = await context.newCDPSession(page)
   await session.send('Emulation.setDeviceMetricsOverride', { width: 1439, height: 900, deviceScaleFactor: 3, mobile: false })
-  await expect.poll(() => canvasRatios('.town-canvas canvas')).toEqual([3, 3, 3, 3])
+  await expect.poll(() => canvasRatios('.town-canvas canvas')).toEqual([3, 3, 3, 3, 3])
   await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
   await expect(page.locator('.editor-canvas canvas').first()).toBeVisible()
   const editorRatios = await canvasRatios('.editor-canvas canvas')

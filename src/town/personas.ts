@@ -1,7 +1,7 @@
 /** 給 AI 看的居民個性、工作與各地點的用途。 */
 import { apartmentFloors, apartmentUnits } from '../domain/townProject'
 import { ORIGINAL_PERSONALITY_ID, personalityFor } from '../simulation/personalities'
-import { newcomerDefinitions } from '../simulation/residents'
+import { newcomerDefinitions, serviceDefinitions } from '../simulation/residents'
 
 export const personas: Record<string, string> = {
   lin: '小麥咖啡館的店長，開朗細心，熱愛研究咖啡豆與拉花',
@@ -11,7 +11,7 @@ export const personas: Record<string, string> = {
   mu: '住在山坡的畫家，天馬行空，對光影和顏色很敏感',
   xia: '住在溪畔的居民，喜歡散步和下廚，好奇心旺盛',
   mayor: '晨光小鎮的鎮長，五十歲上下，戴圓框眼鏡、打酒紅色領結，親切穩重，記得每位居民的名字，常在布告欄貼公告',
-  ...Object.fromEntries(newcomerDefinitions.map(({ id, persona }) => [id, persona])),
+  ...Object.fromEntries([...newcomerDefinitions, ...serviceDefinitions].map(({ id, persona }) => [id, persona])),
 }
 
 let chosen: Record<string, string> = {}
@@ -36,7 +36,7 @@ export const workDescriptions: Record<string, string> = {
   mu: '在山坡小屋的家裡作畫',
   xia: '',
   mayor: '照顧整個小鎮：整理噴泉旁的布告欄、和居民打招呼、關心店家，晚上在家批公文',
-  ...Object.fromEntries(newcomerDefinitions.map(({ id, work }) => [id, work])),
+  ...Object.fromEntries([...newcomerDefinitions, ...serviceDefinitions].map(({ id, work }) => [id, work])),
 }
 
 export const placeUses: Record<string, string> = {
@@ -49,6 +49,8 @@ export const placeUses: Record<string, string> = {
   'home-river': '溪畔小屋，小琳、阿辰、小夏的家',
   'home-pine': '河對岸的松林小屋，給新搬來的人住的三人木屋',
   'apartment-lobby': '晨光大樓（五層樓電梯大樓）一樓大廳，有住戶信箱和管理員櫃台',
+  'police-station': '鏡湖東岸的警察局，阿正值勤和住的地方，有失物招領',
+  'fire-station': '鏡湖東岸的消防局，阿勇和消防車待命的地方',
   ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level }) => [sceneId, `晨光大樓 ${level} 樓的走廊，搭電梯上下樓`])),
   ...Object.fromEntries(apartmentUnits.map(({ sceneId, name }) => [sceneId, `${name}，一戶人家的家`])),
 }
@@ -56,7 +58,7 @@ export const placeUses: Record<string, string> = {
 export const placeNames: Record<string, string> = {
   'cafe-interior': '小麥咖啡館', 'market-interior': '山谷雜貨鋪', 'library-interior': '森林書屋',
   'florist-interior': '花房工坊', 'home-hill': '山坡小屋', 'home-river': '溪畔小屋', 'town-square': '小鎮街道',
-  'home-pine': '松林小屋', 'apartment-lobby': '晨光大樓大廳',
+  'home-pine': '松林小屋', 'apartment-lobby': '晨光大樓大廳', 'police-station': '湖畔警察局', 'fire-station': '湖畔消防局',
   ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level }) => [sceneId, `晨光大樓 ${level} 樓走廊`])),
   ...Object.fromEntries(apartmentUnits.map(({ sceneId, name }) => [sceneId, name])),
 }

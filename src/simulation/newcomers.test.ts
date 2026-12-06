@@ -88,17 +88,22 @@ describe('residents moving in from elsewhere', () => {
   it('neighbours hear about the newcomer, go to say hello, and introduce themselves', () => {
     let state = createTownSimulation(project, { seed: 11, newcomers: true })
     const texts = new Set<string>()
-    for (let second = 0; second < 900; second += 1) {
+    // 地圖往南延伸後，阿海會走到比較遠的鏡湖釣魚，多看一段時間。
+    // 消息過一陣子會過期，所以記下最多有幾個人同時知道。
+    let heard = 0
+    for (let second = 0; second < 1500; second += 1) {
       state = tickTownSimulation(state, project, 1)
       for (const { text } of state.journal) texts.add(text)
+      const arrived = state.residents[FOUNDERS]
+      if (arrived && second % 30 === 0) heard = Math.max(heard, state.residents.filter(({ id }) => newsKnownBy(state, id, state.timeMinutes).some(({ aboutId }) => aboutId === arrived.id)).length)
     }
     const newcomer = state.residents[FOUNDERS]
     expect(newcomer).toBeDefined()
-    const heard = state.residents.filter(({ id }) => newsKnownBy(state, id, state.timeMinutes).some(({ aboutId }) => aboutId === newcomer.id))
-    expect(heard.length).toBeGreaterThanOrEqual(3)
+    expect(heard).toBeGreaterThanOrEqual(3)
     expect([...texts].some((text) => text.includes('第一次見面，互相自我介紹'))).toBe(true)
     expect(state.residents.slice(0, FOUNDERS).some(({ id }) => friendshipOf(state, id, newcomer.id) >= 3)).toBe(true)
-  })
+
+  }, 30000)
 
   it('a first meeting is also a chance to pass on news', () => {
     const state = moveInResident(createTownSimulation(project, { seed: 5, newcomers: true }), project, 'bo').state

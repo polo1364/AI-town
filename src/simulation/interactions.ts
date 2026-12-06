@@ -1,7 +1,8 @@
 import type { HalfGridPoint, MapObject } from '../domain/mapProject'
-import { apartmentFloors, apartmentUnits } from '../domain/townProject'
+import { apartmentFloors, apartmentUnits, leisureSpots } from '../domain/townProject'
 import { newsKnownBy, shareNews, type NewsItem } from './news'
 import { NEUTRAL_TRAITS, personalityFor, type Traits } from './personalities'
+import { isRainy, type WeatherKind } from './weather'
 import { newcomerOf, type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop } from './residents'
 
 /**
@@ -30,7 +31,7 @@ export interface ImpulseStop extends RoutineStop {
 }
 
 /** 日誌的種類，給日誌畫面分類與加圖示用。 */
-export type JournalKind = 'chat' | 'news' | 'service' | 'greet' | 'impulse' | 'quarrel' | 'thought' | 'decision' | 'board' | 'move' | 'event'
+export type JournalKind = 'chat' | 'news' | 'service' | 'greet' | 'impulse' | 'quarrel' | 'thought' | 'decision' | 'board' | 'move' | 'event' | 'weather' | 'incident' | 'leisure'
 export interface JournalEntry { seq: number; time: number; residentIds: string[]; text: string; kind?: JournalKind }
 
 /** 每位居民這場遊戲做過的事，結局會用到。 */
@@ -70,6 +71,9 @@ export interface SocialState {
   personalities?: Record<string, string>
   traits?: Record<string, Traits>
   stats?: Record<string, ResidentStats>
+  /** 開了天氣以後才有天氣和南邊的休閒活動（測試預設關閉，原本的亂數順序不變）。 */
+  weatherEnabled?: boolean
+  weather?: WeatherKind
 }
 
 export const DEFAULT_SEED = 20261204
@@ -156,12 +160,13 @@ export function friendshipLabel(value: number): string {
 const workplaces: Partial<Record<ResidentRole, string>> = {
   coffee: 'cafe-interior', florist: 'florist-interior', market: 'market-interior', librarian: 'library-interior',
   baker: 'cafe-interior', caretaker: 'apartment-lobby', postal: 'apartment-lobby',
+  police: 'police-station', firefighter: 'fire-station',
 }
 
 const sceneActions: Record<string, readonly string[]> = {
   'cafe-interior': ['喝', '咖啡'], 'market-interior': ['採買', '貨架'], 'library-interior': ['閱讀'],
   'florist-interior': ['花'], 'home-hill': ['休息'], 'home-river': ['休息'], 'town-square': ['欣賞', '休息'],
-  'home-pine': ['休息'], 'apartment-lobby': ['休息'],
+  'home-pine': ['休息'], 'apartment-lobby': ['休息'], 'police-station': ['值勤', '休息'], 'fire-station': ['裝備', '用餐'],
   ...Object.fromEntries(apartmentUnits.map(({ sceneId }) => [sceneId, ['休息']])),
 }
 
@@ -252,7 +257,7 @@ const serviceLines: Record<string, { label: string; lines: [string, string] }[]>
 const sceneNames: Record<string, string> = {
   'cafe-interior': '小麥咖啡館', 'market-interior': '山谷雜貨鋪', 'library-interior': '森林書屋',
   'florist-interior': '花房工坊', 'home-hill': '山坡小屋', 'home-river': '溪畔小屋', 'town-square': '廣場',
-  'home-pine': '松林小屋', 'apartment-lobby': '晨光大樓大廳',
+  'home-pine': '松林小屋', 'apartment-lobby': '晨光大樓大廳', 'police-station': '湖畔警察局', 'fire-station': '湖畔消防局',
   ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level }) => [sceneId, `晨光大樓 ${level} 樓走廊`])),
   ...Object.fromEntries(apartmentUnits.map(({ sceneId, name }) => [sceneId, name])),
 }
@@ -279,7 +284,7 @@ export function logJournal(state: SocialState, residentIds: string[], text: stri
   state.journal = [{ seq: state.journalSeq, time: state.timeMinutes, residentIds, text, kind }, ...state.journal].slice(0, JOURNAL_LIMIT)
 }
 
-function befriend(state: SocialState, left: string, right: string, amount: number) {
+export function befriend(state: SocialState, left: string, right: string, amount: number) {
   const key = pairKey(left, right)
   state.friendships = { ...state.friendships, [key]: Math.max(0, Math.min(100, friendshipOf(state, left, right) + amount)) }
 }
@@ -411,7 +416,8 @@ export function startInteractions(state: SocialState, residents: SocialResident[
       const roll = random(state)
       // 特地來找對方的話，碰面時多半會停下來聊。
       // 兩個人越外向越常停下來聊；內向的人多半只點個頭。
-      const outgoing = socialFactor(state, a.id) * socialFactor(state, b.id)
+      // 下雨天在外面大家都急著躲雨，比較少停下來。
+      const outgoing = socialFactor(state, a.id) * socialFactor(state, b.id) * (a.sceneId === outdoorId && isRainy(state.weather) ? 0.35 : 1)
       const chatChance = (seeking ? 0.3 : (passing ? 0.05 : 0.02) * (0.5 + friendship / 100)) * outgoing
       if (roll < chatChance) { startChat(state, a, b, now); busy.add(a.id).add(b.id) }
       else if (passing && a.sceneId === outdoorId && roll < chatChance + 0.08 * Math.sqrt(outgoing)) { startGreeting(state, a, b, now); busy.add(a.id).add(b.id) }
@@ -455,9 +461,47 @@ export function rollImpulse(state: SocialState, resident: SocialResident, reside
   if (resident.role !== 'florist' && sceneIds.has('florist-interior')) {
     options.push({ sceneId: 'florist-interior', activity: 'visiting', action: '順路看看花', preferredActions: sceneActions['florist-interior'], durationMinutes: duration })
   }
+  if (state.weatherEnabled) return leisureImpulse(state, resident, options, outdoorId, sceneIds)
   const choice = pick(state, options)
   logJournal(state, [resident.id], `${resident.name}臨時起意，決定${choice.action}`, 'impulse')
   return choice
+}
+
+/** 開了天氣以後：天氣好時會去爬山、釣魚、逛市集、野餐；下雨就只往室內跑。 */
+function leisureImpulse(state: SocialState, resident: SocialResident, options: ImpulseStop[], outdoorId: string, sceneIds: ReadonlySet<string>): ImpulseStop {
+  const traits = traitsOf(state, resident.id)
+  const weather = state.weather ?? 'sunny'
+  const rainy = isRainy(weather)
+  const weighted: Array<{ stop: ImpulseStop; weight: number; leisure?: string }> = options
+    .filter(({ sceneId }) => !rainy || sceneId !== outdoorId)
+    .map((stop) => ({ stop, weight: 1 }))
+  if (rainy && sceneIds.has('library-interior')) {
+    weighted.push({ stop: { sceneId: 'library-interior', activity: 'visiting', action: '到書屋躲雨看書', preferredActions: sceneActions['library-interior'], durationMinutes: 40 }, weight: 1 })
+  }
+  if (!rainy) {
+    for (const spot of leisureSpots) {
+      // 起霧時看不到風景、也釣不到魚，只會在湖邊散步、逛市集。
+      if (weather === 'fog' && (spot.id === 'hike' || spot.id === 'fish' || spot.id === 'picnic')) continue
+      // 傍晚六點以後不會再上山、野餐或釣魚，只在湖邊散步、逛市集。
+      if (state.timeMinutes % 1440 >= 1080 && (spot.id === 'hike' || spot.id === 'fish' || spot.id === 'picnic')) continue
+      const sunny = weather === 'sunny' ? 1.3 : 1
+      const weight = spot.id === 'hike' ? (0.6 + 0.5 * traits.energy) * sunny
+        : spot.id === 'fish' ? 0.9 - 0.2 * traits.energy
+          : spot.id === 'shop' ? 0.8 + 0.4 * traits.social
+            : spot.id === 'picnic' ? (0.6 + 0.3 * traits.social) * sunny
+              : 0.8
+      const [low, high] = spot.minutes
+      weighted.push({
+        stop: { sceneId: outdoorId, activity: 'visiting', action: spot.action, preferredActions: spot.words, durationMinutes: low + Math.floor(random(state) * (high - low + 1)) },
+        weight: Math.max(0.1, weight), leisure: spot.id,
+      })
+    }
+  }
+  const total = weighted.reduce((sum, { weight }) => sum + weight, 0)
+  let roll = random(state) * total
+  const choice = weighted.find(({ weight }) => (roll -= weight) < 0) ?? weighted[0]
+  logJournal(state, [resident.id], choice.leisure ? `${resident.name}${rainy ? '' : '趁著天氣不錯，'}決定${choice.stop.action}` : `${resident.name}臨時起意，決定${choice.stop.action}`, choice.leisure ? 'leisure' : 'impulse')
+  return choice.stop
 }
 
 /** 目前時間正在說的話；沒有就回傳 null。 */

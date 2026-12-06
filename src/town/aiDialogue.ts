@@ -1,4 +1,5 @@
 import { friendshipLabel, friendshipOf, pairKey } from '../simulation/interactions'
+import { townSituation } from '../simulation/incidents'
 import type { TownSimulationState } from '../simulation/townSimulation'
 import { personaOf, placeNames } from './personas'
 import { townFetch } from './townFetch'
@@ -171,6 +172,8 @@ export class AiDialogueDirector {
       example: [first.speech?.text ?? '你好呀。', second.speech?.text ?? '你好！'].map((text) => text.slice(0, 40)),
       // 這段聊天在傳消息：讓 AI 寫的對話也講到這件事。
       ...(newsText ? { news: newsText.slice(0, 60) } : {}),
+      // 天氣與小鎮正在發生的事：下雨天會聊到雨，出事時會關心一下。
+      ...townSituation(simulation),
     }
     const generation = this.generation
     void this.fetcher('/api/talk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

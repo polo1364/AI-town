@@ -11,6 +11,9 @@ export const townBuildings = [
   // 河對岸的新街區：給從外地搬來的居民住。
   { sceneId: 'apartment-lobby', assetId: 'town-apartment', name: '晨光大樓', subtitle: '五層樓電梯大樓：一樓大廳，二到五樓每層兩戶', door: { x: 120, y: 30 } },
   { sceneId: 'home-pine', assetId: 'town-home-pine', name: '松林小屋', subtitle: '河對岸松樹下，可住三個人的木屋', door: { x: 122, y: 66 } },
+  // 第十輪：鏡湖東岸的警察局與消防局，警察和消防員就住在局裡。
+  { sceneId: 'police-station', assetId: 'town-police', name: '湖畔警察局', subtitle: '值勤台、失物招領，巡邏從這裡出發', door: { x: 132, y: 104 } },
+  { sceneId: 'fire-station', assetId: 'town-fire-station', name: '湖畔消防局', subtitle: '消防車和裝備隨時待命', door: { x: 128, y: 122 } },
 ] as const
 
 /** 晨光大樓的樓層：一樓是大廳，二到五樓是走廊，每層兩戶。 */
@@ -31,7 +34,7 @@ export const apartmentUnits = apartmentFloors.filter(({ level }) => level > 1).f
 
 /** 每個住家最多住幾個人。 */
 export const homeCapacity: Readonly<Record<string, number>> = {
-  'home-hill': 3, 'home-river': 3, 'home-pine': 3,
+  'home-hill': 3, 'home-river': 3, 'home-pine': 3, 'police-station': 1, 'fire-station': 1,
   ...Object.fromEntries(apartmentUnits.map(({ sceneId }) => [sceneId, 2])),
 }
 
@@ -146,6 +149,22 @@ function interior(sceneId: string, name: string): MapScene {
     add('sofa', 'town-couch', '壁爐前的沙發', 0, 13, '休息', { x: 8, y: 15 }, 'left')
     add('boxes', 'town-moving-boxes', '還沒拆完的搬家紙箱', 16, 14)
     add('plant', 'town-room-plant', '角落盆栽', 21, 11)
+  } else if (sceneId === 'police-station') {
+    add('bed', 'town-bed', '值班室的床', 0, 3, '休息', { x: 6, y: 8 }, 'left')
+    add('files', 'town-bookcase', '案件檔案櫃', 9, 4)
+    add('lost-found', 'town-grocery-shelf', '失物招領架', 22, 4, '整理失物招領', { x: 19, y: 10 })
+    add('desk', 'town-reading-desk', '值勤台', 8, 11, '在值勤台寫報告', { x: 14, y: 13 }, 'left')
+    add('chair', 'town-cafe-chair', '值勤台座椅', 9, 15)
+    add('sofa', 'town-couch', '等候區沙發', 17, 15, '在等候區休息', { x: 15, y: 17 }, 'right')
+    add('plant', 'town-room-plant', '門邊盆栽', 0, 14)
+  } else if (sceneId === 'fire-station') {
+    add('bed', 'town-bed', '消防員的床', 0, 3, '休息', { x: 6, y: 8 }, 'left')
+    add('kitchen', 'town-kitchen', '消防局廚房', 17, 3, '準備晚餐', { x: 15, y: 8 }, 'right')
+    add('dining', 'town-dining-table', '值班大餐桌', 9, 9, '用餐', { x: 12, y: 15 }, 'up')
+    add('chair-a', 'town-cafe-chair', '餐椅', 7, 10)
+    add('chair-b', 'town-cafe-chair', '餐椅', 16, 10)
+    add('gear', 'town-sideboard', '消防裝備櫃', 0, 14, '檢查消防裝備', { x: 7, y: 16 }, 'left')
+    add('plant', 'town-room-plant', '角落盆栽', 22, 14)
   } else {
     add('bed', 'town-bed', '靠牆溪畔床', 20, 3, '休息', { x: 18, y: 8 }, 'right')
     add('kitchen', 'town-kitchen', '沿牆流理台', 0, 3, '準備晚餐', { x: 10, y: 8 }, 'left')
@@ -286,9 +305,108 @@ function apartmentUnit(unit: (typeof apartmentUnits)[number]): MapScene {
   }
 }
 
+/** 南邊新區域的地形與擺設：西南松風山、中間鏡湖、東南市集街。 */
+function buildSouth(outdoor: MapScene, tiles: Record<string, string>, riverCenter: (y: number) => number) {
+  const top = OLD_TOWN_HEIGHT
+  // 不用亂數也有自然的邊緣：用座標算出固定的雜訊。
+  const noise = (x: number, y: number) => { const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return n - Math.floor(n) }
+  const lake = (x: number, y: number) => ((x - 46) / 11.5) ** 2 + ((y - 55) / 6.2) ** 2
+  // 溪流從北邊流下來，在 y=48 左右注入鏡湖。
+  const streamAt = (x: number, y: number) => y < 50 && x >= riverCenter(y) - 2 && x <= riverCenter(y) + 1
+  for (let y = top; y < TOWN_HEIGHT; y += 1) for (let x = 0; x < TOWN_WIDTH; x += 1) {
+    const ring = lake(x, y)
+    const forest = x + (noise(x, y) - 0.5) * 3 < 21 - Math.max(0, 44 - y) * 1.5 && y >= top + 1
+    // 湖邊一整圈沙灘就是環湖步道（畫面上邊緣會鬆弛成平滑的橢圓），把棧橋、野餐草地、長椅和警消局串起來。
+    tiles[`${x},${y}`] = ring <= 1 || streamAt(x, y) ? 'town-water'
+      : ring <= 1.9 ? 'town-sand'
+        : forest ? 'town-forest-floor' : 'town-grass'
+  }
+  const path = (left: number, topY: number, width: number, height: number) => {
+    for (let y = topY; y < topY + height; y += 1) for (let x = left; x < left + width; x += 1) {
+      if (tiles[`${x},${y}`] !== 'town-water') tiles[`${x},${y}`] = 'town-path'
+    }
+  }
+  // 西邊：從花房旁的小路往南，接上松風山步道，彎彎曲曲爬到西南角的山頂。
+  path(1, 28, 4, 2); path(1, 28, 2, 14)
+  path(1, 41, 10, 2); path(9, 43, 2, 6); path(4, 48, 7, 2); path(4, 50, 2, 6); path(4, 55, 8, 2); path(10, 57, 2, 4); path(5, 60, 7, 2)
+  // 中間：小鎮的南北大路一路往南，到湖畔草地與野餐區，再沿著湖的西岸繞。
+  // 往北接回舊城的路（山坡小屋東邊那條），往東接木橋，往南接環湖步道。
+  path(30, 28, 2, 14); path(22, 41, 19, 2); path(22, 43, 2, 6); path(24, 47, 16, 2)
+  // 東邊：新街區的小路往南到市集街，市集街東西向。
+  path(52, 36, 2, 7); path(51, 43, 19, 3)
+  // 新木橋：從湖畔草地跨過溪流到市集街。
+  for (let y = 41; y <= 43; y += 1) for (let x = 40; x < 52; x += 1) {
+    tiles[`${x},${y}`] = streamAt(x, y) ? 'town-water' : 'town-path'
+  }
+  const add = (id: string, assetId: string, name: string, x: number, y: number, action?: string, standAt?: HalfGridPoint, facing: 'up' | 'down' | 'left' | 'right' = 'up') =>
+    outdoor.objects.push(object(id, assetId, name, x, y, action, standAt, facing))
+  add('south-bridge', 'town-bridge', '鏡湖北邊的木橋', (riverCenter(42) - 4) * 2, 82)
+  // 松風山：步道口、松樹、岩石，山頂有觀景台。
+  add('trail-arch', 'town-trail-arch', '松風山步道口', 1, 76)
+  add('trail-sign', 'town-signpost', '松風山步道：往山頂', 8, 78)
+  add('summit-lookout', 'town-lookout', '松風山觀景台', 10, 112, '在山頂觀景台看風景', { x: 14, y: 119 }, 'up')
+  add('summit-bench', 'town-boulder', '山頂的大石頭', 2, 118, '坐在山頂岩石上看風景', { x: 4, y: 123 }, 'up')
+  for (const [index, x, y] of [[0, 14, 80], [1, 26, 82], [2, 0, 90], [3, 26, 92], [4, 14, 96], [5, 30, 98], [6, 0, 102], [7, 22, 104], [8, 30, 110], [9, 24, 116], [10, 34, 84], [11, 36, 116], [12, 0, 84]]) {
+    add(`pine-${index}`, 'town-pine', '松風山的松樹', x, y)
+  }
+  for (const [index, x, y] of [[0, 21, 88], [1, 7, 100], [2, 14, 106], [3, 26, 124], [4, 32, 104]]) add(`rock-${index}`, 'town-boulder', '青苔岩石', x, y)
+  // 鏡湖：北岸棧橋可以釣魚，西岸有野餐草地，湖上有小木船。
+  add('lake-pier', 'town-pier', '鏡湖釣魚棧橋', 76, 96, '在鏡湖棧橋上釣魚', { x: 78, y: 103 }, 'down')
+  add('lake-rock-fishing', 'town-boulder', '湖東的釣魚岩', 112, 108, '坐在湖邊岩石上釣魚', { x: 117, y: 110 }, 'left')
+  add('lake-rowboat', 'town-rowboat', '湖上的小木船', 86, 116)
+  add('picnic-a', 'town-picnic', '湖畔野餐墊', 46, 104, '在鏡湖邊野餐', { x: 50, y: 108 }, 'up')
+  add('picnic-b', 'town-picnic', '湖畔野餐墊', 46, 116, '在湖畔草地野餐', { x: 50, y: 120 }, 'up')
+  add('lake-bench-west', 'town-bench', '湖畔長椅', 52, 92, '在湖邊長椅看湖景', { x: 55, y: 97 }, 'up')
+  add('lake-bench-south', 'town-bench', '湖東南岸的長椅', 112, 122, '沿著湖邊散步，坐下來看湖', { x: 115, y: 121 }, 'up')
+  for (const [index, x, y] of [[0, 66, 112], [1, 112, 98], [2, 72, 122], [3, 110, 120]]) add(`reeds-${index}`, 'town-reeds', '湖邊蘆葦', x, y)
+  for (const [index, x, y] of [[0, 60, 84], [3, 38, 117]]) add(`south-tree-${index}`, 'town-tree', '湖畔大樹', x, y)
+  // 市集街：手作攤、小吃車和蔬果攤。
+  add('market-street-sign', 'town-signpost', '晨光市集街', 108, 92)
+  add('street-craft', 'town-craft-stall', '手作市集攤', 106, 78, '逛手作攤，挑小東西', { x: 110, y: 87 }, 'up')
+  add('street-snack', 'town-snack-cart', '小吃推車', 118, 80, '在小吃推車買小吃', { x: 121, y: 87 }, 'up')
+  add('street-produce', 'town-market-stall', '週末蔬果攤', 126, 78, '逛蔬果攤挑當季水果', { x: 130, y: 87 }, 'up')
+  add('street-flowers', 'town-market-stall', '花束與果醬攤', 106, 94, '逛花束與果醬攤', { x: 110, y: 91 }, 'down')
+  add('street-bench', 'town-bench', '市集街長椅', 94, 77, '在市集街長椅吃小吃', { x: 97, y: 82 }, 'up')
+  for (const [index, x, y] of [[0, 104, 92], [1, 136, 88]]) add(`street-lamp-${index}`, 'town-street-lamp', '市集街路燈', x, y)
+  for (const [index, x, y] of [[0, 32, 88], [1, 58, 120]]) add(`south-lamp-${index}`, 'town-street-lamp', '湖畔路燈', x, y)
+  // 警察局與消防局門前：巡邏腳踏車、消防車和消防栓。
+  add('police-bike', 'town-police-bike', '巡邏腳踏車', 136, 104)
+  add('fire-engine', 'town-fire-engine', '紅色消防車', 131, 124)
+  add('fire-hydrant', 'town-hydrant', '消防栓', 138, 124)
+  add('civic-sign', 'town-signpost', '往警察局、消防局', 116, 92)
+  path(60, 46, 2, 17); path(62, 52, 5, 2); path(62, 61, 4, 2)
+  // 新區域的水（溪流下游與鏡湖）用一個看不見的碰撞物件擋住；木橋和棧橋底下可以走。
+  const water = object('lake-boundary', 'town-water', '鏡湖與下游溪流', 0, 0)
+  water.visible = false
+  water.locked = true
+  water.collision = []
+  const walkableWater = (x: number, y: number) => (y >= 41 && y <= 43) || (x >= 38 && x <= 40 && y >= 48 && y <= 52)
+  for (let y = top; y < TOWN_HEIGHT; y += 1) {
+    let start = -1
+    for (let x = 0; x <= TOWN_WIDTH; x += 1) {
+      const blocked = x < TOWN_WIDTH && tiles[`${x},${y}`] === 'town-water' && !walkableWater(x, y)
+      if (blocked && start < 0) start = x
+      if (!blocked && start >= 0) { water.collision.push({ x: start * 2, y: y * 2, width: (x - start) * 2, height: 2 }); start = -1 }
+    }
+  }
+  outdoor.objects.push(water)
+}
+
 /** A separate starting town. The legacy cafe factory and imported project data remain intact. */
 /** 第六輪往東擴建：河對岸多了新街區（原本 52 格寬）。 */
 export const TOWN_WIDTH = 70
+/** 第十輪往南延伸：原本的小鎮是 39 格高，南邊多了松風山、鏡湖與市集街。 */
+export const OLD_TOWN_HEIGHT = 39
+export const TOWN_HEIGHT = 66
+
+/** 南邊新區域的休閒地點：居民臨時起意去玩的地方（動作字詞要對得上物件的互動）。 */
+export const leisureSpots = [
+  { id: 'hike', action: '爬松風山到山頂看風景', words: ['看風景'], minutes: [70, 100], outdoorOnly: true },
+  { id: 'fish', action: '去鏡湖釣魚', words: ['釣魚'], minutes: [50, 80], outdoorOnly: true },
+  { id: 'shop', action: '去市集街逛逛', words: ['逛', '小吃'], minutes: [30, 50], outdoorOnly: true },
+  { id: 'picnic', action: '在鏡湖邊野餐', words: ['野餐'], minutes: [40, 60], outdoorOnly: true },
+  { id: 'stroll', action: '沿著鏡湖散步', words: ['湖邊'], minutes: [25, 40], outdoorOnly: true },
+] as const
 
 export function createTownProject(projectId: string = crypto.randomUUID()): MapProject {
   const tiles: Record<string, string> = {}
@@ -337,7 +455,7 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   paveEast(52, 20, 2, 15)
   paveEast(52, 34, 10, 2)
   const outdoor: MapScene = {
-    id: 'town-square', name: '晨光小鎮', kind: 'outdoor', width: TOWN_WIDTH, height: 39,
+    id: 'town-square', name: '晨光小鎮', kind: 'outdoor', width: TOWN_WIDTH, height: TOWN_HEIGHT,
     tileLayers: [{ id: 'terrain', name: '街道、綠地與溪流', tiles }], objects: [], portals: [],
     spawnPoints: [{ id: 'town-spawn', position: { x: 65, y: 55 } }, { id: TOWN_GATE_SPAWN, position: { x: TOWN_WIDTH * 2 - 2, y: 37 } }],
   }
@@ -416,6 +534,7 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   decorate('pine-garden', 'town-garden-bed', '松林小屋菜圃', 104, 70)
   decorate('east-shrub-0', 'town-shrub', '花葉灌叢', 114, 4)
   decorate('east-shrub-1', 'town-shrub', '花葉灌叢', 132, 52)
+  buildSouth(outdoor, tiles, riverCenter)
   // The river is painted with terrain tiles; a hidden collider keeps routes on land.
   const river = object('river-boundary', 'town-water', '溪流邊界', 94, 0)
   river.visible = false

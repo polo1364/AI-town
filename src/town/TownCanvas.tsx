@@ -6,11 +6,15 @@ import { useAssetImage } from '../canvas/assetImage'
 import { objectVisualBounds } from '../canvas/objectVisualBounds'
 import { TerrainLayer } from '../canvas/TerrainLayer'
 import type { MapObject, MapScene } from '../domain/mapProject'
+import { OLD_TOWN_HEIGHT } from '../domain/townProject'
 import { rotatedBounds } from '../domain/rotation'
 import type { BoardPost, ResidentState } from '../simulation/townSimulation'
+import type { WeatherKind } from '../simulation/weather'
+import type { Incident } from '../simulation/incidents'
 import { buildWalkGrid } from '../preview/navigation'
 import { AmbientLayer, type AmbientSnapshot } from './AmbientLayer'
 import { AnimatedDoor } from './AnimatedDoor'
+import { WeatherLayer, type WeatherSnapshot } from './WeatherLayer'
 import { SWAY_AMPLITUDE, swayingObjectIds } from './ambientMotion'
 import { ResidentSprite } from './ResidentSprite'
 import type { ResidentMotionClock, ResidentPose } from './residentMotion'
@@ -135,10 +139,14 @@ function BoardLabel({ object, scale, count }: { object: MapObject; scale: number
   </Group>
 }
 
-export function TownCanvas({ scene, residents, board = [], motionClock, selectedId, onSelectResident, onEnter, onOpenBoard }: {
+export function TownCanvas({ scene, residents, board = [], weather, incidents, motionClock, selectedId, onSelectResident, onEnter, onOpenBoard }: {
   scene: MapScene; residents: readonly ResidentState[]; motionClock: ResidentMotionClock; selectedId: string | null
   /** 布告欄上的紙條。 */
   board?: readonly BoardPost[]
+  /** 現在的天氣（沒開天氣就是 undefined，畫面跟以前一樣）。 */
+  weather?: WeatherKind
+  /** 還沒處理完的小鎮事件（畫面上冒火、閃警示標記）。 */
+  incidents?: readonly Incident[]
   onSelectResident(id: string): void; onEnter(sceneId: string): void
   onOpenBoard?(): void
 }) {
@@ -148,7 +156,9 @@ export function TownCanvas({ scene, residents, board = [], motionClock, selected
   // feet positions and gait phases so returning does not rewind a paused stride.
   const residentPoses = useRef(new Map<string, ResidentPose>())
   const ambientSnapshot = useRef<AmbientSnapshot>({ residents, timeMinutes: motionClock.timeMinutes, running: motionClock.running, board })
-  useEffect(() => { ambientSnapshot.current = { residents, timeMinutes: motionClock.timeMinutes, running: motionClock.running, board } })
+  useEffect(() => { ambientSnapshot.current = { residents, timeMinutes: motionClock.timeMinutes, running: motionClock.running, board, incidents } })
+  const weatherSnapshot = useRef<WeatherSnapshot>({ weather, timeMinutes: motionClock.timeMinutes })
+  useEffect(() => { weatherSnapshot.current = { weather, timeMinutes: motionClock.timeMinutes } })
   const [size, setSize] = useState({ width: 1, height: 1 })
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 })
   useEffect(() => {
@@ -163,10 +173,12 @@ export function TownCanvas({ scene, residents, board = [], motionClock, selected
   const fit = useCallback((initial = false) => {
     // 室內房間縮小到真實尺寸後需放大填滿畫面；素材為 2 倍解析度，放到 2 倍仍清晰。
     const maxFitScale = scene.kind === 'indoor' ? 2 : 1.5
-    const fitScale = Math.min((size.width - 24) / (scene.width * 24), (size.height - 34) / (scene.height * 24), maxFitScale)
+    // 地圖往南延伸後，一開始先看原本的小鎮；按「全景」才看整張地圖。
+    const focusHeight = initial && scene.kind === 'outdoor' ? Math.min(scene.height, OLD_TOWN_HEIGHT) : scene.height
+    const fitScale = Math.min((size.width - 24) / (scene.width * 24), (size.height - 34) / (focusHeight * 24), maxFitScale)
     const phoneOutdoor = initial && scene.kind === 'outdoor' && window.innerWidth <= 600
     const scale = Math.max(0.15, fitScale) * (phoneOutdoor ? 1.05 : 1)
-    setView({ scale, x: (size.width - scene.width * 24 * scale) / 2, y: (size.height - scene.height * 24 * scale) / 2 })
+    setView({ scale, x: (size.width - scene.width * 24 * scale) / 2, y: (size.height - focusHeight * 24 * scale) / 2 })
   }, [scene.width, scene.height, scene.kind, size.width, size.height])
   // scene.id 也要觸發：四間店面同為 14×11、兩間住家同為 13×9，換屋時仍須重新置中。
   useEffect(() => fit(true), [fit, scene.id])
@@ -233,6 +245,7 @@ export function TownCanvas({ scene, residents, board = [], motionClock, selected
             onMouseLeave={(event) => { const container = event.target.getStage()?.container(); if (container) container.style.cursor = 'grab' }} />
         })}
       </Layer>
+      {weather && <WeatherLayer scene={scene} visualOf={visualPixels} snapshot={weatherSnapshot} />}
     </Stage>}
     <div className="town-map-controls" aria-label="地圖縮放"><button onClick={() => zoom(1.3)} aria-label="放大地圖">＋</button><button onClick={() => zoom(1 / 1.3)} aria-label="縮小地圖">−</button><button onClick={() => fit()}>全景</button></div>
     {scene.kind === 'outdoor' && <div className="town-map-hint">點房屋進入 · 點居民觀看<span>拖曳移動地圖</span></div>}

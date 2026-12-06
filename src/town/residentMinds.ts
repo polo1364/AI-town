@@ -1,4 +1,5 @@
 import type { MapProject } from '../domain/mapProject'
+import { townSituation } from '../simulation/incidents'
 import { newsKnownBy } from '../simulation/news'
 import { dayOf, type DecisionInput, type PlanInput, type WhisperInput } from '../simulation/plans'
 import { allResidentDefinitions, definitionOf } from '../simulation/residents'
@@ -308,6 +309,7 @@ export class ResidentMinds {
       goals: mind.goals.slice(0, 3).map((goal) => clip(goal, 40)),
       reflections: mind.reflections.slice(-3).map(({ text }) => clip(text, 80)),
       memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-8).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 80)),
+      ...townSituation(simulation),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
       const body = response.ok ? await response.json() as { change?: boolean; thought?: string; stop?: { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string } | null } : null
@@ -377,6 +379,7 @@ export class ResidentMinds {
       memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-12).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 80)),
       usual: definition.routine.slice(0, 6).map((stop) => clip(`${sceneName(stop.sceneId)}${stop.action}`, 40)),
       news: this.newsFor(simulation, project, residentId),
+      ...townSituation(simulation),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
       const body = response.ok ? await response.json() as { thought?: string; stops?: { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string }[] } : null

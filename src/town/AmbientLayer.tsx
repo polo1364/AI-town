@@ -8,8 +8,10 @@ import {
   smokePuff, windGust, windSway, type AmbientEmitters, type PixelRect,
 } from './ambientMotion'
 import { townTimePhase } from './timeOfDay'
+import { drawIncidents } from './incidentEffects'
+import type { Incident } from '../simulation/incidents'
 
-export type AmbientSnapshot = { residents: readonly ResidentState[]; timeMinutes: number; running: boolean; board: readonly BoardPost[] }
+export type AmbientSnapshot = { residents: readonly ResidentState[]; timeMinutes: number; running: boolean; board: readonly BoardPost[]; incidents?: readonly Incident[] }
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -28,6 +30,8 @@ export function AmbientLayer({ scene, visualOf, snapshot, children, overlay }: {
 }) {
   const layerRef = useRef<Konva.Layer>(null)
   const emitters = useMemo(() => buildAmbientEmitters(scene, visualOf), [scene, visualOf])
+  // 事件畫面要知道每棟房子、消防車、巡邏腳踏車畫在哪裡。
+  const rects = useMemo(() => new Map(scene.objects.map((object) => [object.id, visualOf(object)])), [scene, visualOf])
   const startedAt = useRef(performance.now())
 
   useEffect(() => {
@@ -56,6 +60,7 @@ export function AmbientLayer({ scene, visualOf, snapshot, children, overlay }: {
       const ctx = (context as unknown as { _context: CanvasRenderingContext2D })._context
       const seconds = reducedMotion() ? 0 : (performance.now() - startedAt.current) / 1000
       drawAmbient(ctx, scene, emitters, snapshot.current, seconds)
+      if (snapshot.current.incidents?.length) drawIncidents(ctx, scene, rects, snapshot.current.incidents, snapshot.current.residents, seconds)
     }} />
     {overlay}
   </Layer>

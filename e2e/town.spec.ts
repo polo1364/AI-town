@@ -49,7 +49,7 @@ for (const [device, width, height] of [['desktop', 1440, 900], ['tablet', 768, 1
     await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
     const json = await exportProjectJson(page)
     if (device === 'desktop') await writeFile(`${captureDirectory}/project.json`, JSON.stringify(json, null, 2))
-    expect(json.scenes).toHaveLength(21)
+    expect(json.scenes).toHaveLength(23)
     expect(json.scenes.slice(1).every((scene: { objects: unknown[] }) => scene.objects.length >= 7)).toBe(true)
     await page.getByRole('button', { name: '返回小鎮生活', exact: false }).click()
     await expect(page.getByTestId('town-experience')).toBeVisible()
@@ -338,14 +338,14 @@ test('a newcomer moves in from elsewhere, and the elevator tower connects every 
   const errors = captureUnhandledErrors(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
-  await expect(page.getByRole('tab', { name: '居民簿', exact: false })).toContainText('7')
-  // 創始居民 6 位加上鎮長共 7 位。4 倍速：模擬時間 10:00 會有第一位新居民搬來。
+  await expect(page.getByRole('tab', { name: '居民簿', exact: false })).toContainText('9')
+  // 創始居民 6 位、鎮長，加上住在警察局和消防局的阿正、阿勇，共 9 位。4 倍速：模擬時間 10:00 會有第一位新居民搬來。
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   const arrival = page.getByRole('status').filter({ hasText: '新鄰居搬來了' })
   await expect(arrival).toBeVisible({ timeout: 45000 })
   await expect(arrival).toContainText('搬來了！')
-  await expect(page.getByRole('tab', { name: '居民簿', exact: false })).toContainText('8')
+  await expect(page.getByRole('tab', { name: '居民簿', exact: false })).toContainText('10')
   await expect(page.locator('.resident-card .resident-new-badge')).toHaveCount(1)
   await arrival.getByRole('button', { name: '去看看', exact: true }).click()
   await expect(arrival).toBeHidden()
@@ -391,7 +391,9 @@ test('the player is the mayor: he lives on his own, and takes the occasional ord
   await panel.getByLabel('想請鎮長做什麼？').fill('小琳去書屋看書')
   await panel.getByRole('button', { name: '交代', exact: true }).click()
   await expect(panel.getByRole('status')).toContainText('小琳答應了，要去森林書屋看書')
-  await expect(page.locator('.town-journal')).toContainText('小琳答應了鎮長的請託：看書')
+  // 小鎮的即時動態只列最新幾筆（居民多時很快被擠掉），到完整日誌裡確認。
+  await page.getByRole('tab', { name: '日誌', exact: false }).click()
+  await expect(page.locator('.journal-panel')).toContainText('小琳答應了鎮長的請託：看書')
   // 公告：鎮長拿去布告欄貼，貼好後列在面板上。
   await panel.getByRole('button', { name: '下午三點廣場有市集' }).click()
   await panel.getByRole('button', { name: '交代', exact: true }).click()

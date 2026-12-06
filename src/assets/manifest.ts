@@ -173,6 +173,9 @@ const townHouseVisuals: Record<string, { width: number; height: number }> = {
   // 第六輪：河對岸新街區。五層樓電梯大樓比一般房子高，但門口與佔地仍是 16×10 半格。
   'town-apartment': { width: 190, height: 320 },
   'town-home-pine': { width: 160, height: 132 },
+  // 第十輪：鏡湖東岸的警察局與消防局。
+  'town-police': { width: 146, height: 163 },
+  'town-fire-station': { width: 146, height: 166 },
 }
 
 const townPropVisuals: Record<string, { width: number; height: number }> = {
@@ -198,6 +201,20 @@ const townPropVisuals: Record<string, { width: number; height: number }> = {
   'town-pendant': { width: 24, height: 38 },
   'town-wall-art': { width: 36, height: 38 },
   'town-room-plant': { width: 56, height: 70 },
+  // 第十輪：往南延伸的松風山、鏡湖與市集街。
+  'town-pier': { width: 60, height: 112 },
+  'town-boulder': { width: 46, height: 31 },
+  'town-lookout': { width: 96, height: 85 },
+  'town-picnic': { width: 62, height: 41 },
+  'town-reeds': { width: 34, height: 36 },
+  'town-craft-stall': { width: 78, height: 74 },
+  'town-snack-cart': { width: 56, height: 67 },
+  'town-pine': { width: 80, height: 131 },
+  'town-rowboat': { width: 46, height: 42 },
+  'town-trail-arch': { width: 84, height: 70 },
+  'town-fire-engine': { width: 74, height: 70 },
+  'town-hydrant': { width: 18, height: 22 },
+  'town-police-bike': { width: 46, height: 32 },
   'town-stairs-up': { width: 44, height: 72 },
   'town-stairs-down': { width: 47, height: 48 },
   'town-mailbox-wall': { width: 72, height: 60 },
@@ -222,19 +239,21 @@ const townProp = (
   visualSizeByRotation: fixedVisualSize(townPropVisuals[id].width, townPropVisuals[id].height),
 })
 
-const townHouse = (id: string, name: string): AssetDefinition => ({
+/** doorX：門在佔地裡的位置（門不在正中間的房子，例如消防局門在車庫左邊）。 */
+const townHouse = (id: string, name: string, doorX = 8): AssetDefinition => ({
   ...asset(id, name, 'portal', getTownSprite(id), 16, 10, [{ x: 0, y: 0, width: 16, height: 9 }]),
-  anchor: { x: 8, y: 10 },
+  anchor: { x: doorX, y: 10 },
   visualSizeByRotation: fixedVisualSize(townHouseVisuals[id].width, townHouseVisuals[id].height),
 })
 
 export const townAssets: readonly AssetDefinition[] = [
-  ...['grass', 'path', 'water', 'room-floor', 'room-wall'].map((id, index) =>
-    asset(`town-${id}`, ['嫩綠草地', '暖石小徑', '溪水', '淺木地板', '奶油牆面'][index], 'terrain', getTownSprite(`town-${id}`))),
+  ...['grass', 'path', 'water', 'room-floor', 'room-wall', 'forest-floor', 'sand'].map((id, index) =>
+    asset(`town-${id}`, ['嫩綠草地', '暖石小徑', '溪水', '淺木地板', '奶油牆面', '苔蘚林地', '湖畔沙灘'][index], 'terrain', getTownSprite(`town-${id}`))),
   townHouse('town-cafe', '小麥咖啡館'), townHouse('town-market', '山谷雜貨鋪'),
   townHouse('town-library', '森林書屋'), townHouse('town-florist', '花房工坊'),
   townHouse('town-home-river', '溪畔小屋'), townHouse('town-home-hill', '山坡小屋'),
   townHouse('town-apartment', '晨光大樓'), townHouse('town-home-pine', '松林小屋'),
+  townHouse('town-police', '湖畔警察局'), townHouse('town-fire-station', '湖畔消防局', 5),
   // 樓梯是室內的傳送點，人要能站上去，所以沒有碰撞。
   // 定位點在樓梯口（人站的那一格），所以樓梯物件和傳送點位置相同。
   { ...townProp('town-stairs-up', '往上的樓梯', 'portal', 5, 6), anchor: { x: 2, y: 6 } },
@@ -280,6 +299,19 @@ export const townAssets: readonly AssetDefinition[] = [
   townProp('town-garden-bed', '鄰里菜圃', 'decor', 8, 4, solid(8, 4)),
   townProp('town-patio-table', '庭院遮陽傘桌', 'furniture', 8, 9, [{ x: 3, y: 6, width: 2, height: 3 }]),
   townProp('town-shrub', '矮花灌叢', 'decor', 6, 3, solid(6, 3)),
+  townProp('town-pier', '釣魚棧橋', 'decor', 5, 9),
+  townProp('town-boulder', '青苔岩石', 'decor', 4, 3, solid(4, 3)),
+  townProp('town-lookout', '山頂觀景台', 'decor', 8, 7),
+  townProp('town-picnic', '格紋野餐墊', 'decor', 5, 3),
+  townProp('town-reeds', '湖邊蘆葦', 'decor', 3, 3),
+  townProp('town-craft-stall', '手作市集攤', 'furniture', 9, 8, solid(9, 8)),
+  townProp('town-snack-cart', '小吃推車', 'furniture', 6, 6, solid(6, 6)),
+  townProp('town-pine', '高大松樹', 'decor', 6, 11, solid(6, 11)),
+  townProp('town-rowboat', '小木船', 'decor', 5, 3),
+  townProp('town-fire-engine', '紅色消防車', 'decor', 6, 5, solid(6, 5)),
+  townProp('town-hydrant', '消防栓', 'decor', 2, 2, solid(2, 2)),
+  townProp('town-police-bike', '巡邏腳踏車', 'decor', 4, 3),
+  townProp('town-trail-arch', '登山步道口', 'decor', 7, 6, [{ x: 0, y: 5, width: 1, height: 1 }, { x: 6, y: 5, width: 1, height: 1 }]),
 ]
 
 export const assets: readonly AssetDefinition[] = [

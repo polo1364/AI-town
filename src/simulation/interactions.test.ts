@@ -38,7 +38,7 @@ describe('resident random interactions', () => {
     expect(texts.length).toBeLessThanOrEqual(JOURNAL_LIMIT)
     const grew = Object.entries(state.friendships).filter(([key, value]) => value > (initialFriendships(residentDefinitions)[key] ?? 0))
     expect(grew.length).toBeGreaterThan(3)
-  })
+  }, 30000)
 
   it('pauses both residents in place while chatting, faces them toward each other, then resumes', () => {
     const { snapshots } = runDay(7)

@@ -7,13 +7,15 @@ import {
   type ImpulseStop, type JournalEntry, type ResidentInteraction, type ResidentStats, type Speech,
 } from './interactions'
 import { personalityFor, traitsFrom, type Traits } from './personalities'
+import { isRainy, weatherAt, weatherInfo, type WeatherKind } from './weather'
+import { serviceIncidents, type Incident } from './incidents'
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, type NewsItem } from './news'
 import {
   cleanThought, dayOf, validatePlan, validateStop,
   type DecisionEntry, type DecisionInput, type PlanInput, type PlannedStop, type ResidentPlan, type WhisperInput,
 } from './plans'
 import {
-  definitionOf, MAYOR_ID, newcomerDefinitions, newcomerOf, residentDefinitions,
+  definitionOf, MAYOR_ID, newcomerDefinitions, newcomerOf, residentDefinitions, serviceDefinitions,
   type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop,
 } from './residents'
 
@@ -110,6 +112,18 @@ export interface TownSimulationState {
   stats?: Record<string, ResidentStats>
   /** 這場遊戲玩幾天；null 是不結束。 */
   gameDays?: number | null
+  /** 開了以後有天氣變化與南邊的休閒活動。 */
+  weatherEnabled?: boolean
+  weatherSeed?: number
+  weather?: WeatherKind
+  /** 開了以後警察、消防員一開始就在，小鎮偶爾會發生不好的事。 */
+  incidentsEnabled?: boolean
+  incidentRngState?: number
+  incidents?: Incident[]
+  incidentSeq?: number
+  nextIncidentCheck?: number
+  /** 每個人處理好幾件事（結局用）。 */
+  incidentsHandled?: Record<string, number>
 }
 
 /** 布告欄上的一張公告；看過的人記在對應消息的 heard 裡。 */
@@ -141,6 +155,10 @@ export interface SimulationOptions {
   personalities?: Record<string, string>
   /** 這場遊戲玩幾天（到最後一天晚上 22:00 結算結局）；不給就是不結束。 */
   gameDays?: number | null
+  /** 開啟後有天氣變化（晴、雨、霧），天氣好時居民會去爬山、釣魚、逛市集（小鎮畫面會開啟；測試預設關閉）。 */
+  weather?: boolean
+  /** 開啟後警察阿正、消防員阿勇一開始就住在局裡，小鎮偶爾發生失竊、火警、有人受傷等事件（小鎮畫面會開啟；測試預設關閉）。 */
+  incidents?: boolean
 }
 
 /** 每天幾點看有沒有人搬來（一天中的分鐘數）。 */
@@ -198,12 +216,17 @@ export function activePlan(resident: Pick<ResidentState, 'plan'>, now: number): 
   return plan && plan.day === dayOf(now) && plan.stops.length ? plan : null
 }
 
-function routineFor(resident: ResidentState, definition: ResidentDefinition, now: number): ImpulseStop {
+function routineFor(resident: ResidentState, definition: ResidentDefinition, now: number, town?: TownSimulationState, outdoorId?: string): ImpulseStop {
   if (resident.phase === 'night') return { sceneId: definition.homeSceneId, activity: 'resting', action: '回家睡覺', preferredActions: ['睡', '休息'], durationMinutes: 60 }
   if (resident.impulse) return resident.impulse
   const plan = activePlan(resident, now)
   if (plan) return plan.stops[plan.index % plan.stops.length]
-  return definition.routine[resident.routineIndex % definition.routine.length]
+  const stop = definition.routine[resident.routineIndex % definition.routine.length]
+  // 下大雨時，原本要在外面閒晃的行程改到咖啡館躲雨（在外面工作的人照常）。
+  if (town?.weather === 'storm' && stop.sceneId === outdoorId && stop.activity === 'visiting' && isRainy(town.weather)) {
+    return { sceneId: 'cafe-interior', activity: 'visiting', action: '到咖啡館躲雨', preferredActions: ['喝', '咖啡'], durationMinutes: stop.durationMinutes }
+  }
+  return stop
 }
 
 export function createTownSimulation(project: MapProject, options: SimulationOptions = {}): TownSimulationState {
@@ -223,7 +246,10 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
     timeMinutes, minutesPerSecond, remainderMinutes: 0,
     interactionsEnabled: options.interactions ?? true,
     rngState: seed, friendships: initialFriendships(residentDefinitions), pairCooldowns: {}, journal: [], journalSeq: 0,
-    residents: residentDefinitions.map((definition, index) => residentFrom(definition, outdoor?.id ?? '', startingPositions[index], timeMinutes)),
+    residents: [
+      ...residentDefinitions.map((definition, index) => residentFrom(definition, outdoor?.id ?? '', startingPositions[index], timeMinutes)),
+      ...(options.incidents ? serviceStaff(project, timeMinutes) : []),
+    ],
     decisionLog: [], news: [], newsSeq: 0,
     newcomersEnabled: options.newcomers ?? false,
     moveInRngState: (seed ^ 0x9e3779b9) >>> 0,
@@ -233,12 +259,43 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
     board: [], boardSeq: 0, pendingNotices: [],
     ...(options.personalities ? personalityState(options.personalities) : {}),
     gameDays: options.gameDays ?? null,
+    ...(options.incidents ? { incidentsEnabled: true, incidentRngState: (seed ^ 0x27d4eb2f) >>> 0, incidents: [], incidentSeq: 0, nextIncidentCheck: 0, incidentsHandled: {} } : {}),
+    ...(options.weather ? { weatherEnabled: true, weatherSeed: (seed ^ 0x5bd1e995) >>> 0, weather: weatherAt((seed ^ 0x5bd1e995) >>> 0, timeMinutes) } : {}),
   }
+}
+
+/** 天氣換了就記一筆；下起雨來，在外面玩的人會收拾回室內。 */
+function updateWeather(state: TownSimulationState, outdoorId: string) {
+  if (!state.weatherEnabled || state.weatherSeed === undefined) return
+  const weather = weatherAt(state.weatherSeed, state.timeMinutes)
+  if (weather === state.weather) return
+  state.weather = weather
+  const info = weatherInfo[weather]
+  logJournal(state, [], `${info.emoji} ${info.start}`, 'weather')
+  if (!info.rainy) return
+  for (const resident of state.residents) {
+    if (resident.sceneId !== outdoorId || resident.interaction || !resident.impulse || resident.impulse.sceneId !== outdoorId) continue
+    resident.impulse = null
+    resident.destination = null
+    resident.path = []
+    resident.activity = 'waiting'
+    resident.currentAction = '下雨了，趕快收拾回室內'
+    resident.retryAtMinutes = state.timeMinutes
+  }
+}
+
+/** 警察與消防員：一開始就在自己的局裡。 */
+function serviceStaff(project: MapProject, timeMinutes: number): ResidentState[] {
+  return serviceDefinitions.flatMap((definition) => {
+    const station = project.scenes.find(({ id }) => id === definition.homeSceneId)
+    const spawn = station?.spawnPoints[0]
+    return station && spawn ? [residentFrom(definition, station.id, spawn.position, timeMinutes)] : []
+  })
 }
 
 /** 性格相關的狀態：每位居民（含之後搬來的）的性格、特質與空白的數據。 */
 function personalityState(chosen: Record<string, string>) {
-  const ids = [...residentDefinitions, ...newcomerDefinitions].map(({ id }) => id)
+  const ids = [...residentDefinitions, ...newcomerDefinitions, ...serviceDefinitions].map(({ id }) => id)
   const personalities = Object.fromEntries(ids.map((id) => [id, chosen[id] ?? 'original']))
   return {
     personalities,
@@ -734,7 +791,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     resident.activity = 'waiting'
     resident.retryAtMinutes = now
   }
-  const stop = routineFor(resident, definition, now)
+  const stop = routineFor(resident, definition, now, town, project.scenes.find(({ kind }) => kind === 'outdoor')?.id)
   resident.targetSceneId = stop.sceneId
   resident.seekingId = stop.friendId ?? null
   const scene = project.scenes.find(({ id }) => id === resident.sceneId)
@@ -825,6 +882,7 @@ export function tickTownSimulation(state: TownSimulationState, project: MapProje
   const outdoorId = (project.scenes.find(({ kind }) => kind === 'outdoor') ?? project.scenes[0])?.id ?? ''
   for (let step = 0; step < steps; step += 1) {
     next.timeMinutes += STEP_MINUTES
+    updateWeather(next, outdoorId)
     if (next.interactionsEnabled) finishInteractions(next.residents, next.timeMinutes)
     checkMoveIn(next, project)
     for (const resident of next.residents) {
@@ -832,6 +890,7 @@ export function tickTownSimulation(state: TownSimulationState, project: MapProje
       if (definition) advanceResident(resident, definition, project, next.timeMinutes, next)
     }
     serviceBoard(next, project)
+    serviceIncidents(next, project, outdoorId)
     if (next.interactionsEnabled) startInteractions(next, next.residents, next.timeMinutes, outdoorId)
   }
   return next

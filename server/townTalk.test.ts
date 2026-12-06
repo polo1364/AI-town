@@ -28,6 +28,14 @@ describe('town talk endpoint', () => {
     expect(prompt).toContain('小夏在小麥咖啡館點了一杯咖啡')
   })
 
+  it('mentions the weather and what is happening in town only when given', () => {
+    expect(buildTalkPrompt(request)).not.toContain('天氣')
+    const prompt = buildTalkPrompt({ ...request, weather: '外面下著小雨', alert: '花房的廚房冒出濃煙（正在處理）' })
+    expect(prompt).toContain('；天氣：外面下著小雨')
+    expect(prompt).toContain('小鎮此刻發生的事：花房的廚房冒出濃煙（正在處理）')
+    expect(talkRequestSchema.safeParse({ ...request, weather: 'x'.repeat(41) }).success).toBe(false)
+  })
+
   it('rejects requests that do not look like a resident chat', () => {
     expect(talkRequestSchema.safeParse(request).success).toBe(true)
     expect(talkRequestSchema.safeParse({ ...request, place: 'x'.repeat(200) }).success).toBe(false)

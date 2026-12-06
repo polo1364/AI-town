@@ -1,5 +1,6 @@
 export type ResidentRole = 'coffee' | 'florist' | 'market' | 'librarian' | 'artist' | 'resident'
   | 'baker' | 'postal' | 'caretaker' | 'teacher' | 'musician' | 'fisher' | 'mayor'
+  | 'police' | 'firefighter' | 'crafter' | 'ranger'
 export type ResidentActivity = 'walking' | 'working' | 'resting' | 'visiting' | 'waiting' | 'chatting'
 
 export interface RoutineStop {
@@ -183,16 +184,71 @@ export const newcomerDefinitions: readonly NewcomerDefinition[] = [
       own('home-pine', 'resting', '補漁網', 60, '休息', '用餐'),
     ],
   },
+  {
+    id: 'kui', name: '小葵', role: 'crafter', spriteId: 'npc-kui', homeSceneId: 'apartment-4f-a', origin: '多雨的山間小村',
+    persona: '從山間小村搬來的手作職人，手很巧、有點害羞，熟了以後很愛聊配色',
+    work: '在市集街顧手作攤，賣陶杯、毛線和木頭小玩具', hello: '你好，我是小葵，在市集街擺手作攤，有空來看看！',
+    routine: [
+      own('town-square', 'working', '在市集街顧手作攤', 100, '手作攤', '逛'),
+      stop('cafe-interior', 'visiting', '買杯拿鐵', 25, '喝', '咖啡'),
+      stop('florist-interior', 'visiting', '挑做花圈的乾燥花', 25, '花'),
+      own('apartment-4f-a', 'resting', '在家做手作', 60, '休息', '用餐'),
+    ],
+  },
+  {
+    id: 'sen', name: '阿森', role: 'ranger', spriteId: 'npc-sen', homeSceneId: 'apartment-4f-b', origin: '北方的大森林',
+    persona: '從北方大森林調來的巡山員，曬得黝黑、腳程很快，認得每一種鳥叫聲',
+    work: '巡視松風山步道和鏡湖，提醒大家注意安全', hello: '我是阿森，負責巡松風山。要爬山前先跟我說一聲喔！',
+    routine: [
+      own('town-square', 'working', '巡視松風山步道', 90, '看風景'),
+      own('town-square', 'working', '在鏡湖邊巡查', 40, '湖邊'),
+      stop('library-interior', 'visiting', '查植物圖鑑', 35, '閱讀'),
+      own('apartment-4f-b', 'resting', '在家整理巡山筆記', 60, '休息', '用餐'),
+    ],
+  },
+]
+
+/**
+ * 警察與消防員：開了「小鎮事件」以後一開始就住在局裡，
+ * 有小偷、火警、有人在山上受傷時會趕去處理。
+ */
+export const serviceDefinitions: readonly NewcomerDefinition[] = [
+  {
+    id: 'zheng', name: '阿正', role: 'police', spriteId: 'npc-zheng', homeSceneId: 'police-station', origin: '南部的港都',
+    persona: '湖畔警察局的警察，正直又有點囉嗦，記得每個人的腳踏車長什麼樣子',
+    work: '在警察局值勤、整理失物招領，騎腳踏車沿街巡邏', hello: '我是阿正，湖畔警察局的警察。有事儘管來找我！',
+    routine: [
+      own('police-station', 'working', '在值勤台寫報告', 70, '值勤', '報告'),
+      own('town-square', 'working', '騎腳踏車沿街巡邏', 60, '欣賞', '休息'),
+      stop('cafe-interior', 'visiting', '喝杯咖啡提神', 25, '喝', '咖啡'),
+      own('police-station', 'working', '整理失物招領', 40, '失物', '招領'),
+      own('town-square', 'working', '到市集街巡邏', 40, '逛', '小吃'),
+    ],
+  },
+  {
+    id: 'yong', name: '阿勇', role: 'firefighter', spriteId: 'npc-yong', homeSceneId: 'fire-station', origin: '靠山的工業城',
+    persona: '湖畔消防局的消防員，力氣大、笑聲大，最怕大家忘了關瓦斯',
+    work: '在消防局保養裝備，巡查消防栓，也會救援受困的人', hello: '我是消防員阿勇！記得出門前關好瓦斯喔！',
+    routine: [
+      own('fire-station', 'working', '檢查消防裝備', 60, '裝備'),
+      own('town-square', 'working', '巡查消防栓和路燈', 45, '欣賞', '休息'),
+      stop('market-interior', 'visiting', '採買消防局的伙食', 25, '採買', '貨架'),
+      own('fire-station', 'working', '在消防局煮大鍋飯', 50, '準備晚餐', '用餐'),
+      own('town-square', 'working', '在湖邊做體能訓練', 40, '湖邊'),
+    ],
+  },
 ]
 
 /** 小鎮最多住幾個人（原本六位加上全部新居民）。 */
 export const TOWN_CAPACITY = residentDefinitions.length + newcomerDefinitions.length
 
 const definitionsById = new Map<string, ResidentDefinition | NewcomerDefinition>(
-  [...residentDefinitions, ...newcomerDefinitions].map((definition) => [definition.id, definition]),
+  [...residentDefinitions, ...newcomerDefinitions, ...serviceDefinitions].map((definition) => [definition.id, definition]),
 )
 
 /** 原本的居民或新居民的設定。 */
 export const definitionOf = (id: string): ResidentDefinition | undefined => definitionsById.get(id)
 export const newcomerOf = (id: string): NewcomerDefinition | undefined => newcomerDefinitions.find((definition) => definition.id === id)
-export const allResidentDefinitions: readonly ResidentDefinition[] = [...residentDefinitions, ...newcomerDefinitions]
+/** 警察或消防員的設定。 */
+export const serviceOf = (id: string): NewcomerDefinition | undefined => serviceDefinitions.find((definition) => definition.id === id)
+export const allResidentDefinitions: readonly ResidentDefinition[] = [...residentDefinitions, ...newcomerDefinitions, ...serviceDefinitions]

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getTownSprite } from '../assets/manifest'
 import { GAME_LENGTHS } from '../simulation/endings'
 import { ORIGINAL_PERSONALITY_ID, PERSONALITIES, personalityFor, randomPersonalities, traitTags } from '../simulation/personalities'
-import { MAYOR_ID, newcomerDefinitions, residentDefinitions, type ResidentDefinition } from '../simulation/residents'
+import { MAYOR_ID, newcomerDefinitions, residentDefinitions, serviceDefinitions, type ResidentDefinition } from '../simulation/residents'
 import { SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
 import { roleLabels } from './residentLabels'
 
@@ -59,6 +59,8 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
       <div className="new-game-list">
         <h3>一開始就住在鎮上</h3>
         <ul>{residentDefinitions.map((definition) => row(definition, false))}</ul>
+        <h3>湖畔的警察與消防員</h3>
+        <ul>{serviceDefinitions.map((definition) => row(definition, false))}</ul>
         <h3>之後會陸續搬來</h3>
         <ul>{newcomerDefinitions.map((definition) => row(definition, true))}</ul>
       </div>

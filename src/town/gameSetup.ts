@@ -1,6 +1,6 @@
 import { isPersonalityId, ORIGINAL_PERSONALITY_ID } from '../simulation/personalities'
 import { GAME_LENGTHS } from '../simulation/endings'
-import { newcomerDefinitions, residentDefinitions } from '../simulation/residents'
+import { newcomerDefinitions, residentDefinitions, serviceDefinitions } from '../simulation/residents'
 
 /** 新遊戲的設定：每位居民的性格與要玩幾天。存在瀏覽器裡，重新整理後沿用。 */
 export interface GameSetup {
@@ -10,7 +10,7 @@ export interface GameSetup {
 }
 
 const STORAGE_KEY = 'town-setup:v1'
-export const SETUP_RESIDENT_IDS = [...residentDefinitions, ...newcomerDefinitions].map(({ id }) => id)
+export const SETUP_RESIDENT_IDS = [...residentDefinitions, ...serviceDefinitions, ...newcomerDefinitions].map(({ id }) => id)
 export const DEFAULT_GAME_DAYS = 7
 
 export const defaultSetup = (): GameSetup => ({

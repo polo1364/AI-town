@@ -6,12 +6,13 @@ import type { ResidentMind } from './residentMinds'
 import { kindIcons, type TownEvent } from './townEvents'
 
 const groups = [
-  { id: 'key', label: '⭐ 重點', kinds: ['chat', 'greet', 'service', 'quarrel', 'thought', 'decision', 'impulse', 'move', 'news', 'board', 'event'] },
+  { id: 'key', label: '⭐ 重點', kinds: ['chat', 'greet', 'service', 'quarrel', 'thought', 'decision', 'impulse', 'leisure', 'move', 'news', 'board', 'event', 'weather', 'incident'] },
   { id: 'all', label: '全部', kinds: null },
   { id: 'talk', label: '💬 交談', kinds: ['chat', 'greet', 'service', 'quarrel'] },
   { id: 'mind', label: '💭 心裡話', kinds: ['thought', 'decision'] },
-  { id: 'move', label: '🚶 行動', kinds: ['action', 'impulse', 'move'] },
-  { id: 'news', label: '📰 消息', kinds: ['news', 'board', 'event'] },
+  { id: 'move', label: '🚶 行動', kinds: ['action', 'impulse', 'leisure', 'move'] },
+  { id: 'news', label: '📰 消息', kinds: ['news', 'board', 'event', 'weather'] },
+  { id: 'incident', label: '🚨 事件', kinds: ['incident'] },
 ] as const
 
 /** 完整日誌：可以只看某個人、某種事，一天一天往回看。 */

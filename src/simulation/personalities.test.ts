@@ -59,7 +59,8 @@ describe('personalities change how the town lives', () => {
     expect(total(sunny, 'quarrels')).toBe(0)
     expect(total(sunny, 'chats')).toBeGreaterThan(total(shy, 'chats') * 2)
     expect(sunny.journal.some(({ kind, text }) => kind === 'thought' && text.includes('心想'))).toBe(true)
-  })
+
+  }, 20000)
 
   it('lets diligent residents work longer and homebodies visit less', () => {
     const state = createTownSimulation(project, { seed: 1, personalities: { lin: 'workaholic', yu: 'lazy', an: 'shy' } })

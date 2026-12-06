@@ -105,6 +105,12 @@ describe('resident mind endpoints', () => {
     expect((await call('GET', '/api/talk')).passed).toBe(true)
   })
 
+  it('tells the plan and the decision about the weather and incidents', () => {
+    expect(buildPlanPrompt(plan)).not.toContain('天氣：')
+    expect(buildPlanPrompt({ ...plan, weather: '外面下著大雨、打著雷' })).toContain('天氣：外面下著大雨、打著雷')
+    expect(buildDecidePrompt({ ...decide, alert: '小葵的手作背包不見了（剛通報）' })).toContain('小鎮此刻發生的事：小葵的手作背包不見了（剛通報）')
+  })
+
   it('decides on the spot: continue keeps the plan, change returns one checked stop', async () => {
     const prompt = buildDecidePrompt(decide)
     for (const part of ['正在做：在森林書屋閱讀', '原本接下來要：山谷雜貨鋪採買', '下午三點廣場有市集', '- lin：小琳（咖啡館店長）— 在小麥咖啡館沖泡咖啡']) expect(prompt).toContain(part)

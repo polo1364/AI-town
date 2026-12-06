@@ -27,12 +27,19 @@
 .town-brand > span { display: grid; place-items: center; flex: none; width: 44px; height: 44px; background: #ad8752; color: #fff5d4; border: 2px solid #92713e; box-shadow: 3px 3px 0 #ded0ad, inset 0 0 0 2px #c6aa76, inset 0 -5px 0 #9c7947; }
 .town-brand .workshop-icon { width: 26px; height: 26px; }
 .town-brand > div { min-width: 0; }
-.town-brand small { display: block; margin-bottom: 4px; font-size: 9px; color: #a28d67; letter-spacing: .14em; }
+.town-brand small { display: block; margin-bottom: 4px; font-size: 9px; color: #a28d67; letter-spacing: .14em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .town-brand h1 { margin: 0; font-size: 23px; font-weight: 700; line-height: 1.45; letter-spacing: .08em; max-width: 540px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px #fff8e5; }
 .town-clock { display: flex; align-items: center; justify-content: center; gap: 10px; flex: none; padding-right: 19px; border-right: 1px solid #d9cfb0; }
 .town-clock > span { color: #ba9c52; font-size: 29px; }
 .town-clock small { display: block; font-size: 10px; color: #9b906c; text-align: center; }
 .town-clock time { display: block; font-family: ui-monospace, "Courier New", monospace; font-size: 21px; color: #676744; line-height: 1.4; font-weight: 600; letter-spacing: .05em; }
+.town-clock > .town-weather { display: flex; flex-direction: column; align-items: center; font-size: 22px; line-height: 1; }
+.town-weather-label { display: block; margin-top: 3px; font-size: 10px; color: #9b906c; }
+.town-weather[data-weather="drizzle"], .town-weather[data-weather="storm"] { animation: town-weather-bob 2.4s ease-in-out infinite; }
+@keyframes town-weather-bob { 50% { transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .town-weather { animation: none !important; } }
+/* 窄畫面：天氣圖示取代日夜圖示，標題才不會被擠掉。 */
+@media (max-width: 1100px) { .town-weather-label { display: none; } .town-clock > .town-weather { font-size: 19px; } .town-clock:has(.town-weather) > span[aria-hidden] { display: none; } }
 .town-time-controls { display: flex; flex: none; align-items: center; gap: 6px; }
 .town-time-controls button { height: 42px; min-width: 44px; padding: 7px 13px; border: 1px solid #d0c5a3; background: #fffbef; color: #887650; font-size: 12px; box-shadow: 0 2px 0 #e2d7ba; }
 .town-time-controls button[aria-label="調整小鎮速度"] { font-family: ui-monospace, monospace; }
@@ -451,7 +458,7 @@
 .ending-panel .town-kicker { margin-top: 6px; color: #a19169; }
 .ending-panel h2 { margin: 6px 0 10px; color: #5d6b3e; font-size: 25px; letter-spacing: .1em; }
 .ending-text { margin: 0 auto 16px; max-width: 470px; color: #6f6849; font-size: 14px; line-height: 1.8; }
-.ending-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; }
+.ending-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; margin: 0 0 14px; }
 .ending-stats div { padding: 8px 4px; border: 1px solid #e0d6b6; background: #fffdf4; }
 .ending-stats dt { color: #a09574; font-size: 11px; }
 .ending-stats dd { margin: 2px 0 0; color: #5d6b3e; font-family: ui-monospace, monospace; font-size: 19px; font-weight: 600; }

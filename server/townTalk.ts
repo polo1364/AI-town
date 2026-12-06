@@ -28,6 +28,10 @@ export const talkRequestSchema = z.object({
   example: z.tuple([z.string().max(40), z.string().max(40)]),
   /** A 想告訴 B 的消息（可省略）。 */
   news: z.string().max(60).optional(),
+  /** 現在的天氣（可省略），例如「外面下著小雨」。 */
+  weather: z.string().max(40).optional(),
+  /** 小鎮此刻正在處理的事件（可省略），例如「花房的廚房冒出濃煙」。 */
+  alert: z.string().max(40).optional(),
 })
 export type TalkRequest = z.infer<typeof talkRequestSchema>
 
@@ -57,7 +61,8 @@ export function buildTalkPrompt(request: TalkRequest): string {
   return [
     `A：${a.name}（${a.persona}）`,
     `B：${b.name}（${b.persona}）`,
-    `地點：${request.place}；時間：${request.time}`,
+    `地點：${request.place}；時間：${request.time}${request.weather ? `；天氣：${request.weather}` : ''}`,
+    ...(request.alert ? [`小鎮此刻發生的事：${request.alert}（可以順口提到，不必勉強）`] : []),
     `兩人交情：${request.friendship.label}（${Math.round(request.friendship.value)}/100）`,
     `話題方向：${request.topic}`,
     `參考語氣（可以完全改寫）：A「${request.example[0]}」B「${request.example[1]}」`,

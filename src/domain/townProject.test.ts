@@ -3,12 +3,12 @@ import { assets } from '../assets/manifest'
 import { buildWalkGrid, findPath } from '../preview/navigation'
 import { exportProject, importProject } from '../persistence/projectFiles'
 import { validateProject } from '../validation/projectValidation'
-import { apartmentFloors, apartmentUnits, createTownProject, TOWN_GATE_SPAWN, townBuildings } from './townProject'
+import { apartmentFloors, apartmentUnits, createTownProject, leisureSpots, OLD_TOWN_HEIGHT, TOWN_GATE_SPAWN, TOWN_HEIGHT, townBuildings } from './townProject'
 
 describe('independent morning town', () => {
-  it('has six different furnished interiors and valid two-way doors', () => {
+  it('has furnished interiors (shops, homes, police and fire stations) and valid two-way doors', () => {
     const project = createTownProject('test-town')
-    expect(project.scenes).toHaveLength(21)
+    expect(project.scenes).toHaveLength(23)
     expect(validateProject(project, assets)).toEqual([])
     const outside = project.scenes[0]
     const outsideGrid = buildWalkGrid(outside, assets)
@@ -40,7 +40,7 @@ describe('independent morning town', () => {
     expect(assets.find(({ id }) => id === 'town-round-rug')?.visualSizeByRotation?.[0]).toEqual({ width: 85, height: 85 })
     // 大樓 2～4 樓的走廊長得一樣，其他每個室內都不同。
     const furnishings = project.scenes.slice(1).filter(({ id }) => !/^apartment-[234]f$/.test(id)).map(({ objects }) => objects.map(({ assetId, position }) => `${assetId}:${position.x},${position.y}`).join('|'))
-    expect(new Set(furnishings).size).toBe(17)
+    expect(new Set(furnishings).size).toBe(19)
   })
 
   it('builds a new district across the river with a five-floor elevator tower and a town gate', () => {
@@ -86,6 +86,27 @@ describe('independent morning town', () => {
         expect(findPath(roomGrid, room.spawnPoints[0].position, piece.interaction!.standAt).path, `${room.id} → ${piece.id}`).not.toBeNull()
       }
     }
+  })
+
+  it('extends south with a pine hill, a lake and a market street that residents can reach', () => {
+    const project = createTownProject('test-town')
+    const outside = project.scenes[0]
+    expect(outside.height).toBe(TOWN_HEIGHT)
+    const grid = buildWalkGrid(outside, assets)
+    const gate = outside.spawnPoints.find(({ id }) => id === TOWN_GATE_SPAWN)!
+    const south = outside.objects.filter(({ interaction, position }) => interaction && position.y >= OLD_TOWN_HEIGHT * 2)
+    expect(south.length).toBeGreaterThanOrEqual(8)
+    for (const piece of south) {
+      expect(findPath(grid, gate.position, piece.interaction!.standAt).path, `${piece.id} from the gate`).not.toBeNull()
+    }
+    // 每一種休閒活動，南邊都有地方可以做。
+    for (const spot of leisureSpots) {
+      expect(south.some(({ interaction }) => spot.words.some((word) => interaction!.action.includes(word))), spot.id).toBe(true)
+    }
+    // 湖水走不進去，只有棧橋與南橋上可以站。
+    const lakeCenter = { x: 46 * 2, y: 55 * 2 }
+    expect(grid.walkable[lakeCenter.y][lakeCenter.x]).toBe(false)
+    expect(outside.tileLayers[0].tiles['46,55']).toBe('town-water')
   })
 
   it('round trips all independent rooms without adding fields to version 1', async () => {

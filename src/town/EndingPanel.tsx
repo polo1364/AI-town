@@ -36,6 +36,7 @@ export function EndingPanel({ simulation, onContinue, onNewGame }: { simulation:
         <div><dt>傳消息</dt><dd>{metrics.told}</dd></div>
         <div><dt>打招呼</dt><dd>{metrics.greetings}</dd></div>
         <div><dt>平均交情</dt><dd>{Math.round(metrics.averageFriendship)}</dd></div>
+        {simulation.incidentsEnabled && <div><dt>處理的事件</dt><dd>{Object.values(simulation.incidentsHandled ?? {}).reduce((sum, count) => sum + count, 0)}</dd></div>}
       </dl>
       {highlights.length > 0 && <ul className="ending-highlights">{highlights.map((item) => <li key={item.label}><small>{item.label}</small><strong>{item.text}</strong><span>{item.note}</span></li>)}</ul>}
       <div className="ending-cast" aria-label="這場遊戲的居民性格">{simulation.residents.map((resident) => {

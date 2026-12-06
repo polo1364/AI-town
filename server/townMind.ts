@@ -26,6 +26,8 @@ export const planRequestSchema = z.object({
   memories: lines(12, 80),
   usual: lines(6, 40),
   news: lines(5, 80).default([]),
+  weather: z.string().max(40).optional(),
+  alert: z.string().max(40).optional(),
 })
 export type PlanRequest = z.input<typeof planRequestSchema>
 
@@ -44,6 +46,8 @@ export const decideRequestSchema = z.object({
   goals: lines(3, 40),
   reflections: lines(3, 80),
   memories: lines(8, 80),
+  weather: z.string().max(40).optional(),
+  alert: z.string().max(40).optional(),
 })
 export type DecideRequest = z.infer<typeof decideRequestSchema>
 
@@ -99,6 +103,12 @@ export const REFLECT_SYSTEM = [
   RULES,
 ].join('\n')
 
+/** 天氣與小鎮正在發生的事：下雨時少排戶外行程，出事時可以去關心或避開。 */
+const situationLines = ({ weather, alert }: { weather?: string; alert?: string }) => [
+  ...(weather ? [`天氣：${weather}（下雨時戶外的行程要考慮帶傘或改到室內）`] : []),
+  ...(alert ? [`小鎮此刻發生的事：${alert}`] : []),
+]
+
 const bullet = (items: readonly string[], empty: string) => items.length ? items.map((item) => `- ${item}`).join('\n') : empty
 
 export function buildPlanPrompt(request: PlanRequest): string {
@@ -106,6 +116,7 @@ export function buildPlanPrompt(request: PlanRequest): string {
   return [
     `我是${resident.name}（${resident.persona}）。工作：${resident.work || '沒有固定工作'}。`,
     `現在是小鎮生活的第 ${request.lifeDay} 天 ${request.time}，要安排的是${request.forToday ? '今天接下來' : '明天一整天'}的行程。`,
+    ...situationLines(request),
     `可以去的地點：\n${request.places.map((place) => `- ${place.id}：${place.name}（${place.use}）`).join('\n')}`,
     `鄰居：\n${request.others.map((other) => `- ${other.id}：${other.name}（${other.persona}）`).join('\n')}`,
     `平常的作息參考：${request.usual.join('、') || '沒有'}`,
@@ -120,6 +131,7 @@ export function buildDecidePrompt(request: DecideRequest): string {
   const { resident } = request
   return [
     `我是${resident.name}（${resident.persona}）。現在是小鎮生活的第 ${request.lifeDay} 天 ${request.time}。`,
+    ...situationLines(request),
     `正在做：${request.doing || '沒有特別的事'}；原本接下來要：${request.next || '照平常的作息'}。`,
     `為什麼現在要想一想：${request.trigger}`,
     `可以去的地點：\n${request.places.map((place) => `- ${place.id}：${place.name}（${place.use}）`).join('\n')}`,

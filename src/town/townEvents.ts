@@ -16,5 +16,5 @@ export const EVENT_LIMIT = 300
 
 export const kindIcons: Record<TownEvent['kind'], string> = {
   chat: '💬', greet: '👋', service: '🛍️', quarrel: '💢', thought: '💭', decision: '🔀', impulse: '✨',
-  news: '📰', board: '📌', move: '🧳', event: '•', action: '🚶',
+  news: '📰', board: '📌', move: '🧳', event: '•', action: '🚶', weather: '🌦️', incident: '🚨', leisure: '🎣',
 }
