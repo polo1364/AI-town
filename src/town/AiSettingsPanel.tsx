@@ -5,10 +5,6 @@ import { townFetch } from './townFetch'
 export interface AiModelChoice { id: string; name: string; note: string; input: number; output: number }
 export interface AiSettingsSnapshot {
   enabled: boolean
-  /** 線上版：金鑰在主機上，改設定要管理密碼。 */
-  hosted?: boolean
-  adminAvailable?: boolean
-  locked?: boolean
   configured: boolean
   keySource: 'file' | 'env' | 'login' | 'browser' | 'none'
   /** 網頁版（GitHub Pages）：金鑰存在玩家自己的瀏覽器裡。 */
@@ -37,22 +33,11 @@ const KEY_ERRORS: Record<string, string> = {
   auth: 'Anthropic 不接受這把金鑰，請確認有沒有貼完整、或金鑰已被停用。',
   origin: '只能從這台電腦上的小鎮頁面修改設定。',
   invalid: '設定的值不對，請再試一次。',
-  hosted: '線上版的金鑰要在主機的環境變數 ANTHROPIC_API_KEY 設定。',
-  admin: '管理密碼不對。',
-  blocked: '密碼錯太多次了，請過十分鐘再試。',
-}
-
-/** 線上版的管理密碼只放在這個分頁裡，關掉分頁就忘記。 */
-const ADMIN_KEY = 'town-admin-password'
-const adminPassword = () => { try { return sessionStorage.getItem(ADMIN_KEY) ?? '' } catch { return '' } }
-const setAdminPassword = (value: string | null) => {
-  try { if (value) sessionStorage.setItem(ADMIN_KEY, value); else sessionStorage.removeItem(ADMIN_KEY) } catch { /* 不能存就每次重打 */ }
 }
 
 function keyStatus(settings: AiSettingsSnapshot) {
   if (!settings.enabled) return '伺服器以 TOWN_AI=off 啟動，AI 已整個關閉。'
   if (settings.browser && !settings.configured) return '還沒貼金鑰：居民先用內建台詞與固定作息。貼上自己的金鑰就能讓居民用 AI。'
-  if (settings.hosted) return settings.configured ? '主機已經設定好金鑰，居民會用 AI 思考與聊天。' : '主機還沒設定金鑰：居民先用內建台詞與固定作息。'
   if (settings.keySource === 'browser') return `金鑰存在這個瀏覽器裡 ${settings.keyPreview}`
   if (settings.keySource === 'file') return `已設定金鑰 ${settings.keyPreview}`
   if (settings.keySource === 'env') return `使用系統環境變數的金鑰 ${settings.keyPreview}`
@@ -60,10 +45,9 @@ function keyStatus(settings: AiSettingsSnapshot) {
   return '尚未設定：居民先用內建台詞與固定作息。'
 }
 
-async function request(path: string, init?: { method: string; body?: unknown }, password = adminPassword()) {
+async function request(path: string, init?: { method: string; body?: unknown }) {
   const headers: Record<string, string> = {}
   if (init?.body !== undefined) headers['Content-Type'] = 'application/json'
-  if (password) headers['X-Town-Admin'] = password
   const response = await townFetch(path, {
     method: init?.method ?? 'GET',
     headers,
@@ -83,7 +67,6 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
-  const [passwordInput, setPasswordInput] = useState('')
 
   const apply = useCallback((next: AiSettingsSnapshot, syncBudget = false) => {
     setSettings(next)
@@ -94,12 +77,7 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
     let alive = true
     const load = (first: boolean) => request('/api/settings')
       .then((next) => { if (alive) { apply(next, first); setLoadError(null) } })
-      .catch((error: Error) => {
-        if (!alive) return
-        // 記住的管理密碼失效了（例如主機換了密碼）：忘掉它，改用訪客身分重讀。
-        if (error.message === 'admin' && adminPassword()) { setAdminPassword(null); void load(first); return }
-        if (first) setLoadError(error.message)
-      })
+      .catch((error: Error) => { if (alive && first) setLoadError(error.message) })
     void load(true)
     // 面板開著時，花費每幾秒更新一次。
     const timer = window.setInterval(() => void load(false), 5000)
@@ -155,23 +133,6 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
     void run('budget', () => request('/api/settings', { method: 'POST', body: { budgetUsd: budgetUsd === 0 ? null : budgetUsd } }), (next) => next.budgetUsd === null ? '已取消花費上限。' : `花到 ${usd(next.budgetUsd)} 就會自動停用 AI。`, true)
   }
 
-  const unlock = (event: FormEvent) => {
-    event.preventDefault()
-    const password = passwordInput
-    if (!password) return
-    setPasswordInput('')
-    void run('unlock', async () => {
-      const next = await request('/api/settings', undefined, password)
-      setAdminPassword(password)
-      return next
-    }, () => '已解鎖，可以修改模型與花費上限。', true)
-  }
-
-  const lock = () => {
-    setAdminPassword(null)
-    void run('lock', () => request('/api/settings', undefined, ''), () => '已鎖上。', true)
-  }
-
   const resetUsage = () => void run('reset', () => request('/api/settings/usage/reset', { method: 'POST' }), () => '花費統計已歸零，從現在重新計算。')
 
   return <section className="ai-settings" role="dialog" aria-label="AI 設定">
@@ -182,7 +143,7 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
       <div className="ai-settings-block">
         <h3>金鑰</h3>
         <p className="ai-settings-status" data-configured={settings.configured && settings.enabled}>{keyStatus(settings)}</p>
-        {!settings.hosted && <><form onSubmit={saveKey}>
+        <form onSubmit={saveKey}>
           <label htmlFor="ai-settings-key">{settings.keySource === 'file' || settings.keySource === 'browser' ? '換一把金鑰' : '貼上 Claude API 金鑰'}</label>
           <div className="ai-settings-row">
             <input id="ai-settings-key" type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} />
@@ -191,30 +152,15 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
         </form>
         <small className="ai-settings-hint">{settings.browser
           ? '金鑰只存在你這台裝置的瀏覽器裡，由瀏覽器直接連到 Anthropic；別人打開這個網址看不到你的金鑰，也不會花到你的額度。建議用專門給小鎮、在 Console 設好花費上限的金鑰。'
-          : '金鑰只會送到這台電腦上的小鎮伺服器，存在專案的 .env.local（不會被 commit），網頁上只顯示頭尾幾個字。'}</small></>}
+          : '金鑰只會送到這台電腦上的小鎮伺服器，存在專案的 .env.local（不會被 commit），網頁上只顯示頭尾幾個字。'}</small>
         {(settings.keySource === 'file' || settings.keySource === 'browser') && <button type="button" className="ai-settings-link" onClick={clearKey} onBlur={() => setConfirmClear(false)} disabled={busy !== null}>{confirmClear ? '再按一次確定清除' : '清除金鑰'}</button>}
       </div>
-
-      {settings.hosted && <div className="ai-settings-block">
-        <h3>管理</h3>
-        {!settings.locked
-          ? <><p className="ai-settings-note">已用管理密碼解鎖，可以修改模型與花費上限。</p><button type="button" className="ai-settings-link" onClick={lock} disabled={busy !== null}>鎖上</button></>
-          : settings.adminAvailable
-            ? <form onSubmit={unlock}>
-              <label htmlFor="ai-settings-admin">大家都能看；要修改請輸入管理密碼</label>
-              <div className="ai-settings-row">
-                <input id="ai-settings-admin" type="password" autoComplete="current-password" value={passwordInput} onChange={(event) => setPasswordInput(event.target.value)} />
-                <button type="submit" disabled={!passwordInput || busy !== null}>{busy === 'unlock' ? '確認中…' : '解鎖'}</button>
-              </div>
-            </form>
-            : <p className="ai-settings-note">主機沒有設定管理密碼（TOWN_ADMIN_PASSWORD），設定只能看、不能改。</p>}
-      </div>}
 
       <div className="ai-settings-block">
         <h3>模型</h3>
         <div className="ai-settings-models" role="radiogroup" aria-label="選擇模型">
           {settings.models.map((model) => <label key={model.id} data-selected={model.id === settings.model}>
-            <input type="radio" name="ai-model" value={model.id} checked={model.id === settings.model} disabled={busy !== null || settings.locked === true} onChange={() => chooseModel(model.id)} />
+            <input type="radio" name="ai-model" value={model.id} checked={model.id === settings.model} disabled={busy !== null} onChange={() => chooseModel(model.id)} />
             <span><strong>{model.name}</strong><small>{model.note}</small></span>
             <em>{price(model.input)} / {price(model.output)}</em>
           </label>)}
@@ -228,14 +174,14 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
         {settings.budgetUsd !== null && <div className="ai-settings-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, settings.spentUsd / settings.budgetUsd * 100)}%` }} data-over={settings.overBudget} /></div>}
         {settings.overBudget && <p className="ai-settings-warning" role="status">已經花到上限，AI 先停用了：居民改用內建台詞。提高上限或歸零後就會恢復。</p>}
         {settings.usage.length > 0 && <ul className="ai-settings-usage">{settings.usage.map((row) => <li key={row.model}><span>{row.name}</span><small>{row.requests} 次 · 輸入 {tokens(row.input)} · 輸出 {tokens(row.output)}</small><em>{usd(row.usd)}</em></li>)}</ul>}
-        {!settings.locked && <><form onSubmit={saveBudget}>
+        <form onSubmit={saveBudget}>
           <label htmlFor="ai-settings-budget">花費上限（美金，留空＝不設）</label>
           <div className="ai-settings-row">
             <input id="ai-settings-budget" type="number" inputMode="decimal" min="0" step="0.5" placeholder="例如 5" value={budgetInput} onChange={(event) => setBudgetInput(event.target.value)} />
             <button type="submit" disabled={busy !== null}>{busy === 'budget' ? '儲存中…' : '設定上限'}</button>
           </div>
         </form>
-        <button type="button" className="ai-settings-link" onClick={resetUsage} disabled={busy !== null}>花費統計歸零</button></>}
+        <button type="button" className="ai-settings-link" onClick={resetUsage} disabled={busy !== null}>花費統計歸零</button>
         <small className="ai-settings-hint">這是小鎮依每次回應的 token 用量和官方定價自己算的估計值。帳戶實際剩多少額度，一般金鑰查不到，請到 <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer">Anthropic Console 的 Billing</a> 查看。</small>
       </div>
       {message && <p className={`ai-settings-message ai-settings-message-${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>{message.text}</p>}

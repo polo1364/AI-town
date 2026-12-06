@@ -70,9 +70,6 @@ export function createBrowserTownApi(options: { storage?: Storage | null; verify
   const snapshot = () => ({
     enabled: true,
     browser: true,
-    hosted: false,
-    adminAvailable: false,
-    locked: false,
     configured: store.hasCredentials(),
     keySource: store.keySource,
     keyPreview: maskKey(store.apiKey),

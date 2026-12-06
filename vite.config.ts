@@ -3,7 +3,7 @@ import { loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { createTownApi } from './server/townApi.ts'
 
-/** 居民對話與思考的本機轉接端點；金鑰只在伺服器這一側讀取。線上版由 server/serve.ts 掛同一套。 */
+/** 居民對話與思考的本機轉接端點；金鑰只在伺服器這一側讀取。GitHub Pages 網頁版改在瀏覽器裡處理（src/town/browserAi.ts）。 */
 function townTalk(mode: string): Plugin {
   // 金鑰可以放在 .env.local（不會被 commit），或用環境變數、ant auth login 的登入檔。
   const api = createTownApi({ root: process.cwd(), env: { ...loadEnv(mode, process.cwd(), ''), ...process.env }, processEnv: process.env })

@@ -1,5 +1,4 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { createHash, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
@@ -10,7 +9,6 @@ import { readBody, sendJson } from './townTalk.ts'
  * - 金鑰只存在本機專案的 .env.local（不會被 commit），回給網頁的只有遮住的預覽。
  * - 模型、花費上限與用量存在 .town-ai.local.json。
  * - 花費是依每次回應的 token 用量與官方定價估算的，不是帳戶餘額（一般金鑰查不到餘額）。
- * - 線上版（hosted）：金鑰只從主機的環境變數來，網頁不能貼或清除；改模型、上限要先輸入管理密碼。
  */
 
 import { costOf, DEFAULT_MODEL, KEY_PATTERN, maskKey, MODEL_CHOICES, parseSettingsUpdate, priceOf, spentOf, type AiSettingsStore, type ModelUsage } from './aiPricing.ts'
@@ -28,13 +26,7 @@ export interface AiSettingsOptions {
   now?: () => Date
   /** 測試用：取代真正的金鑰檢查。 */
   verify?: (apiKey: string) => Promise<'ok' | 'auth' | 'network'>
-  /** 放到網路上給大家玩的版本：金鑰只認環境變數，修改設定要管理密碼。 */
-  hosted?: { adminPassword?: string; defaultBudgetUsd?: number }
 }
-
-const digest = (value: string) => createHash('sha256').update(value).digest()
-const ADMIN_FAILURE_WINDOW_MS = 10 * 60_000
-const ADMIN_FAILURE_LIMIT = 20
 
 const ENV_FILE = '.env.local'
 const SETTINGS_FILE = '.town-ai.local.json'
@@ -47,9 +39,7 @@ export function createAiSettings(options: AiSettingsOptions) {
   const envPath = join(options.root, ENV_FILE)
   const settingsPath = join(options.root, SETTINGS_FILE)
   const now = options.now ?? (() => new Date())
-  const hosted = options.hosted
-  // 線上版不讀 .env.local：金鑰只在主機的環境變數裡。
-  const fileKey = hosted ? undefined : unquote(readText(envPath).match(KEY_LINE)?.[1] ?? '') || undefined
+  const fileKey = unquote(readText(envPath).match(KEY_LINE)?.[1] ?? '') || undefined
   let saved: { model?: string; budgetUsd?: number | null; usage?: Record<string, ModelUsage>; usageSince?: string } = {}
   try { saved = JSON.parse(readText(settingsPath) || '{}') } catch { saved = {} }
 
@@ -59,7 +49,7 @@ export function createAiSettings(options: AiSettingsOptions) {
     authToken: options.authToken,
     keySource: fileKey ? 'file' : options.envApiKey ? 'env' : options.authToken || options.hasLogin ? 'login' : 'none',
     model: MODEL_CHOICES.some(({ id }) => id === saved.model) ? saved.model! : DEFAULT_MODEL,
-    budgetUsd: typeof saved.budgetUsd === 'number' && saved.budgetUsd > 0 ? saved.budgetUsd : hosted?.defaultBudgetUsd ?? null,
+    budgetUsd: typeof saved.budgetUsd === 'number' && saved.budgetUsd > 0 ? saved.budgetUsd : null,
     usage: saved.usage && typeof saved.usage === 'object' ? saved.usage : {},
     usageSince: saved.usageSince ?? now().toISOString(),
     version: 0,
@@ -98,29 +88,12 @@ export function createAiSettings(options: AiSettingsOptions) {
     }
   })
 
-  const adminDigest = hosted?.adminPassword ? digest(hosted.adminPassword) : null
-  const adminFailures: number[] = []
-  /** 線上版：這個請求帶的管理密碼對不對。'blocked' 表示短時間內錯太多次。 */
-  function checkAdmin(password: unknown): boolean | 'blocked' {
-    if (!hosted) return true
-    if (!adminDigest || typeof password !== 'string' || !password) return false
-    const time = now().getTime()
-    while (adminFailures.length && time - adminFailures[0] > ADMIN_FAILURE_WINDOW_MS) adminFailures.shift()
-    if (adminFailures.length >= ADMIN_FAILURE_LIMIT) return 'blocked'
-    if (timingSafeEqual(digest(password), adminDigest)) return true
-    adminFailures.push(time)
-    return false
-  }
-
-  function snapshot(admin = !hosted) {
+  function snapshot() {
     return {
       enabled: store.enabled,
-      hosted: Boolean(hosted),
-      adminAvailable: Boolean(adminDigest),
-      locked: !admin,
       configured: store.hasCredentials(),
       keySource: store.keySource,
-      keyPreview: !hosted && (store.keySource === 'file' || store.keySource === 'env') ? maskKey(store.apiKey) : '',
+      keyPreview: store.keySource === 'file' || store.keySource === 'env' ? maskKey(store.apiKey) : '',
       model: store.model,
       models: MODEL_CHOICES,
       budgetUsd: store.budgetUsd,
@@ -139,8 +112,7 @@ export function createAiSettings(options: AiSettingsOptions) {
     writeFileSync(envPath, lines.length ? `${lines.join('\n')}\n` : '', 'utf8')
   }
 
-  async function saveKey(raw: unknown): Promise<{ ok: true; warning?: string } | { ok: false; reason: 'format' | 'auth' | 'hosted' }> {
-    if (hosted) return { ok: false, reason: 'hosted' }
+  async function saveKey(raw: unknown): Promise<{ ok: true; warning?: string } | { ok: false; reason: 'format' | 'auth' }> {
     const apiKey = typeof raw === 'string' ? raw.trim() : ''
     if (!KEY_PATTERN.test(apiKey)) return { ok: false, reason: 'format' }
     const checked = await verify(apiKey)
@@ -153,12 +125,10 @@ export function createAiSettings(options: AiSettingsOptions) {
   }
 
   function clearKey() {
-    if (hosted) return false
     if (store.keySource === 'file') writeKey(null)
     store.apiKey = options.envApiKey
     store.keySource = options.envApiKey ? 'env' : options.authToken || options.hasLogin ? 'login' : 'none'
     store.version += 1
-    return true
   }
 
   function update(input: { model?: unknown; budgetUsd?: unknown }) {
@@ -176,7 +146,7 @@ export function createAiSettings(options: AiSettingsOptions) {
     persist(true)
   }
 
-  return { store, hosted: Boolean(hosted), checkAdmin, snapshot, saveKey, clearKey, update, resetUsage, flush: () => persist(true) }
+  return { store, snapshot, saveKey, clearKey, update, resetUsage, flush: () => persist(true) }
 }
 
 export type AiSettings = ReturnType<typeof createAiSettings>
@@ -194,21 +164,10 @@ export function createAiSettingsMiddleware(settings: AiSettings) {
   return async (request: IncomingMessage, response: ServerResponse, next: () => void) => {
     const url = request.url?.split('?')[0]
     if (url !== '/api/settings' && url !== '/api/settings/key' && url !== '/api/settings/usage/reset') return next()
-    const password = request.headers['x-town-admin']
-    if (url === '/api/settings' && request.method === 'GET') {
-      // 線上版：沒帶密碼就只是看；帶錯密碼才算一次失敗。
-      const admin = settings.hosted && !password ? false : settings.checkAdmin(password)
-      if (admin === 'blocked') return sendJson(response, 429, { error: 'blocked' })
-      if (settings.hosted && password && !admin) return sendJson(response, 401, { error: 'admin' })
-      return sendJson(response, 200, settings.snapshot(admin === true))
-    }
+    if (url === '/api/settings' && request.method === 'GET') return sendJson(response, 200, settings.snapshot())
     if (!sameOrigin(request)) return sendJson(response, 403, { error: 'origin' })
-    if (settings.hosted && url === '/api/settings/key') return sendJson(response, 403, { error: 'hosted' })
-    const admin = settings.checkAdmin(password)
-    if (admin === 'blocked') return sendJson(response, 429, { error: 'blocked' })
-    if (!admin) return sendJson(response, 401, { error: 'admin' })
-    if (url === '/api/settings/key' && request.method === 'DELETE') { settings.clearKey(); return sendJson(response, 200, settings.snapshot(true)) }
-    if (url === '/api/settings/usage/reset' && request.method === 'POST') { settings.resetUsage(); return sendJson(response, 200, settings.snapshot(true)) }
+    if (url === '/api/settings/key' && request.method === 'DELETE') { settings.clearKey(); return sendJson(response, 200, settings.snapshot()) }
+    if (url === '/api/settings/usage/reset' && request.method === 'POST') { settings.resetUsage(); return sendJson(response, 200, settings.snapshot()) }
     if (request.method !== 'POST') return sendJson(response, 405, { error: 'method' })
     let body: Record<string, unknown>
     try {
@@ -219,9 +178,9 @@ export function createAiSettingsMiddleware(settings: AiSettings) {
     if (url === '/api/settings/key') {
       const result = await settings.saveKey(body.apiKey)
       if (!result.ok) return sendJson(response, 400, { error: result.reason })
-      return sendJson(response, 200, { ...settings.snapshot(true), warning: result.warning })
+      return sendJson(response, 200, { ...settings.snapshot(), warning: result.warning })
     }
     if (!settings.update(body)) return sendJson(response, 400, { error: 'invalid' })
-    return sendJson(response, 200, settings.snapshot(true))
+    return sendJson(response, 200, settings.snapshot())
   }
 }
