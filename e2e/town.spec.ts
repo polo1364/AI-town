@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
-import { captureUnhandledErrors, exportProjectJson, selectAndAdd } from './helpers'
+import { captureUnhandledErrors, exportProjectJson, openTown, selectAndAdd } from './helpers'
 
 const captureDirectory = process.env.TOWN_CAPTURE_DIR ?? 'artifacts/town/after'
 
@@ -10,7 +10,7 @@ for (const [device, width, height] of [['desktop', 1440, 900], ['tablet', 768, 1
     test.setTimeout(60000)
     const errors = captureUnhandledErrors(page)
     await page.setViewportSize({ width, height })
-    await page.goto('/')
+    await openTown(page)
     await expect(page.getByRole('heading', { name: '晨光小鎮', level: 1 })).toBeVisible()
     await page.getByRole('button', { name: '暫停小鎮時間', exact: true }).click()
     await page.waitForLoadState('networkidle')
@@ -61,7 +61,7 @@ for (const [device, width, height] of [['desktop', 1440, 900], ['tablet', 768, 1
 test('residents act autonomously, enter rooms, can be followed, and pause without changing the project', async ({ page }) => {
   const errors = captureUnhandledErrors(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await openTown(page)
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   const lin = page.locator('.town-notebook [data-resident-id="lin"]')
@@ -90,7 +90,7 @@ test('residents act autonomously, enter rooms, can be followed, and pause withou
 
 test('a house can be entered by clicking its actual map image', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await openTown(page)
   await page.waitForLoadState('networkidle')
   const canvas = page.locator('.town-canvas')
   const box = await canvas.boundingBox()
@@ -106,7 +106,7 @@ test('a house can be entered by clicking its actual map image', async ({ page })
 for (const width of [1440, 390]) {
   test(`${width}px: clicking a resident on the map starts watching that resident`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
-    await page.goto('/')
+    await openTown(page)
     await page.getByRole('button', { name: '暫停小鎮時間', exact: true }).click()
     await page.waitForLoadState('networkidle')
     await page.getByRole('button', { name: '放大地圖', exact: true }).click()
@@ -136,7 +136,7 @@ for (const width of [1440, 390]) {
 
 test('editing a populated town preserves the clock and failed saves survive returning to observation', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await openTown(page)
   await expect(page.getByTestId('town-clock')).not.toHaveText('08:00')
   await page.getByRole('button', { name: '暫停小鎮時間', exact: true }).click()
   const clock = await page.getByTestId('town-clock').textContent()
@@ -174,7 +174,7 @@ test('residents meet each other: friendships are listed and chats show what they
   test.setTimeout(120000)
   const errors = captureUnhandledErrors(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await openTown(page)
   await page.getByRole('button', { name: '觀看小琳', exact: true }).click()
   const friends = page.locator('.resident-friends > button')
   await expect(friends).toHaveCount(3)
@@ -206,7 +206,7 @@ test('with Claude connected, chats use AI-written lines in bubbles and the journ
     ] } })
   })
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await openTown(page)
   const toggle = page.locator('.town-ai-toggle')
   await expect(toggle).toHaveAttribute('data-ai-mode', 'on')
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
@@ -231,7 +231,7 @@ test('with Claude connected, chats use AI-written lines in bubbles and the journ
 })
 
 test('without an API key the town keeps its built-in lines and shows the switch as not set up', async ({ page }) => {
-  await page.goto('/')
+  await openTown(page)
   const toggle = page.locator('.town-ai-toggle')
   await expect(toggle).toHaveAttribute('data-ai-mode', 'unavailable')
   await expect(toggle).toBeDisabled()
@@ -263,7 +263,7 @@ test('residents think for themselves: an AI plan shows in the panel and the resi
     ] } })
   })
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await openTown(page)
   await page.getByRole('button', { name: '觀看小琳', exact: true }).click()
   const mind = page.getByTestId('resident-mind')
   await expect(mind).toContainText('今天想去書屋找本詩集，再回店裡。')
@@ -285,7 +285,7 @@ test('a whisper spreads from resident to resident, even without an API key', asy
   test.setTimeout(150000)
   const errors = captureUnhandledErrors(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await openTown(page)
   await page.getByRole('button', { name: '觀看小夏', exact: true }).click()
   const mind = page.getByTestId('resident-mind')
   await mind.getByLabel('對小夏說悄悄話').fill('下午三點廣場有市集')
@@ -323,7 +323,7 @@ test('with Claude connected, a resident who hears a whisper can change their min
     await route.fulfill({ json: { change: true, thought: '市集一定很熱鬧，現在就去逛逛！', stop: { sceneId: 'town-square', activity: 'visiting', action: '逛市集', minutes: 60, meetId: null, note: '' } } })
   })
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await openTown(page)
   await page.getByRole('button', { name: '觀看小夏', exact: true }).click()
   const mind = page.getByTestId('resident-mind')
   await expect(mind).toContainText('照平常的步調過一天。')
@@ -340,7 +340,7 @@ test('a newcomer moves in from elsewhere, and the elevator tower connects every 
   test.setTimeout(90000)
   const errors = captureUnhandledErrors(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await openTown(page)
   await expect(page.getByRole('tab', { name: '居民簿', exact: false })).toContainText('9')
   // 創始居民 6 位、鎮長，加上住在警察局和消防局的阿正、阿勇，共 9 位。4 倍速：模擬時間 10:00 會有第一位新居民搬來。
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
@@ -381,7 +381,7 @@ test('a newcomer moves in from elsewhere, and the elevator tower connects every 
 
 test('the player is the mayor: he lives on his own, and takes the occasional order', async ({ page }) => {
   const errors = captureUnhandledErrors(page)
-  await page.goto('/')
+  await openTown(page)
   const mayor = page.locator('.town-notebook [data-resident-id="mayor"]')
   await expect(mayor).toContainText('鎮長')
   await expect(mayor.locator('.resident-you-badge')).toHaveText('你')
@@ -459,7 +459,7 @@ test('the top-right AI settings take a pasted key, pick a model and show the est
     if (path === '/api/settings' && request.method() === 'POST') Object.assign(state, body)
     return route.fulfill({ json: state })
   })
-  await page.goto('/')
+  await openTown(page)
   const toggle = page.locator('.town-ai-toggle')
   await expect(toggle).toHaveAttribute('data-ai-mode', 'unavailable')
   await page.getByRole('button', { name: 'AI 設定' }).click()
@@ -504,7 +504,7 @@ test('a new game lets every resident get a personality and ends with a town endi
   test.setTimeout(240000)
   const errors = captureUnhandledErrors(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await openTown(page)
   await expect(page.getByRole('heading', { name: '晨光小鎮', level: 1 })).toBeVisible()
   await page.getByRole('button', { name: '開新遊戲', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '開新遊戲' })
@@ -520,18 +520,18 @@ test('a new game lets every resident get a personality and ends with a town endi
   await dialog.getByRole('button', { name: '開始新遊戲' }).click()
   await expect(dialog).toBeHidden()
   await expect(page.locator('.town-clock small')).toHaveText('第 1 天 / 3')
+  // 新的一場先暫停，按「▶ 繼續」才開始。
+  await expect(page.getByRole('button', { name: '繼續小鎮時間', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '繼續小鎮時間', exact: true }).click()
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('town-setup:v1') ?? '{}'))
   expect(saved.gameDays).toBe(3)
   expect(saved.personalities.chen).toBe('hothead')
 
   await page.getByRole('tab', { name: '居民簿', exact: false }).click()
-  // 每個人標著由哪一家 AI 思考：[C] 是 Claude、[D] 是 DeepSeek，跟新遊戲的分配一致。
+  // 居民簿裡每個人標著由哪一家 AI 思考：[C] 是 Claude、[D] 是 DeepSeek，跟新遊戲的分配一致（地圖上的人物不標）。
   expect(['claude', 'deepseek']).toContain(saved.ais.chen)
   await expect(page.getByRole('button', { name: '觀看阿辰', exact: true }).locator('.resident-ai-tag')).toHaveText(saved.ais.chen === 'deepseek' ? '[D]' : '[C]')
-  await expect.poll(() => page.evaluate(() => {
-    const konva = (window as unknown as { Konva: { stages: Array<{ find(selector: string): Array<{ getAttr(name: string): unknown }> }> } }).Konva
-    return konva.stages.flatMap((stage) => stage.find('.resident-ai-tag')).filter((node) => ['[C]', '[D]'].includes(String(node.getAttr('aiTag')))).length
-  })).toBeGreaterThan(0)
+  expect(await page.evaluate(() => (window as unknown as { Konva: { stages: Array<{ find(selector: string): unknown[] }> } }).Konva.stages.flatMap((stage) => stage.find('.resident-ai-tag')).length)).toBe(0)
   await page.getByRole('button', { name: '觀看阿辰', exact: true }).click()
   await expect(page.locator('.resident-personality')).toContainText('急性子')
 

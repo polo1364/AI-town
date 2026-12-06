@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { captureUnhandledErrors, exportProjectJson } from './helpers'
+import { captureUnhandledErrors, exportProjectJson, openTown } from './helpers'
 
 type MotionSample = { x: number; y: number; frame: number; facing: string; walking: boolean; ready: boolean; idleReady: boolean; pose: string; scene: string }
 
@@ -23,7 +23,7 @@ for (const [name, width, height, dpr] of [['desktop', 1440, 900, 1], ['mobile', 
     test.use({ viewport: { width, height }, deviceScaleFactor: dpr })
     test('uses detailed walk frames, smooth travel and immediate pause on a sharp canvas', async ({ page }) => {
       const errors = captureUnhandledErrors(page)
-      await page.goto('/')
+      await openTown(page)
       await page.getByRole('button', { name: '暫停小鎮時間', exact: true }).click()
       const residentIds = ['lin', 'yu', 'chen', 'an', 'mu', 'xia']
       for (const id of residentIds) await expect.poll(async () => {
@@ -82,7 +82,7 @@ for (const [name, width, height, dpr] of [['desktop', 1440, 900, 1], ['mobile', 
 
 test('4× travel enters a room and settles into a stable facing pose', async ({ page }) => {
   const errors = captureUnhandledErrors(page)
-  await page.goto('/')
+  await openTown(page)
   await page.getByRole('button', { name: '觀看小琳', exact: true }).click()
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
@@ -102,7 +102,7 @@ test('4× travel enters a room and settles into a stable facing pose', async ({ 
 
 test('importing a new town while paused resets the visible resident to the new spawn', async ({ page }) => {
   const errors = captureUnhandledErrors(page)
-  await page.goto('/')
+  await openTown(page)
   await expect.poll(async () => (await residentMotion(page))?.walking).toBe(true)
   await page.waitForTimeout(500)
   await page.getByRole('button', { name: '暫停小鎮時間', exact: true }).click()
@@ -136,7 +136,7 @@ test('importing a new town while paused resets the visible resident to the new s
 
 test('moving to a denser display updates town and editor backing canvases', async ({ page, context }) => {
   const errors = captureUnhandledErrors(page)
-  await page.goto('/')
+  await openTown(page)
   await page.getByRole('button', { name: '暫停小鎮時間', exact: true }).click()
   const canvasRatios = (selector: string) => page.locator(selector).evaluateAll(elements => elements.map(element => {
     const canvas = element as HTMLCanvasElement

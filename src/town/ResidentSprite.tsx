@@ -6,8 +6,6 @@ import { useAssetImage } from '../canvas/assetImage'
 import type { WalkGrid } from '../preview/navigation'
 import { activeSpeech } from '../simulation/interactions'
 import { aiDialogue } from './aiDialogue'
-import { AI_TAG_COLORS, AI_TAGS } from './personas'
-import type { AiProvider } from '../../server/aiPricing.ts'
 import type { ResidentState } from '../simulation/townSimulation'
 import { LAKE } from '../domain/townProject'
 import { advanceResidentPose, crowdOffset, isRowingAction, rowingSpot, HALF_GRID_STEPS_PER_MINUTE, IDLE_WALK_FRAME, idleFrameCrop, sampleResidentMotion, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
@@ -21,13 +19,11 @@ const ROWING_BODY = 0.6
 type ResidentMotionSnapshot = { residents: ReadonlyMap<string, ResidentState>; clock: ResidentMotionClock }
 
 
-function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor, selected, scale, onSelect, ai }: {
+function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor, selected, scale, onSelect }: {
   resident: ResidentState; grid: WalkGrid; indoor: boolean
   poseCache: Map<string, ResidentPose>
   motionSnapshot: { current: ResidentMotionSnapshot }
   selected: boolean; scale: number; onSelect(id: string): void
-  /** 這位居民由哪一家 AI 思考：頭上標 [C] 或 [D]。 */
-  ai?: AiProvider
 }) {
   const atlasSource = walkAtlases[`../assets/town-walk/${resident.spriteId}.png`]
   const idleSource = idleAtlases[`../assets/town-walk/idle-${resident.id}.png`]
@@ -163,11 +159,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
 
   const hit = Math.max(width, 44 / scale)
   const labelFontSize = Math.max(12, 11 / scale)
-  const labelText = ai ? `${resident.name} ${AI_TAGS[ai]}` : resident.name
-  const labelWidth = Math.max(76, labelFontSize * (labelText.length + 1))
-  const tagFontSize = Math.max(9, 8.5 / scale)
-  const tagWidth = tagFontSize * 2.1
-  const tagHeight = tagFontSize * 1.3
+  const labelWidth = Math.max(76, labelFontSize * (resident.name.length + 2))
   const labelHeight = labelFontSize + 8 / scale
   return <Group name={`resident-${resident.id}`} ref={groupRef} {...initialPosition.current} onClick={() => onSelect(resident.id)} onTap={() => onSelect(resident.id)}>
     <Circle radius={height * 0.2} scaleY={0.3} fill="#4d593a" opacity={0.2} listening={false} />
@@ -175,10 +167,6 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     <Rect x={-hit / 2} y={-Math.max(height, hit)} width={hit} height={Math.max(height, hit)} fill="#ffffff" opacity={0.001} />
     {boatImage && <KonvaImage ref={boatRef} visible={false} x={0} y={-height * 0.45} offsetX={width * 0.85} width={width * 1.7} height={width * 1.7 * boatImage.height / boatImage.width} image={boatImage} listening={false} name="resident-boat" />}
     {image && <KonvaImage ref={spriteRef} x={-width / 2} y={-height} width={width} height={height} image={image} crop={initialCrop} listening={false} />}
-    {ai && !selected && <Group x={width * 0.12} y={-height - tagHeight * 0.35} listening={false} name="resident-ai-tag" aiTag={AI_TAGS[ai]}>
-      <Rect width={tagWidth} height={tagHeight} cornerRadius={tagHeight * 0.3} fill={AI_TAG_COLORS[ai]} stroke="#fffaf0" strokeWidth={1 / scale} />
-      <Text width={tagWidth} height={tagHeight} text={AI_TAGS[ai]} align="center" verticalAlign="middle" fill="#ffffff" fontStyle="bold" fontSize={tagFontSize} fontFamily="ui-monospace, Consolas, monospace" />
-    </Group>}
     <Group ref={bubbleRef} visible={false} listening={false} name="resident-speech">
       <Line ref={bubbleTailRef} closed fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} lineJoin="round" />
       <Rect ref={bubbleBoxRef} fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} cornerRadius={bubbleFontSize * 0.7} shadowColor="#5e4b2c" shadowOpacity={0.18} shadowBlur={4 / scale} shadowOffsetY={1.5 / scale} />
@@ -186,7 +174,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     </Group>
     {selected && <>
       <Rect x={-labelWidth / 2} y={-height - labelHeight - 4 / scale} width={labelWidth} height={labelHeight} fill="#5b7247" stroke="#ebf2d2" strokeWidth={1 / scale} listening={false} />
-      <Text x={-labelWidth / 2} y={-height - labelHeight} width={labelWidth} text={labelText} align="center" fill="#fff9e8" fontSize={labelFontSize} fontFamily="Microsoft JhengHei" listening={false} />
+      <Text x={-labelWidth / 2} y={-height - labelHeight} width={labelWidth} text={resident.name} align="center" fill="#fff9e8" fontSize={labelFontSize} fontFamily="Microsoft JhengHei" listening={false} />
     </>}
   </Group>
 }
@@ -198,7 +186,6 @@ export const ResidentSprite = memo(ResidentSpriteView, (previous, next) =>
   && previous.grid === next.grid
   && previous.poseCache === next.poseCache
   && previous.indoor === next.indoor
-  && previous.ai === next.ai
   && previous.selected === next.selected
   && previous.scale === next.scale
   && previous.onSelect === next.onSelect)

@@ -84,7 +84,8 @@ export default function TownApp() {
   const [editing, setEditing] = useState(false)
   const [editorMounted, setEditorMounted] = useState(false)
   const [saveState, setSaveState] = useState<AutosaveState>({ status: 'idle', error: null })
-  const [paused, setPaused] = useState(false)
+  // 進遊戲先暫停：看清楚小鎮、按「▶ 繼續」才開始過日子。
+  const [paused, setPaused] = useState(true)
   const [speed, setSpeed] = useState(1)
   const [panel, setPanel] = useState<'residents' | 'buildings' | 'journal'>('residents')
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
@@ -179,7 +180,8 @@ export default function TownApp() {
     setSelectedId(null)
     setFollowing(false)
     setNewGameOpen(false)
-    setPaused(false)
+    // 新的一場也先暫停，等玩家按「▶ 繼續」。
+    setPaused(true)
   }
 
   const halted = paused || editing || endingOpen || newGameOpen

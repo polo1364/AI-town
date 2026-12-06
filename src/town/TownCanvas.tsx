@@ -16,7 +16,6 @@ import { AmbientLayer, type AmbientSnapshot } from './AmbientLayer'
 import { AnimatedDoor } from './AnimatedDoor'
 import { WeatherLayer, type WeatherSnapshot } from './WeatherLayer'
 import { SWAY_AMPLITUDE, swayingObjectIds } from './ambientMotion'
-import { aiOf } from './personas'
 import { ResidentSprite } from './ResidentSprite'
 import type { ResidentMotionClock, ResidentPose } from './residentMotion'
 import { townTimePhase } from './timeOfDay'
@@ -236,7 +235,7 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
         {sceneObjects.filter(({ id }) => swaying.has(id)).map(renderObject)}
       </AmbientLayer>
       <Layer name="town-residents" imageSmoothingEnabled>
-        {visibleResidents.map((resident) => <ResidentSprite key={`${resident.id}:${scene.id}`} resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} ai={aiOf(resident.id)} />)}
+        {visibleResidents.map((resident) => <ResidentSprite key={`${resident.id}:${scene.id}`} resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} />)}
         {/* 布告欄名牌永遠點得到：有居民站在布告欄前看公告時，點板子會點到居民。 */}
         {scene.kind === 'outdoor' && onOpenBoard && objects.filter(({ assetId }) => assetId === 'town-notice-board').map((object) => {
           const label = boardLabelBox(object, view.scale, board.length)
