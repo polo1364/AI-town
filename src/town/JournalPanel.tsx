@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { getTownSprite } from '../assets/manifest'
 import { personalityFor } from '../simulation/personalities'
 import type { ResidentState } from '../simulation/townSimulation'
 import type { ResidentMind } from './residentMinds'
-import { kindIcons, type TownEvent } from './townEvents'
+import { residentColor } from './residentLabels'
+import { digestEvents, KEY_KINDS, kindLabels, type DigestItem, type TownEvent } from './townEvents'
 
 const groups = [
-  { id: 'key', label: '⭐ 重點', kinds: ['chat', 'greet', 'service', 'quarrel', 'thought', 'decision', 'impulse', 'leisure', 'move', 'news', 'board', 'event', 'weather', 'incident'] },
+  { id: 'key', label: '⭐ 重點', kinds: [...KEY_KINDS] },
   { id: 'all', label: '全部', kinds: null },
   { id: 'talk', label: '💬 交談', kinds: ['chat', 'greet', 'service', 'quarrel'] },
   { id: 'mind', label: '💭 心裡話', kinds: ['thought', 'decision'] },
@@ -35,8 +36,9 @@ export function JournalPanel({ events, residents, personalities, mindOf, lifeDay
   // 沒開 AI 時，用日誌裡最近一次的內心獨白。
   const lastThought = person && !mind?.thought ? events.find((event) => event.kind === 'thought' && event.residentId === person.id) : undefined
 
-  const days: Array<{ day: number; items: TownEvent[] }> = []
-  for (const event of shown) {
+  // 同一件事合成一則、重複的消息和心裡話只留一次。
+  const days: Array<{ day: number; items: DigestItem[] }> = []
+  for (const event of digestEvents(shown)) {
     const last = days.at(-1)
     if (last && last.day === event.day) last.items.push(event)
     else days.push({ day: event.day, items: [event] })
@@ -45,7 +47,7 @@ export function JournalPanel({ events, residents, personalities, mindOf, lifeDay
   return <div className="journal-panel">
     <div className="journal-people" role="group" aria-label="只看某位居民">
       <button aria-pressed={who === null} onClick={() => setWho(null)}>所有人</button>
-      {residents.map((resident) => <button key={resident.id} aria-pressed={who === resident.id} onClick={() => setWho(who === resident.id ? null : resident.id)}>
+      {residents.map((resident) => <button key={resident.id} style={{ '--resident-color': residentColor(resident.id) } as CSSProperties} aria-pressed={who === resident.id} onClick={() => setWho(who === resident.id ? null : resident.id)}>
         <img src={getTownSprite(resident.spriteId)} alt="" />{resident.name}
       </button>)}
     </div>
@@ -68,9 +70,15 @@ export function JournalPanel({ events, residents, personalities, mindOf, lifeDay
     {days.length === 0 ? <p className="journal-empty">{who ? '這個人還沒有這類的事。' : '還沒有發生什麼事。'}</p>
       : days.map(({ day, items }) => <section key={day} className="journal-day" aria-label={`第 ${day} 天`}>
         <h4>第 {day} 天</h4>
-        <ol>{items.map((event) => <li key={event.id} data-kind={event.kind}>
-          <button onClick={() => event.residentId && onSelectResident(event.residentId)}>
-            <time>{event.time}</time><span className="journal-icon" aria-hidden="true">{kindIcons[event.kind]}</span><span className="journal-text">{event.text}</span>
+        <ol>{items.map((item) => <li key={item.id} data-kind={item.kind} data-status={item.status}>
+          <button onClick={() => item.residentId && onSelectResident(item.residentId)}>
+            <time>{item.time}</time><span className="journal-icon" aria-hidden="true">{item.icon}</span>
+            <span className="journal-text">{item.residentId && <b className="digest-dot" style={{ background: residentColor(item.residentId) }} aria-hidden="true" />}{item.text}
+              {item.stages && <span className="digest-stages">{item.stages.map((stage) => <em key={stage.label} data-stage={stage.label}>{stage.label} {stage.time}</em>)}</span>}
+              {item.outcome && <small className="digest-outcome">{item.outcome}</small>}
+              {item.spread !== undefined && <small className="digest-spread">之後又傳給 {item.spread} 人</small>}
+            </span>
+            <span className="digest-tag">{kindLabels[item.kind]}</span>
           </button>
         </li>)}</ol>
       </section>)}

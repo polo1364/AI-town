@@ -32,7 +32,7 @@ export interface ImpulseStop extends RoutineStop {
 
 /** 日誌的種類，給日誌畫面分類與加圖示用。 */
 export type JournalKind = 'chat' | 'news' | 'service' | 'greet' | 'impulse' | 'quarrel' | 'thought' | 'decision' | 'board' | 'move' | 'event' | 'weather' | 'incident' | 'leisure'
-export interface JournalEntry { seq: number; time: number; residentIds: string[]; text: string; kind?: JournalKind }
+export interface JournalEntry { seq: number; time: number; residentIds: string[]; text: string; kind?: JournalKind; /** 同一件事的幾則（例如事件的通報、到場、解決）共用一個 ref，日誌畫面會合成一則。 */ ref?: string }
 
 /** 每位居民這場遊戲做過的事，結局會用到。 */
 export interface ResidentStats { chats: number; quarrels: number; told: number; greetings: number; impulses: number }
@@ -279,9 +279,9 @@ function facingToward(from: HalfGridPoint, to: HalfGridPoint, fallback: Facing):
   return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down')
 }
 
-export function logJournal(state: SocialState, residentIds: string[], text: string, kind: JournalKind = 'event') {
+export function logJournal(state: SocialState, residentIds: string[], text: string, kind: JournalKind = 'event', ref?: string) {
   state.journalSeq += 1
-  state.journal = [{ seq: state.journalSeq, time: state.timeMinutes, residentIds, text, kind }, ...state.journal].slice(0, JOURNAL_LIMIT)
+  state.journal = [{ seq: state.journalSeq, time: state.timeMinutes, residentIds, text, kind, ...(ref ? { ref } : {}) }, ...state.journal].slice(0, JOURNAL_LIMIT)
 }
 
 export function befriend(state: SocialState, left: string, right: string, amount: number) {
@@ -478,6 +478,9 @@ function leisureImpulse(state: SocialState, resident: SocialResident, options: I
   if (rainy && sceneIds.has('library-interior')) {
     weighted.push({ stop: { sceneId: 'library-interior', activity: 'visiting', action: '到書屋躲雨看書', preferredActions: sceneActions['library-interior'], durationMinutes: 40 }, weight: 1 })
   }
+  // 今天已經去過的休閒地點，同一天就比較不會再去一次。
+  const dayStart = Math.floor(state.timeMinutes / 1440) * 1440
+  const doneToday = new Set(state.journal.filter(({ kind, time, residentIds }) => kind === 'leisure' && time >= dayStart && residentIds[0] === resident.id).map(({ text }) => text))
   if (!rainy) {
     for (const spot of leisureSpots) {
       // 起霧時看不到風景、也釣不到魚，只會在湖邊散步、逛市集。
@@ -493,14 +496,14 @@ function leisureImpulse(state: SocialState, resident: SocialResident, options: I
       const [low, high] = spot.minutes
       weighted.push({
         stop: { sceneId: outdoorId, activity: 'visiting', action: spot.action, preferredActions: spot.words, durationMinutes: low + Math.floor(random(state) * (high - low + 1)) },
-        weight: Math.max(0.1, weight), leisure: spot.id,
+        weight: Math.max(0.1, weight) * ([...doneToday].some((text) => text.endsWith(spot.action)) ? 0.08 : 1), leisure: spot.id,
       })
     }
   }
   const total = weighted.reduce((sum, { weight }) => sum + weight, 0)
   let roll = random(state) * total
   const choice = weighted.find(({ weight }) => (roll -= weight) < 0) ?? weighted[0]
-  logJournal(state, [resident.id], choice.leisure ? `${resident.name}${rainy ? '' : '趁著天氣不錯，'}決定${choice.stop.action}` : `${resident.name}臨時起意，決定${choice.stop.action}`, choice.leisure ? 'leisure' : 'impulse')
+  logJournal(state, [resident.id], choice.leisure ? `${resident.name}${weather === 'sunny' ? '趁著天氣不錯，' : ''}決定${choice.stop.action}` : `${resident.name}臨時起意，決定${choice.stop.action}`, choice.leisure ? 'leisure' : 'impulse')
   return choice.stop
 }
 

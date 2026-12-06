@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import App from '../app/App'
 import { WorkshopIcon } from '../app/WorkshopIcon'
 import { getTownSprite } from '../assets/manifest'
@@ -20,12 +20,13 @@ import { MAYOR_ID, newcomerOf } from '../simulation/residents'
 import { endingDue } from '../simulation/endings'
 import { personalityFor, traitTags } from '../simulation/personalities'
 import { setPersonaChoices } from './personas'
-import { roleLabels } from './residentLabels'
+import { residentColor, roleLabels } from './residentLabels'
+import { DigestLine, TownToday } from './TownToday'
 import { loadSetup, saveSetup, type GameSetup } from './gameSetup'
 import { NewGamePanel } from './NewGamePanel'
 import { EndingPanel } from './EndingPanel'
 import { JournalPanel } from './JournalPanel'
-import { EVENT_LIMIT, kindIcons, type TownEvent } from './townEvents'
+import { EVENT_LIMIT, todayDigest, type DigestItem, type TownEvent } from './townEvents'
 import type { MapProject } from '../domain/mapProject'
 import './town.css'
 
@@ -251,7 +252,7 @@ export default function TownApp() {
       journalSeqRef.current = entry.seq
       const [first, second] = entry.residentIds
       const key = second ? chatKey(first, second, entry.time) : undefined
-      updates.push({ id: ++eventId.current, residentId: first ?? '', residentIds: entry.residentIds, kind: entry.kind ?? 'event', text: entry.text, time: clockLabel(entry.time), day: Math.floor(entry.time / 1440) + 1, chatKey: key && aiDialogue.has(key) ? key : undefined })
+      updates.push({ id: ++eventId.current, residentId: first ?? '', residentIds: entry.residentIds, kind: entry.kind ?? 'event', text: entry.text, time: clockLabel(entry.time), day: Math.floor(entry.time / 1440) + 1, ref: entry.ref, chatKey: key && aiDialogue.has(key) ? key : undefined })
     }
     for (const resident of simulation.residents) {
       // 聊天已由互動紀錄寫入；聊完回到原本的事也不重複記一次。
@@ -353,6 +354,15 @@ export default function TownApp() {
     }
   }, [mobilePanelOpen])
 
+  // 寬螢幕（≥1180px）改成三欄：左邊今日動態、中間地圖、右邊居民。
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1180px)').matches)
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 1180px)')
+    const update = () => setWide(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+
   useEffect(() => {
     const query = window.matchMedia('(min-width: 901px)')
     const close = () => { if (query.matches) setMobilePanelOpen(false) }
@@ -381,6 +391,8 @@ export default function TownApp() {
   const towerLevel = towerLevelOf(scene.id)
   const present = simulation.residents.filter(({ sceneId }) => sceneId === scene.id)
 
+  const today = Math.floor(simulation.timeMinutes / 1440) + 1
+  const selectDigest = (item: DigestItem) => { if (item.residentId) selectResident(item.residentId); else openBoard() }
   const sideContent = <>
     <div className="town-notebook-tabs" role="tablist" aria-label="小鎮手冊">
       <button role="tab" aria-selected={panel === 'residents'} onClick={() => setPanel('residents')}>居民簿 <span>{simulation.residents.length}</span></button>
@@ -390,7 +402,7 @@ export default function TownApp() {
     <div className="town-notebook-content">
       {panel === 'residents' ? <>
         <p className="town-panel-intro">每個人，都有自己的日常。<small>點選居民，跟著他看看小鎮。</small></p>
-        <div className="resident-list">{simulation.residents.map((resident) => <button key={resident.id} aria-label={`觀看${resident.name}`} aria-pressed={selectedId === resident.id} onClick={() => selectResident(resident.id)} className="resident-card" data-resident-id={resident.id} data-scene-id={resident.sceneId} data-position={`${resident.position.x},${resident.position.y}`} data-activity={resident.activity}>
+        <div className="resident-list">{simulation.residents.map((resident) => <button key={resident.id} aria-label={`觀看${resident.name}`} aria-pressed={selectedId === resident.id} onClick={() => selectResident(resident.id)} className="resident-card" style={{ '--resident-color': residentColor(resident.id) } as CSSProperties} data-resident-id={resident.id} data-scene-id={resident.sceneId} data-position={`${resident.position.x},${resident.position.y}`} data-activity={resident.activity}>
           <span className="resident-portrait"><img src={getTownSprite(resident.spriteId)} alt="" /></span>
           <span className="resident-copy"><strong>{resident.name}<small>{roleLabels[resident.role]}</small>{resident.arrivedAt !== undefined && simulation.timeMinutes - resident.arrivedAt < NEW_BADGE_MINUTES && <em className="resident-new-badge">新搬來</em>}{resident.id === MAYOR_ID && <em className="resident-you-badge">你</em>}</strong><span>{resident.currentAction}</span><small>{project.scenes.find(({ id }) => id === resident.sceneId)?.name ?? '小鎮'}</small></span>
           <span className={`resident-state-dot ${resident.activity}`} aria-hidden="true" />
@@ -469,7 +481,7 @@ export default function TownApp() {
         })}</div>
       </>}
     </div>
-    {panel !== 'journal' && <div className="town-journal"><span className="town-kicker">小鎮正在發生<button className="town-journal-more" onClick={() => setPanel('journal')}>看完整日誌 ›</button></span>{events.slice(0, 3).map((event) => <button key={event.id} data-kind={event.kind} onClick={() => event.residentId ? selectResident(event.residentId) : openBoard()}><time>{event.time}</time><span><i aria-hidden="true">{kindIcons[event.kind]}</i>{event.text}</span></button>)}</div>}
+    {!wide && panel !== 'journal' && <div className="town-journal"><span className="town-kicker">小鎮正在發生<button className="town-journal-more" onClick={() => setPanel('journal')}>看完整日誌 ›</button></span>{todayDigest(events, today).slice(0, 3).map((item) => <DigestLine key={item.id} item={item} onSelect={selectDigest} />)}</div>}
   </>
 
   return <>
@@ -487,7 +499,8 @@ export default function TownApp() {
         {settingsOpen && <AiSettingsPanel onClose={closeSettings} onChanged={refreshAi} />}
       </header>
       {saveState.status === 'error' && <div className="town-save-warning" role="alert"><span>佈置變更尚未儲存，請返回編輯器重試。</span><button onClick={() => setEditing(true)}>返回重試</button></div>}
-      <div className="town-content">
+      <div className="town-content" data-wide={wide || undefined}>
+        {wide && <TownToday events={events} day={today} weather={simulation.weather} incidents={activeIncidents(simulation)} residents={simulation.residents} onSelect={selectDigest} onOpenJournal={() => setPanel('journal')} />}
         <main className="town-world" ref={worldRef} tabIndex={-1}>
           {arrival && <div className="town-arrival" role="status"><span aria-hidden="true">✉</span><p><strong>新鄰居搬來了</strong>{arrival.text}</p><button onClick={() => { selectResident(arrival.id); setArrival(null) }}>去看看</button><button className="town-arrival-close" aria-label="關閉搬家通知" onClick={() => setArrival(null)}>×</button></div>}
           <div className="town-location"><div><span className="town-kicker">{scene.kind === 'outdoor' ? '街道上的日常' : '屋簷下的生活'}</span><h2>{scene.name}</h2></div>

@@ -170,7 +170,7 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
 function report(state: TownSimulationState, incident: Incident, outdoorId: string) {
   const info = incidentInfo[incident.kind]
   const responder = onDuty(state, incident.responderId)
-  logJournal(state, [...incident.victimIds, incident.responderId], `${info.emoji} ${incident.title}！${responder ? `${responder.name}接到通報，馬上趕過去` : ''}`, 'incident')
+  logJournal(state, [...incident.victimIds, incident.responderId], `${info.emoji} ${incident.title}！${responder ? `${responder.name}接到通報，馬上趕過去` : ''}`, 'incident', `incident-${incident.id}`)
   createNews(state, { text: incident.title, sceneId: incident.sceneId, origin: incident.victimIds[0] ?? incident.responderId, tellIds: [...incident.victimIds, incident.responderId] })
   for (const victimId of incident.victimIds) {
     const victim = onDuty(state, victimId)
@@ -218,7 +218,7 @@ function followUp(state: TownSimulationState, incident: Incident, outdoorId: str
     if (responder.impulse !== incident.stop && !responder.interaction && responder.phase === 'day') dispatch(state, incident)
     if (responder.impulse === incident.stop && responder.sceneId === incident.sceneId && responder.activity === 'working') {
       incident.status = 'handling'
-      logJournal(state, [responder.id, ...incident.victimIds], `${responder.name}趕到了，開始處理：${incident.title}`, 'incident')
+      logJournal(state, [responder.id, ...incident.victimIds], `${responder.name}趕到了，開始處理：${incident.title}`, 'incident', `incident-${incident.id}`)
     }
     return
   }
@@ -242,7 +242,7 @@ function resolve(state: TownSimulationState, incident: Incident, handled: boolea
   const text = handled && responder
     ? outcomes[incident.kind](names, responder.name, incident.title)
     : `${incident.title}的事，後來大家自己想辦法解決了`
-  logJournal(state, [incident.responderId, ...incident.victimIds], `${handled ? '✅' : '…'} ${text}`, 'incident')
+  logJournal(state, [incident.responderId, ...incident.victimIds], `${handled ? '✅' : '…'} ${text}`, 'incident', `incident-${incident.id}`)
   if (handled && responder) {
     for (const victimId of incident.victimIds) befriend(state, victimId, responder.id, 8)
     if (incident.kind === 'dispute' && incident.victimIds.length === 2) befriend(state, incident.victimIds[0], incident.victimIds[1], 10)
