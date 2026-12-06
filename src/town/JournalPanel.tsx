@@ -11,7 +11,7 @@ import { digestEvents, KEY_KINDS, kindLabels, type DigestItem, type TownEvent } 
 const groups = [
   { id: 'key', label: '⭐ 重點', kinds: [...KEY_KINDS] },
   { id: 'all', label: '全部', kinds: null },
-  { id: 'talk', label: '💬 交談', kinds: ['chat', 'greet', 'service', 'quarrel'] },
+  { id: 'talk', label: '💬 交談', kinds: ['chat', 'greet', 'service', 'quarrel', 'scheme'] },
   { id: 'mind', label: '💭 心裡話', kinds: ['thought', 'decision'] },
   { id: 'move', label: '🚶 行動', kinds: ['action', 'impulse', 'leisure', 'move'] },
   { id: 'news', label: '📰 消息', kinds: ['news', 'board', 'event', 'weather'] },

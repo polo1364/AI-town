@@ -5,7 +5,7 @@ import { dayOf, type DecisionInput, type PlanInput, type WhisperInput } from '..
 import { allResidentDefinitions, definitionOf } from '../simulation/residents'
 import { activePlan, type TownSimulationState } from '../simulation/townSimulation'
 import type { AiLine } from './aiDialogue'
-import { personaOf, placeNames, placeUses, workDescriptions } from './personas'
+import { aiOf, personaOf, placeNames, placeUses, workDescriptions } from './personas'
 import { townFetch } from './townFetch'
 
 /**
@@ -295,6 +295,7 @@ export class ResidentMinds {
     const generation = this.generation
     this.inFlight.add(key)
     void this.post('/api/mind/decide', {
+      ai: aiOf(residentId),
       resident: { id: residentId, name: resident.name, persona: personaOf(residentId) },
       places: this.places(project),
       others: simulation.residents.filter(({ id }) => id !== residentId).map((other) => ({
@@ -338,6 +339,7 @@ export class ResidentMinds {
     const generation = this.generation
     this.inFlight.add(key)
     void this.post('/api/mind/reflect', {
+      ai: aiOf(residentId),
       resident: { id: residentId, name, persona: personaOf(residentId) },
       lifeDay,
       memories: today.slice(-20).map((memory) => clip(`${memory.clock} ${memory.text}`, 80)),
@@ -369,6 +371,7 @@ export class ResidentMinds {
     const generation = this.generation
     this.inFlight.add(key)
     void this.post('/api/mind/plan', {
+      ai: aiOf(residentId),
       resident: { id: residentId, name: resident.name, persona: personaOf(residentId), work: workDescriptions[residentId] ?? '' },
       places,
       others: simulation.residents.filter(({ id }) => id !== residentId).map(({ id, name }) => ({ id, name, persona: personaOf(id) })),

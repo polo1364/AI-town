@@ -18,6 +18,8 @@ export interface NewsItem {
   heard: Record<string, { from: string; at: number }>
   /** 消息說的是哪位居民（例如新搬來的鄰居）。 */
   aboutId?: string
+  /** 壞心眼的人編出來的謠言（說的是 aboutId 那個人的壞話）。 */
+  rumor?: boolean
 }
 
 export interface NewsState {
@@ -47,7 +49,7 @@ export function newsKnownBy(state: Pick<NewsState, 'news'>, residentId: string, 
 }
 
 /** 新增一則消息（會直接修改傳入的狀態，呼叫端負責先複製）。 */
-export function createNews(state: NewsState, input: { text: string; sceneId?: string | null; at?: number | null; origin: string; tellIds: readonly string[]; aboutId?: string }): NewsItem | null {
+export function createNews(state: NewsState, input: { text: string; sceneId?: string | null; at?: number | null; origin: string; tellIds: readonly string[]; aboutId?: string; rumor?: boolean }): NewsItem | null {
   const text = cleanNewsText(input.text)
   if (!text || (!input.tellIds.length && input.origin !== BOARD_ORIGIN)) return null
   state.newsSeq += 1
@@ -56,6 +58,7 @@ export function createNews(state: NewsState, input: { text: string; sceneId?: st
     id: state.newsSeq, text, sceneId: input.sceneId ?? null, at: input.at ?? null,
     origin: input.origin, createdAt: state.timeMinutes, heard,
     ...(input.aboutId ? { aboutId: input.aboutId } : {}),
+    ...(input.rumor ? { rumor: true } : {}),
   }
   state.news = [...state.news.filter((other) => isFresh(other, state.timeMinutes)), item].slice(-NEWS_LIMIT)
   return item

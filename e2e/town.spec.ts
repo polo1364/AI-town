@@ -214,6 +214,8 @@ test('with Claude connected, chats use AI-written lines in bubbles and the journ
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   await expect(page.locator('.town-journal')).toContainText('AI台詞：', { timeout: 100000 })
   expect(requests).toBeGreaterThan(0)
+  // 聊天可能在屋裡：點這則動態跟著說話的人，畫面才會切到他們聊天的地方。
+  await page.locator('.town-today button', { hasText: 'AI台詞：' }).first().click()
   // 泡泡掛在居民的畫布節點上；聊天的一方頭上會出現 AI 台詞。
   await expect.poll(() => page.evaluate(() => {
     const konva = (window as unknown as { Konva: { stages: Array<{ find(selector: string): Array<{ getAttr(name: string): unknown }> }> } }).Konva
@@ -296,7 +298,8 @@ test('a whisper spreads from resident to resident, even without an API key', asy
   await expect(item).toContainText('下午三點廣場有市集')
   await expect(item).toContainText('你悄悄告訴的')
   await expect(item).toContainText('15:00')
-  await expect(page.locator('.town-journal')).toContainText('你悄悄告訴小夏：「下午三點廣場有市集」')
+  // 悄悄話可能剛好成了今日頭條（頭條不在下面的列表重複），所以看整個今日動態欄。
+  await expect(page.locator('.town-today')).toContainText('你悄悄告訴小夏：「下午三點廣場有市集」')
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   await expect(item).toContainText(/[2-6] 人知道/, { timeout: 120000 })
@@ -500,6 +503,9 @@ test('a new game lets every resident get a personality and ends with a town endi
   await expect(dialog.getByLabel('小琳的性格', { exact: true })).toHaveValue('original')
   await dialog.getByRole('button', { name: '🎲 全部隨機' }).click()
   await expect(dialog.getByLabel('小琳的性格', { exact: true })).not.toHaveValue('original')
+  // 一種性格一場只給一個人：隨機時別人抽到急性子，就先讓那個人換回原本的個性。
+  const holder = await dialog.locator('select').evaluateAll((selects) => (selects as HTMLSelectElement[]).find((select) => select.value === 'hothead')?.getAttribute('aria-label') ?? null)
+  if (holder && holder !== '阿辰的性格') await dialog.getByLabel(holder, { exact: true }).selectOption('original')
   await dialog.getByLabel('阿辰的性格', { exact: true }).selectOption('hothead')
   await dialog.getByRole('radio', { name: '3 天' }).click()
   await dialog.getByRole('button', { name: '開始新遊戲' }).click()

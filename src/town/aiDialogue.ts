@@ -1,7 +1,7 @@
 import { friendshipLabel, friendshipOf, pairKey } from '../simulation/interactions'
 import { townSituation } from '../simulation/incidents'
 import type { TownSimulationState } from '../simulation/townSimulation'
-import { personaOf, placeNames } from './personas'
+import { aiOf, personaOf, placeNames } from './personas'
 import { townFetch } from './townFetch'
 
 /**
@@ -164,6 +164,8 @@ export class AiDialogueDirector {
       .map(({ text }) => text.slice(0, 80))
     const body = {
       speakers: [first, second].map(({ id, name }) => ({ id, name, persona: personaOf(id) })),
+      // 兩位各自的 AI：不同家時，每家只替自己的居民說話。
+      ais: [aiOf(first.id), aiOf(second.id)],
       place: placeNames[first.sceneId] ?? '小鎮',
       time: clock(simulation.timeMinutes),
       topic: (first.interaction?.topic ?? '閒聊').slice(0, 16),

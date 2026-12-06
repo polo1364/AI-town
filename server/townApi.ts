@@ -31,6 +31,7 @@ export function createTownApi(options: TownApiOptions) {
     // 金鑰在使用者資料夾也存一份：專案資料夾重建後不用再貼一次。
     keyBackupDir: options.keyBackupDir === undefined ? join(homedir(), '.ai-town') : options.keyBackupDir ?? undefined,
     envApiKey: processEnv.ANTHROPIC_API_KEY || undefined,
+    envDeepSeekKey: processEnv.DEEPSEEK_API_KEY || undefined,
     authToken: env.ANTHROPIC_AUTH_TOKEN || undefined,
     hasLogin: Boolean(env.ANTHROPIC_PROFILE || existsSync(join(homedir(), '.config', 'anthropic'))),
   })

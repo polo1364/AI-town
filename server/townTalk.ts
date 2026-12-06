@@ -1,5 +1,6 @@
 import { z } from 'zod/v4'
-import { createClaudeCaller, type CallFailure, type ClaudeCallerOptions } from './claude.ts'
+import { createAiRouter, type AiRouterOptions } from './aiRouter.ts'
+import type { CallFailure } from './claude.ts'
 
 /**
  * 本機轉接端點：瀏覽器把「誰和誰、在哪、聊什麼」送到 /api/talk，
@@ -32,6 +33,8 @@ export const talkRequestSchema = z.object({
   weather: z.string().max(40).optional(),
   /** 小鎮此刻正在處理的事件（可省略），例如「花房的廚房冒出濃煙」。 */
   alert: z.string().max(40).optional(),
+  /** 兩位各自由哪一家 AI 負責（可省略，省略就是 Claude）。 */
+  ais: z.tuple([z.enum(['claude', 'deepseek']), z.enum(['claude', 'deepseek'])]).optional(),
 })
 export type TalkRequest = z.infer<typeof talkRequestSchema>
 
@@ -55,6 +58,17 @@ export const TALK_SYSTEM = [
   '- 話題方向只是參考，可以依地點、時段和最近發生的事自然延伸；交情越好，語氣越親近。',
   '- 不要提到遊戲、模擬、AI 或任何現實世界的品牌與真人。',
 ].join('\n')
+
+/** 兩位由不同的 AI 負責時：每家只替自己的居民說話，看得到對方剛剛說了什麼，但不會替對方寫台詞。 */
+export const TALK_TURN_SYSTEM = [
+  '你在扮演一座溫馨小鎮裡的一位居民，正在和鄰居閒聊。',
+  '每次會拿到兩位居民的資料、地點、時間、交情、話題方向和最近發生的事；你只負責其中一位，只寫他「這一次」說出口的一句話。',
+  '- 使用台灣慣用的繁體中文口語，語氣自然、溫暖，符合自己的個性。',
+  `- 一句話，不超過 ${MAX_LINE_LENGTH - 8} 個字，不要旁白、動作描寫、引號或名字前綴。`,
+  '- 不要替對方說話，也不要提到遊戲、模擬、AI 或任何現實世界的品牌與真人。',
+].join('\n')
+
+const turnSchema = z.object({ line: z.string() })
 
 export function buildTalkPrompt(request: TalkRequest): string {
   const [a, b] = request.speakers
@@ -81,15 +95,36 @@ export function normalizeLines(request: TalkRequest, lines: { speaker: 'A' | 'B'
     .map((line) => ({ ...line, text: [...line.text].length > MAX_LINE_LENGTH ? `${[...line.text].slice(0, MAX_LINE_LENGTH - 1).join('')}…` : line.text }))
 }
 
-export interface TalkServiceOptions extends Omit<ClaudeCallerOptions, 'requestsPerMinute' | 'maxInFlight'> {
+export interface TalkServiceOptions extends Omit<AiRouterOptions, 'requestsPerMinute' | 'maxInFlight'> {
   requestsPerMinute?: number
   maxInFlight?: number
 }
 
 export function createTalkService(options: TalkServiceOptions) {
-  const caller = createClaudeCaller({ requestsPerMinute: REQUESTS_PER_MINUTE, maxInFlight: MAX_IN_FLIGHT, ...options })
+  const router = createAiRouter({ requestsPerMinute: REQUESTS_PER_MINUTE, maxInFlight: MAX_IN_FLIGHT, ...options })
+
+  /** A 和 B 由不同的 AI 負責：A 的 AI 寫 A 開口的那句，B 的 AI 看了再寫 B 的回答。 */
+  async function duet(request: TalkRequest, first: 'claude' | 'deepseek', second: 'claude' | 'deepseek'): Promise<TalkResult> {
+    const [a, b] = request.speakers
+    const turn = (provider: 'claude' | 'deepseek', prompt: string) => router.call(provider, {
+      model: TALK_MODEL, effort: 'low', schema: turnSchema, system: TALK_TURN_SYSTEM, prompt,
+      accept: (value) => value.line.trim() ? value : null,
+    })
+    const base = buildTalkPrompt(request)
+    const opening = await turn(first, `${base}\n\n你是 A（${a.name}）。請寫 A 先開口的第一句。`)
+    if (!opening.ok) return opening
+    const answer = await turn(second, `${base}\n\nA（${a.name}）剛剛說：「${opening.value.line}」\n你是 B（${b.name}）。請寫 B 的回答。`)
+    if (!answer.ok) return answer
+    const lines = normalizeLines(request, [{ speaker: 'A', text: opening.value.line }, { speaker: 'B', text: answer.value.line }])
+    if (lines.length < 2) return { ok: false, status: 502, reason: 'invalid' }
+    return { ok: true, lines, usage: { input: opening.usage.input + answer.usage.input, output: opening.usage.output + answer.usage.output } }
+  }
+
   async function talk(request: TalkRequest): Promise<TalkResult> {
-    const result = await caller.call({
+    const [wantA, wantB] = request.ais ?? ['claude', 'claude']
+    const first = router.pick(wantA), second = router.pick(wantB)
+    if (first && second && first !== second) return duet(request, first, second)
+    const result = await router.call(first ?? wantA, {
       model: TALK_MODEL,
       // 小鎮閒聊不需要深思，低 effort 讓泡泡更快出現。
       effort: 'low',
@@ -101,7 +136,7 @@ export function createTalkService(options: TalkServiceOptions) {
     if (!result.ok) return result
     return { ok: true, lines: normalizeLines(request, result.value.lines), usage: result.usage }
   }
-  const status = () => ({ enabled: caller.usable(), model: caller.model() ?? TALK_MODEL, ...caller.stats() })
+  const status = () => ({ enabled: router.usable(), model: router.model('claude') ?? TALK_MODEL, providers: router.providers(), ...router.stats() })
   return { talk, status }
 }
 

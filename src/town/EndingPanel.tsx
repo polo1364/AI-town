@@ -19,6 +19,7 @@ export function EndingPanel({ simulation, onContinue, onNewGame }: { simulation:
     metrics.mostChats && { label: '最愛聊天', text: nameOf(metrics.mostChats.id), note: `聊了 ${metrics.mostChats.count} 次` },
     metrics.mostQuarrels && { label: '最常吵架', text: nameOf(metrics.mostQuarrels.id), note: `吵了 ${metrics.mostQuarrels.count} 次` },
     metrics.mostTold && { label: '最會傳消息', text: nameOf(metrics.mostTold.id), note: `傳了 ${metrics.mostTold.count} 則` },
+    metrics.mostSchemes && { label: '最會使壞', text: nameOf(metrics.mostSchemes.id), note: `使壞 ${metrics.mostSchemes.count} 次` },
     metrics.worstPair && metrics.worstPair.value < 20 && { label: '最合不來', text: `${nameOf(metrics.worstPair.ids[0])} 和 ${nameOf(metrics.worstPair.ids[1])}`, note: `交情 ${metrics.worstPair.value}` },
     metrics.loneliest && { label: '最孤單', text: nameOf(metrics.loneliest.id), note: `最好的朋友交情只有 ${metrics.loneliest.best}` },
   ].filter(Boolean) as Array<{ label: string; text: string; note: string }>

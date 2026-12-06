@@ -21,6 +21,8 @@ export interface Traits {
   diligence: number
   /** 戀家：越高在家待得越久、出門拜訪越短。 */
   homebody: number
+  /** 壞心眼：越高越會造謠、惡作劇、順手牽羊（0 是一般人；負的是特別善良）。 */
+  malice: number
 }
 
 export interface Personality {
@@ -38,14 +40,19 @@ export interface Personality {
   thoughts: readonly string[]
 }
 
-export const NEUTRAL_TRAITS: Readonly<Traits> = { social: 0, warmth: 0, temper: 0, gossip: 0, energy: 0, diligence: 0, homebody: 0 }
+export const NEUTRAL_TRAITS: Readonly<Traits> = { social: 0, warmth: 0, temper: 0, gossip: 0, energy: 0, diligence: 0, homebody: 0, malice: 0 }
 
-const t = (social: number, warmth: number, temper: number, gossip: number, energy: number, diligence: number, homebody: number): Traits =>
-  ({ social, warmth, temper, gossip, energy, diligence, homebody })
+const t = (social: number, warmth: number, temper: number, gossip: number, energy: number, diligence: number, homebody: number, malice = 0): Traits =>
+  ({ social, warmth, temper, gossip, energy, diligence, homebody, malice })
+
+/** 壞心眼的程度（舊存檔沒有這個特質，當成 0）。 */
+export const maliceOf = (traits: Partial<Traits> | undefined) => traits?.malice ?? 0
+/** 這種性格是不是反派。 */
+export const isVillain = (personality: Pick<Personality, 'traits'>) => maliceOf(personality.traits) > 0
 
 /** 可以挑選的性格。 */
 export const PERSONALITIES: readonly Personality[] = [
-  { id: 'sunny', name: '開朗熱心', emoji: '☀️', summary: '笑聲很大，誰有困難都想幫一把。', persona: '開朗熱心，笑聲爽朗，看到人有困難就想幫忙', traits: t(2, 2, -1, 1, 1, 0, -1),
+  { id: 'sunny', name: '開朗熱心', emoji: '☀️', summary: '笑聲很大，誰有困難都想幫一把。', persona: '開朗熱心，笑聲爽朗，看到人有困難就想幫忙', traits: t(2, 2, -1, 1, 1, 0, -1, -1),
     lines: [['今天天氣這麼好，一起去走走吧！', '好呀，被你一說心情都變好了。'], ['有需要幫忙的話儘管說喔！', '謝謝你，有你在真放心。']],
     thoughts: ['今天也要讓大家笑一個。', '不知道誰需要幫忙呢？', '好想找人聊聊天！'] },
   { id: 'shy', name: '害羞內向', emoji: '🌙', summary: '話不多，熟了以後才會慢慢打開心房。', persona: '害羞內向，說話小聲，熟了才會多聊', traits: t(-2, 1, -1, -2, -1, 1, 2),
@@ -63,7 +70,7 @@ export const PERSONALITIES: readonly Personality[] = [
   { id: 'hothead', name: '急性子', emoji: '🔥', summary: '脾氣來得快去得也快，做事風風火火。', persona: '急性子，脾氣來得快去得也快，做事風風火火', traits: t(0, -1, 2, 0, 2, 1, -1),
     lines: [['快點快點，再慢就來不及了！', '別急別急，時間還很多。'], ['這樣做太慢了，我來！', '好好好，交給你。']],
     thoughts: ['為什麼大家動作都這麼慢！', '算了，生氣也沒用。', '衝就對了！'] },
-  { id: 'gentle', name: '溫柔療癒', emoji: '🌸', summary: '說話輕輕的，待在身邊就讓人安心。', persona: '溫柔療癒，說話輕柔，很會安慰人', traits: t(1, 2, -2, -1, 0, 0, 0),
+  { id: 'gentle', name: '溫柔療癒', emoji: '🌸', summary: '說話輕輕的，待在身邊就讓人安心。', persona: '溫柔療癒，說話輕柔，很會安慰人', traits: t(1, 2, -2, -1, 0, 0, 0, -1),
     lines: [['最近累不累？要好好照顧自己喔。', '聽你這麼說，心裡暖暖的。'], ['我泡了花草茶，要不要喝一點？', '好香，謝謝你。']],
     thoughts: ['希望大家今天都過得好。', '有人看起來心情不太好，要不要去問問呢？', '慢慢來也沒關係。'] },
   { id: 'sharp', name: '刀子嘴豆腐心', emoji: '🌶️', summary: '嘴巴很壞，其實比誰都關心別人。', persona: '刀子嘴豆腐心，嘴上不饒人但其實很關心人', traits: t(0, 1, 1, 0, 0, 1, 0),
@@ -81,7 +88,7 @@ export const PERSONALITIES: readonly Personality[] = [
   { id: 'sporty', name: '熱血運動派', emoji: '🏃', summary: '每天早上繞小鎮跑三圈才算開始。', persona: '熱血運動派，精力旺盛，每天晨跑', traits: t(1, 1, 1, 0, 2, 1, -2),
     lines: [['明天早上要不要一起去晨跑？', '幾點？太早的話我爬不起來。'], ['流汗之後吃飯特別香！', '你的精神真的好好。']],
     thoughts: ['身體動起來心情就好！', '今天的步數還不夠。', '找個人來比賽看看吧。'] },
-  { id: 'caretaker', name: '愛操心', emoji: '🧺', summary: '誰沒吃飯、誰沒帶傘，全都記在心上。', persona: '愛操心的照顧者，總擔心別人有沒有吃飽穿暖', traits: t(1, 2, 0, 1, 1, 1, 0),
+  { id: 'caretaker', name: '愛操心', emoji: '🧺', summary: '誰沒吃飯、誰沒帶傘，全都記在心上。', persona: '愛操心的照顧者，總擔心別人有沒有吃飽穿暖', traits: t(1, 2, 0, 1, 1, 1, 0, -1),
     lines: [['你今天有吃早餐嗎？不可以空著肚子喔。', '有啦有啦，你比我媽還擔心。'], ['晚上會變冷，記得多穿一件。', '好，謝謝你提醒。']],
     thoughts: ['大家今天都有好好吃飯嗎？', '那孩子看起來好累，等等送點吃的過去。', '天氣變了，要提醒大家。'] },
   { id: 'calm', name: '冷靜理性', emoji: '🧊', summary: '遇到什麼事都先想清楚再說。', persona: '冷靜理性，凡事先分析再行動，很少慌張', traits: t(-1, 0, -2, -1, 0, 1, 0),
@@ -144,7 +151,7 @@ export const PERSONALITIES: readonly Personality[] = [
   { id: 'tsundere', name: '傲嬌', emoji: '😤', summary: '明明很在意，嘴上偏說不在乎。', persona: '傲嬌，明明在意卻嘴硬說不在乎', traits: t(0, 1, 1, -1, 0, 0, 0),
     lines: [['我才不是特地來找你的，剛好經過而已。', '好好好，剛好經過。'], ['這個……多買了一個，給你。', '謝謝你特地買給我。']],
     thoughts: ['他、他今天怎麼沒來？才不是在等他。', '哼，誰稀罕。', '其實……有點開心。'] },
-  { id: 'volunteer', name: '熱心公益', emoji: '🤝', summary: '小鎮有什麼活動，他總是第一個報名。', persona: '熱心公益，愛幫小鎮辦活動、當志工', traits: t(1, 2, -1, 0, 1, 1, -1),
+  { id: 'volunteer', name: '熱心公益', emoji: '🤝', summary: '小鎮有什麼活動，他總是第一個報名。', persona: '熱心公益，愛幫小鎮辦活動、當志工', traits: t(1, 2, -1, 0, 1, 1, -1, -1),
     lines: [['下週要清理溪邊，你要一起來嗎？', '好啊，算我一個！'], ['我們可以為小鎮做點什麼呢？', '你一說，我也想幫忙了。']],
     thoughts: ['小鎮可以變得更好。', '下一個活動要辦什麼？', '大家一起做事最開心。'] },
   { id: 'showoff', name: '愛炫耀', emoji: '✨', summary: '新東西一定要讓全鎮都看到。', persona: '愛炫耀，有新東西就想讓大家看到', traits: t(2, -1, 0, 1, 1, 0, -1),
@@ -162,7 +169,7 @@ export const PERSONALITIES: readonly Personality[] = [
   { id: 'entrepreneur', name: '創業狂', emoji: '🚀', summary: '腦袋裡有一百個點子，每天都想做新事業。', persona: '滿腦子點子的創業狂，總想做新生意', traits: t(1, 0, 0, 0, 2, 2, -2),
     lines: [['我有個點子：噴泉旁開一間冰淇淋店！', '聽起來不錯，你要找誰合作？'], ['小鎮需要更多新東西！', '你又在想新生意了吧？']],
     thoughts: ['這可以變成一門生意！', '要找誰一起合作呢？', '睡覺太浪費時間了。'] },
-  { id: 'nice', name: '好好先生', emoji: '🙂', summary: '從來不會拒絕別人，也很少生氣。', persona: '好好先生，不會拒絕別人，很少生氣', traits: t(1, 2, -2, 0, 0, 0, 0),
+  { id: 'nice', name: '好好先生', emoji: '🙂', summary: '從來不會拒絕別人，也很少生氣。', persona: '好好先生，不會拒絕別人，很少生氣', traits: t(1, 2, -2, 0, 0, 0, 0, -1),
     lines: [['好啊，都可以，你決定就好。', '你也說說你想要什麼嘛。'], ['沒關係沒關係，我來就好。', '你人真的太好了。']],
     thoughts: ['大家開心就好。', '其實有點累，但還是答應了。', '能幫上忙真好。'] },
   { id: 'stubborn', name: '固執己見', emoji: '🪨', summary: '決定的事誰都改不了，吵架也不退讓。', persona: '固執己見，決定的事誰勸都不改', traits: t(0, -1, 2, 0, 0, 1, 1),
@@ -171,6 +178,86 @@ export const PERSONALITIES: readonly Personality[] = [
   { id: 'romantic', name: '戀愛腦', emoji: '💘', summary: '一天到晚在找喜歡的人，愛情最重要。', persona: '戀愛腦，滿腦子都是愛情和浪漫', traits: t(2, 2, 0, 1, 1, -1, -1),
     lines: [['你覺得咖啡館的那個人怎麼樣？', '你又喜歡上誰了？'], ['今天的夕陽好適合告白喔。', '你是要跟誰告白啦？']],
     thoughts: ['好想談一場戀愛。', '剛剛那個笑容是不是對我笑的？', '命中注定的人在哪裡呢？'] },
+  { id: 'inventor', name: '發明狂', emoji: '🔧', summary: '家裡堆滿零件，三天兩頭就有新發明。', persona: '發明狂，滿腦子奇怪的機關和點子，愛拆東西', traits: t(0, 0, 0, 0, 1, 2, 1),
+    lines: [['我做了一台會自己澆花的機器！', '上次那台把花房淹了耶。'], ['你家有沒有不要的齒輪？', '你又要做什麼了？']],
+    thoughts: ['這個螺絲好像裝反了。', '要是能讓噴泉自己唱歌就好了。', '失敗是發明之母！'] },
+  { id: 'animal', name: '動物控', emoji: '🐾', summary: '看到貓狗鳥就走不動，口袋裡永遠有飼料。', persona: '超愛動物，看到小動物就走不動，說話很溫柔', traits: t(1, 2, -1, 0, 1, 0, 0, -1),
+    lines: [['你有看到廣場那隻橘貓嗎？好胖好可愛！', '牠是不是又被大家餵胖了？'], ['湖邊的鴨子今天排成一排在散步。', '好想去看！']],
+    thoughts: ['今天會遇到幾隻貓呢？', '那隻鴿子好像受傷了……', '動物不會說謊。'] },
+  { id: 'cleanfreak', name: '潔癖', emoji: '🧼', summary: '看到灰塵就想擦，口袋裡永遠有酒精。', persona: '有潔癖，很愛乾淨，看到髒亂就受不了', traits: t(-1, 0, 1, 0, 0, 2, 1),
+    lines: [['你鞋底有泥巴，進來前先擦一下好嗎？', '好啦好啦，我擦。'], ['這張椅子我剛擦過三次了。', '……你好辛苦。']],
+    thoughts: ['那邊的地上有一片葉子。', '洗手洗兩次才安心。', '整齊的房間讓人心情好。'] },
+  { id: 'scaredy', name: '膽小鬼', emoji: '🐭', summary: '打雷會躲、怕黑怕蟲，卻總是第一個發現怪事。', persona: '膽子很小，怕黑怕打雷，容易大驚小怪', traits: t(-1, 1, -1, 1, -1, 0, 2, -1),
+    lines: [['剛剛那個聲音是什麼？你有聽到嗎？', '那只是風吹窗戶啦。'], ['晚上可以陪我走回家嗎？', '好啦，我送你。']],
+    thoughts: ['天黑之前一定要回家。', '那個影子是不是在動？', '有人陪就不怕了。'] },
+  { id: 'leader', name: '天生領袖', emoji: '🦁', summary: '有事大家都會看向他，他也很樂意帶頭。', persona: '天生的領袖，有主見又可靠，遇事會帶頭安排', traits: t(2, 1, 0, 0, 1, 2, -1),
+    lines: [['這件事我來安排，大家分工就好。', '有你在就放心了。'], ['小鎮祭典今年要辦得更熱鬧！', '你說怎麼做我們就跟。']],
+    thoughts: ['大家需要一個方向。', '這件事交給我。', '帶頭的人不能先倒下。'] },
+  { id: 'peacemaker', name: '和事佬', emoji: '🕊️', summary: '哪裡有人吵架，他就會出現在哪裡打圓場。', persona: '和事佬，最怕大家吵架，總想讓每個人和好', traits: t(1, 2, -2, 0, 0, 0, 0, -2),
+    lines: [['你們別吵了，各退一步好不好？', '……好吧，看在你的面子上。'], ['大家和和氣氣的最好了。', '有你在真的吵不起來。']],
+    thoughts: ['希望今天大家都不要吵架。', '他們兩個好像有心結，要不要去勸勸？', '和氣生財嘛。'] },
+  { id: 'detective', name: '偵探迷', emoji: '🔍', summary: '什麼小事都要推理一番，覺得鎮上處處是謎團。', persona: '偵探迷，愛推理，對小鎮的怪事特別敏感', traits: t(0, 0, 0, 1, 1, 1, 0, -1),
+    lines: [['你鞋上有紅土，剛去過松風山對吧？', '你怎麼知道？！'], ['昨天雜貨鋪少了一顆蘋果，我已經有線索了。', '……可能只是有人吃掉了啦。']],
+    thoughts: ['真相只有一個。', '這件事背後一定有人搞鬼。', '線索都在細節裡。'] },
+  { id: 'stargazer', name: '觀星迷', emoji: '🔭', summary: '白天在補眠，晚上抱著望遠鏡看星星。', persona: '熱愛觀星，說話慢慢的，晚上最有精神', traits: t(-1, 1, -1, -1, -1, 0, 1),
+    lines: [['今晚有流星雨，要不要一起去山上看？', '好啊，我帶熱可可！'], ['那顆最亮的不是星星，是金星喔。', '原來如此，好厲害。']],
+    thoughts: ['今晚雲會不會散開呢？', '宇宙好大，煩惱好小。', '星星的光是很久以前發出來的。'] },
+  // ── 極端性格：特質拉到最滿，行為也很極端。──
+  { id: 'pushover', name: '爛好人', emoji: '🥺', summary: '誰拜託都說好，被占便宜也笑笑的，連壞人都幫。', persona: '爛好人，不懂拒絕，被占便宜也不生氣，連壞人都想幫', traits: t(1, 2, -2, 0, 0, 1, 0, -2),
+    lines: [['好啊好啊，我幫你，沒關係的！', '……你自己的事不是還沒做完嗎？'], ['他一定不是故意的啦，原諒他吧。', '你也太好說話了吧。'], ['錢借你沒問題，什麼時候還都可以。', '你這樣會被大家吃得死死的耶。']],
+    thoughts: ['又答應了別人，今天的事做不完了……', '拒絕別人好難喔。', '大家開心的話，吃點虧也沒關係。'] },
+  { id: 'saint', name: '聖母心', emoji: '😇', summary: '相信每個人心裡都有善良，再壞的人都想感化。', persona: '聖母心，相信人性本善，總想原諒和感化壞人', traits: t(1, 2, -2, -1, 1, 1, -1, -2),
+    lines: [['每個人都有苦衷，我們要多體諒他。', '可是他真的做了很過分的事耶。'], ['我相信他只是還沒遇到對他好的人。', '你真的好善良……也好天真。'], ['我替他向你道歉，請再給他一次機會。', '為什麼是你道歉啊？']],
+    thoughts: ['再壞的人，心裡也有柔軟的地方。', '要怎麼做才能讓他變好呢？', '原諒別人，自己也會比較輕鬆。'] },
+  { id: 'volcano', name: '火山爆發', emoji: '🌋', summary: '一點小事就能氣到冒煙，全鎮都聽過他罵人。', persona: '脾氣極度暴躁，一點小事就大發雷霆，罵人聲音全鎮都聽得到', traits: t(1, -2, 2, 0, 2, 0, -1),
+    lines: [['你再說一次看看？！', '好好好，我什麼都沒說！'], ['誰把垃圾丟在我家門口的！給我出來！', '冷靜一點，可能是風吹過來的。']],
+    thoughts: ['氣死我了！', '為什麼大家都要惹我生氣！', '……剛剛是不是太兇了。'] },
+  { id: 'hermit', name: '隱士', emoji: '🏚️', summary: '幾乎不出門，一個月講不到十句話。', persona: '極度孤僻的隱士，幾乎不出門也不和人說話', traits: t(-2, -1, 0, -2, -2, 0, 2),
+    lines: [['……', '呃，那我先走了。'], ['不要來吵我。', '好、好的。']],
+    thoughts: ['外面好吵。', '今天也不出門了。', '一個人最安靜。'] },
+  { id: 'hyper', name: '停不下來', emoji: '⚡', summary: '一分鐘都坐不住，一天跑遍全鎮三次。', persona: '精力過剩停不下來，說話很快，一天到晚到處跑', traits: t(2, 1, 0, 1, 2, -2, -2),
+    lines: [['走走走！先去湖邊再去山上再去市集！', '等等，我才剛坐下耶！'], ['我今天已經跑了全鎮三圈了！', '你到底哪來的精神？']],
+    thoughts: ['下一站要去哪裡？', '坐著好無聊！', '還有好多地方沒去！'] },
+  { id: 'drama', name: '戲精', emoji: '🎬', summary: '芝麻小事也能演成八點檔，眼淚說來就來。', persona: '戲精，誇張又愛演，小事也能哭天搶地', traits: t(2, 0, 1, 2, 1, -1, -1),
+    lines: [['天啊！我的人生完蛋了！……我的冰淇淋掉了。', '只是冰淇淋而已啦。'], ['你根本不懂我的痛！', '……你是說今天下雨嗎？']],
+    thoughts: ['全世界都在跟我作對！', '這一幕值得一座獎盃。', '大家有沒有在看我？'] },
+  { id: 'glass', name: '玻璃心', emoji: '💔', summary: '一句玩笑話就能讓他難過一整天。', persona: '玻璃心，非常敏感，一句話就會受傷難過很久', traits: t(-1, 1, 1, 0, -1, 0, 2),
+    lines: [['你剛剛是不是在笑我？', '沒有啦，我在笑別的事。'], ['大家是不是都不喜歡我……', '怎麼會呢，大家都很喜歡你。']],
+    thoughts: ['他剛剛那句話是什麼意思……', '好想躲起來。', '是不是我做錯了什麼？'] },
+  { id: 'control', name: '控制狂', emoji: '📋', summary: '每件事都要照他的計畫走，別人插手就不行。', persona: '控制狂，凡事都要照自己的規矩和計畫走', traits: t(1, -1, 2, 0, 1, 2, 0),
+    lines: [['長椅要照顏色排好，誰亂坐的？', '……只是坐一下而已。'], ['明天的行程我已經幫你排好了。', '我又沒拜託你！']],
+    thoughts: ['事情一定要照計畫走。', '交給別人我不放心。', '為什麼大家都不照規矩來？'] },
+  { id: 'paranoid', name: '被害妄想', emoji: '🕵️', summary: '覺得全鎮都在監視他，連鴿子都是間諜。', persona: '嚴重被害妄想，覺得大家都在害他、監視他', traits: t(-2, -2, 1, 1, 0, 0, 2),
+    lines: [['那隻鴿子一直在看我，牠是間諜。', '……牠只是在找麵包屑。'], ['你是不是派來監視我的？', '我只是路過！']],
+    thoughts: ['他們一定在密謀什麼。', '門要鎖三道才安全。', '誰都不能相信。'] },
+  // ── 反派性格：壞心眼（malice）高的人會造謠、惡作劇、順手牽羊。被抓到的話，大家就不太想理他了。──
+  { id: 'schemer', name: '心機算計', emoji: '🦊', summary: '笑咪咪的，心裡卻在打算盤，最會挑撥離間。', persona: '心機很重的算計者，表面親切，私底下愛挑撥離間、說人壞話', traits: t(1, -1, 0, 1, 0, 1, 0, 2),
+    lines: [['你知道嗎？大家其實都在背後說你呢。', '……真的嗎？誰說的？'], ['這件事你知我知，可別說出去喔。', '好、好啦……'], ['我是為你好才告訴你的。', '你突然這麼關心我，好奇怪。']],
+    thoughts: ['讓他們吵起來，事情就好辦了。', '笑一個，誰也看不出我在想什麼。', '下一步棋該怎麼走呢？'] },
+  { id: 'bully', name: '惡霸', emoji: '👊', summary: '仗著塊頭大到處找麻煩，大家見了都繞路。', persona: '愛欺負人的惡霸，說話很衝，喜歡找人麻煩', traits: t(1, -2, 2, 0, 1, -1, -1, 2),
+    lines: [['喂！這張長椅是我的，滾開。', '……好啦，我坐別的地方。'], ['看什麼看？沒看過帥哥喔？', '沒、沒有啦。'], ['錢借我一下，下次還你。', '你上次借的還沒還耶……']],
+    thoughts: ['今天要找誰麻煩呢？', '大家都怕我，嘿嘿。', '……其實也沒人想跟我玩。'] },
+  { id: 'trickster', name: '惡作劇鬼', emoji: '😈', summary: '把別人的招牌倒過來掛，還在一旁偷笑。', persona: '愛惡作劇的搗蛋鬼，整人是人生最大樂趣', traits: t(2, 0, 0, 1, 2, -1, -2, 1),
+    lines: [['你背後有一隻蟲！……騙你的啦哈哈！', '你很無聊耶！'], ['我在噴泉裡放了泡泡粉，等著看吧。', '你又要整誰了？']],
+    thoughts: ['嘿嘿，今天要整誰呢？', '看到大家嚇一跳的表情最好玩了。', '不會被抓到的啦。'] },
+  { id: 'liar', name: '謊話連篇', emoji: '🎭', summary: '十句話裡有八句是編的，剩下兩句也很可疑。', persona: '滿口謊話，愛編故事誇大事情，說謊不眨眼', traits: t(1, 0, 0, 2, 0, -1, 0, 2),
+    lines: [['我昨天在山上看到一隻熊，被我一拳打跑了。', '……真的假的啦。'], ['我其實是外國王子，只是隱姓埋名。', '上禮拜你說你是太空人耶。']],
+    thoughts: ['再編得像一點就沒人懷疑了。', '說真話太無聊了。', '剛剛那個謊有沒有圓過去？'] },
+  { id: 'sticky', name: '手腳不乾淨', emoji: '🧤', summary: '看到喜歡的東西就忍不住伸手，還裝作沒事。', persona: '手腳不乾淨，常順手拿走別人的東西，被問起就裝傻', traits: t(-1, -1, 0, -1, 1, -1, 0, 2),
+    lines: [['咦，這個是誰的？沒人要的話我就帶走囉。', '那是我的耶！'], ['我什麼都沒拿，你看我的手是空的。', '那你口袋怎麼鼓鼓的？']],
+    thoughts: ['那個看起來不錯……', '沒人在看吧？', '拿一點點應該沒人發現。'] },
+  { id: 'jealous', name: '善妒記仇', emoji: '🐍', summary: '見不得別人好，一點小事能記十年。', persona: '善妒又記仇，見不得別人比自己好，常酸言酸語', traits: t(0, -1, 1, 1, 0, 0, 1, 1),
+    lines: [['他有什麼好的？大家幹嘛都喜歡他。', '你是不是有點吃醋？'], ['上次那件事，我可還記得喔。', '那都多久以前了……']],
+    thoughts: ['憑什麼大家都對他那麼好？', '這筆帳我記下了。', '總有一天要讓他好看。'] },
+  { id: 'greedy', name: '奸商', emoji: '💰', summary: '什麼都能賣，什麼都要賺，偷斤減兩是家常便飯。', persona: '貪財的奸商，滿腦子賺錢，常偷斤減兩、哄抬價錢', traits: t(1, -1, 0, 0, 1, 2, 0, 1),
+    lines: [['這可是限量品，今天不買明天就漲價。', '你上週也這樣說。'], ['朋友價，算你貴一點就好。', '朋友價怎麼是貴一點？']],
+    thoughts: ['今天又能賺多少呢？', '便宜買、貴貴賣，這就是生意。', '人情是人情，錢是錢。'] },
+  { id: 'twofaced', name: '兩面人', emoji: '🎎', summary: '當面甜言蜜語，轉頭就把你說得一文不值。', persona: '兩面人，當面很甜很熱情，背後卻到處說人壞話', traits: t(2, 1, 0, 2, 1, 0, -1, 2),
+    lines: [['你今天好漂亮喔，我最喜歡你了！', '謝謝你，你嘴好甜。'], ['我們是最好的朋友對吧？', '當、當然啊。']],
+    thoughts: ['剛剛那個人真討厭，下次見面再對他笑吧。', '這件事拿去跟別人說一定很精采。', '大家都以為我很好相處。'] },
+  { id: 'selfish', name: '冷血自私', emoji: '🥶', summary: '只在乎自己，別人有困難也不會多看一眼。', persona: '冷漠自私，只顧自己的利益，對別人的事漠不關心', traits: t(-1, -2, 0, -1, 0, 1, 1, 1),
+    lines: [['你的事跟我有什麼關係？', '……我只是想跟你打個招呼。'], ['要我幫忙？有什麼好處？', '算了，我找別人。']],
+    thoughts: ['別人的死活跟我無關。', '對自己好一點就夠了。', '為什麼要幫別人？'] },
 ]
 
 /** 原本就有的居民各自的「原本的個性」（第一次打開小鎮用的就是這些）。 */
@@ -214,6 +301,18 @@ export const ORIGINAL_PERSONALITIES: Readonly<Record<string, Personality>> = {
     [['最近腳踏車記得上鎖喔。', '好，我回去就鎖上。']], ['今天小鎮平安嗎？', '失物招領架又多了一把傘。']),
   yong: original('力氣大、笑聲大，熱心又怕大家忘了關瓦斯', '湖畔消防局的消防員。', t(2, 2, 0, 1, 2, 1, -1),
     [['出門前瓦斯關了沒？', '關了關了，你放心！']], ['裝備都檢查好了。', '希望今天也不用出勤。']),
+  hu: original('笑咪咪的古董商，心機很重，愛挑撥離間、偶爾賣假貨', '在市集街擺古董攤，笑裡藏刀的生意人。', t(1, -1, 0, 1, 0, 1, 0, 2),
+    [['這只花瓶是清朝的，算你便宜一點。', '……底下怎麼印著「晨光小鎮製」？'], ['聽說有人在背後說你壞話喔，我是為你好才講。', '真的嗎？是誰？']],
+    ['今天又能騙到幾個人呢？', '讓他們互相猜疑，我就有生意做。', '古董的價值，全看我怎麼說。']),
+  bao: original('遊手好閒的惡霸，說話很衝，愛找人麻煩', '整天在廣場晃來晃去、到處找麻煩的大塊頭。', t(1, -2, 2, 0, 1, -2, -1, 2),
+    [['喂！這張長椅是我的。', '好啦好啦，讓給你。'], ['你的點心看起來很好吃，分我一半。', '……我自己也還沒吃耶。']],
+    ['好無聊，找個人來欺負一下。', '大家看到我都繞路走，哼。', '……其實有點想要朋友。']),
+  wei: original('兩面人網紅，當面甜甜的，背後愛造謠搏版面', '到處拍照打卡的部落客，最愛「爆料」。', t(2, 1, 0, 2, 1, 0, -1, 2),
+    [['來，一起拍一張！你今天好上相喔！', '好啊，記得把我拍瘦一點。'], ['我的新文章你看了嗎？超多人按讚！', '你這篇寫的是真的嗎？']],
+    ['這個畫面一定會爆紅。', '真相不重要，點閱率才重要。', '下一篇要爆誰的料呢？']),
+  mi: original('善良體貼的甜點師，總是多做一份分給大家', '在咖啡館做甜點的溫柔甜點師。', t(1, 2, -1, 0, 0, 1, 0, -2),
+    [['我烤了檸檬塔，多的一份給你！', '哇，你人真好！'], ['不開心的時候，吃點甜的就會好一點。', '謝謝你，心情好多了。']],
+    ['今天要做什麼甜點呢？', '希望吃到的人都能笑一下。', '奶油要打到剛剛好的硬度。']),
 }
 
 const byId = new Map(PERSONALITIES.map((personality) => [personality.id, personality]))
@@ -229,16 +328,31 @@ export function personalityFor(residentId: string, personalityId: string | undef
 
 export const isPersonalityId = (id: unknown): id is string => typeof id === 'string' && (id === ORIGINAL_PERSONALITY_ID || byId.has(id))
 
-/** 一鍵隨機：每個人挑一種不同的性格（人比性格多時才會重複）。 */
+/** 一鍵隨機：每個人挑一種不同的性格（一場遊戲裡同一種性格只給一個人；萬一人比性格多，多的人用原本的個性）。 */
 export function randomPersonalities(residentIds: readonly string[], random: () => number = Math.random): Record<string, string> {
   const pool = PERSONALITIES.map(({ id }) => id)
   const result: Record<string, string> = {}
   for (const residentId of residentIds) {
-    if (!pool.length) pool.push(...PERSONALITIES.map(({ id }) => id))
+    if (!pool.length) { result[residentId] = ORIGINAL_PERSONALITY_ID; continue }
     const index = Math.floor(random() * pool.length) % pool.length
     result[residentId] = pool.splice(index, 1)[0]
   }
   return result
+}
+
+/**
+ * 一場遊戲裡，每一種性格只會出現在一位居民身上：照順序看，後面撞到同一種性格的人改回原本的個性。
+ * （「原本的個性」每個人都不一樣，不算重複。）
+ */
+export function uniquePersonalities(residentIds: readonly string[], chosen: Readonly<Record<string, string | undefined>>): Record<string, string> {
+  const taken = new Set<string>()
+  return Object.fromEntries(residentIds.map((id) => {
+    const choice = chosen[id] ?? ORIGINAL_PERSONALITY_ID
+    if (choice === ORIGINAL_PERSONALITY_ID) return [id, choice]
+    if (taken.has(choice)) return [id, ORIGINAL_PERSONALITY_ID]
+    taken.add(choice)
+    return [id, choice]
+  }))
 }
 
 export function traitsFrom(residentIds: readonly string[], personalities: Readonly<Record<string, string>>): Record<string, Traits> {
@@ -247,7 +361,7 @@ export function traitsFrom(residentIds: readonly string[], personalities: Readon
 
 const traitWords: Record<keyof Traits, [string, string]> = {
   social: ['外向', '內向'], warmth: ['親切', '冷淡'], temper: ['易怒', '好脾氣'], gossip: ['愛傳話', '守口如瓶'],
-  energy: ['精力充沛', '慢吞吞'], diligence: ['勤奮', '散漫'], homebody: ['戀家', '愛往外跑'],
+  energy: ['精力充沛', '慢吞吞'], diligence: ['勤奮', '散漫'], homebody: ['戀家', '愛往外跑'], malice: ['壞心眼', '心地善良'],
 }
 
 /** 卡片上的特質小標籤：挑最明顯的幾個（例如「外向」「易怒」）。 */

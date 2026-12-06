@@ -96,7 +96,9 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       // 和別人站在同一格時往旁邊挪一點（慢慢滑過去，不會突然跳）。
       const crowdTarget = crowdOffset(currentResident.id, pose, poseCache, (id) => motionSnapshot.current.residents.has(id), width * 0.8)
       const crowdBefore = crowdRef.current
-      crowdRef.current = Math.abs(crowdTarget - crowdBefore) < 0.3 ? crowdTarget : crowdBefore + (crowdTarget - crowdBefore) * 0.18
+      // 暫停時畫面整個停住，連挪位置也等繼續後再滑；剛畫出來時直接站到挪好的位置。
+      if (!previous) crowdRef.current = crowdTarget
+      else if (currentClock.running) crowdRef.current = Math.abs(crowdTarget - crowdBefore) < 0.3 ? crowdTarget : crowdBefore + (crowdTarget - crowdBefore) * 0.18
       if (previous && crowdRef.current === crowdBefore && !stoppedRowing && previous.position.x === pose.position.x && previous.position.y === pose.position.y
         && previous.frame === pose.frame && previous.facing === pose.facing && previous.walking === pose.walking
         && group.getAttr('motionPaused') === !currentClock.running

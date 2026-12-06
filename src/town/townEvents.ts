@@ -18,17 +18,17 @@ export const EVENT_LIMIT = 300
 
 export const kindIcons: Record<TownEvent['kind'], string> = {
   chat: '💬', greet: '👋', service: '🛍️', quarrel: '💢', thought: '💭', decision: '🔀', impulse: '✨',
-  news: '📰', board: '📌', move: '🧳', event: '•', action: '🚶', weather: '🌦️', incident: '🚨', leisure: '🌿',
+  news: '📰', board: '📌', move: '🧳', event: '•', action: '🚶', weather: '🌦️', incident: '🚨', leisure: '🌿', scheme: '😈',
 }
 
 /** 每一類事情的中文名稱（畫面上的小標籤）。 */
 export const kindLabels: Record<TownEvent['kind'], string> = {
   chat: '聊天', greet: '打招呼', service: '店裡', quarrel: '吵架', thought: '心裡話', decision: '改主意', impulse: '臨時起意',
-  news: '消息', board: '公告', move: '搬家', event: '小事', action: '行動', weather: '天氣', incident: '事件', leisure: '休閒',
+  news: '消息', board: '公告', move: '搬家', event: '小事', action: '行動', weather: '天氣', incident: '事件', leisure: '休閒', scheme: '使壞',
 }
 
 /** 「今日動態」只放這幾類；打招呼、買東西、走來走去、重複的心裡話都收在完整日誌裡。 */
-export const KEY_KINDS: ReadonlySet<TownEvent['kind']> = new Set(['chat', 'quarrel', 'news', 'board', 'move', 'incident', 'weather', 'leisure', 'decision', 'event'])
+export const KEY_KINDS: ReadonlySet<TownEvent['kind']> = new Set(['chat', 'quarrel', 'news', 'board', 'move', 'incident', 'weather', 'leisure', 'scheme', 'decision', 'event'])
 
 /** 整理過、可以直接顯示的一則。 */
 export interface DigestItem {
@@ -136,7 +136,7 @@ export function todayDigest(events: readonly TownEvent[], day: number) {
   return digestEvents(events.filter((event) => event.day === day && KEY_KINDS.has(event.kind)))
 }
 
-const headlineRank: Partial<Record<TownEvent['kind'], number>> = { incident: 6, move: 5, quarrel: 4, board: 3, weather: 2, chat: 1, news: 1 }
+const headlineRank: Partial<Record<TownEvent['kind'], number>> = { incident: 6, move: 5, scheme: 4, quarrel: 4, board: 3, weather: 2, chat: 1, news: 1 }
 /** 今天的頭條：最嚴重、最新的一件事（進行中的事件最優先）。 */
 export function pickHeadline(items: readonly DigestItem[]): DigestItem | undefined {
   let best: DigestItem | undefined

@@ -1,6 +1,7 @@
 export type ResidentRole = 'coffee' | 'florist' | 'market' | 'librarian' | 'artist' | 'resident'
   | 'baker' | 'postal' | 'caretaker' | 'teacher' | 'musician' | 'fisher' | 'mayor'
   | 'police' | 'firefighter' | 'crafter' | 'ranger'
+  | 'dealer' | 'drifter' | 'blogger' | 'pastry'
 export type ResidentActivity = 'walking' | 'working' | 'resting' | 'visiting' | 'waiting' | 'chatting'
 
 export interface RoutineStop {
@@ -204,6 +205,51 @@ export const newcomerDefinitions: readonly NewcomerDefinition[] = [
       own('town-square', 'working', '在鏡湖邊巡查', 40, '湖邊'),
       stop('library-interior', 'visiting', '查植物圖鑑', 35, '閱讀'),
       own('apartment-4f-b', 'resting', '在家整理巡山筆記', 60, '休息', '用餐'),
+    ],
+  },
+  // 第十三輪：小鎮也來了幾個不好惹的人（原本的個性是反派），和一位善良的甜點師。
+  {
+    id: 'hu', name: '阿狐', role: 'dealer', spriteId: 'npc-hu', homeSceneId: 'apartment-3f-b', origin: '沒人知道的遠方',
+    persona: '來路不明的古董商，笑咪咪的很會說話，私底下愛挑撥離間、偶爾賣假貨',
+    work: '在市集街擺二手古董攤，順便打聽鎮上大家的祕密', hello: '幸會幸會，我是阿狐。有什麼想要的寶貝，儘管來找我。',
+    routine: [
+      own('town-square', 'working', '在市集街擺古董攤', 100, '逛', '小吃'),
+      stop('cafe-interior', 'visiting', '在咖啡館打聽消息', 30, '喝', '咖啡'),
+      stop('market-interior', 'visiting', '到雜貨鋪殺價', 25, '採買', '貨架'),
+      own('apartment-3f-b', 'resting', '在家擦亮古董', 60, '休息', '用餐'),
+    ],
+  },
+  {
+    id: 'bao', name: '阿豹', role: 'drifter', spriteId: 'npc-bao', homeSceneId: 'apartment-5f-a', origin: '隔壁鎮的碼頭',
+    persona: '從碼頭來的大塊頭，遊手好閒、說話很衝，愛找人麻煩，其實有點寂寞',
+    work: '沒有正經工作，整天在廣場和市集街晃來晃去', hello: '我叫阿豹。看什麼看？以後這條街我說了算。',
+    routine: [
+      own('town-square', 'visiting', '在噴泉邊晃來晃去', 60, '休息', '欣賞'),
+      stop('cafe-interior', 'visiting', '霸佔咖啡館靠窗的位子', 35, '喝', '咖啡'),
+      own('town-square', 'visiting', '在市集街白吃試吃品', 30, '小吃', '逛'),
+      own('apartment-5f-a', 'resting', '在家睡大覺', 70, '睡', '休息'),
+    ],
+  },
+  {
+    id: 'wei', name: '薇薇', role: 'blogger', spriteId: 'npc-wei', homeSceneId: 'apartment-3f-a', origin: '熱鬧的大城市',
+    persona: '從大城市來的部落客，當面甜甜的很會拍照，背後卻愛誇大八卦、造謠搏版面',
+    work: '到處拍照打卡，寫小鎮的「爆料」文章', hello: '哈囉～我是薇薇！我的部落格超多人看的，你也要來按讚喔！',
+    routine: [
+      own('town-square', 'visiting', '在鏡湖邊拍照打卡', 50, '湖邊'),
+      stop('cafe-interior', 'visiting', '在咖啡館寫部落格', 45, '喝', '咖啡'),
+      own('town-square', 'visiting', '在廣場找爆料題材', 30, '欣賞', '休息'),
+      own('apartment-3f-a', 'resting', '在家修照片', 60, '休息', '用餐'),
+    ],
+  },
+  {
+    id: 'mi', name: '小米', role: 'pastry', spriteId: 'npc-mi', homeSceneId: 'home-pine', origin: '海邊的甜點小鎮',
+    persona: '從海邊小鎮來的甜點師，善良體貼，總是多做一份甜點分給大家',
+    work: '在咖啡館烤蛋糕和塔，做好的甜點會先分給鄰居試吃', hello: '你好，我是小米，在咖啡館做甜點。這塊檸檬塔請你吃！',
+    routine: [
+      own('cafe-interior', 'working', '烤今天的甜點', 90, '咖啡', '整理'),
+      stop('market-interior', 'visiting', '採買奶油和麵粉', 25, '採買', '貨架'),
+      stop('florist-interior', 'visiting', '挑裝飾蛋糕的小花', 20, '花'),
+      own('home-pine', 'resting', '在家試做新甜點', 60, '休息', '準備晚餐'),
     ],
   },
 ]

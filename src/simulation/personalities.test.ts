@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
 import { ENDING_MINUTE, endingDue, townEnding, townMetrics, type TownMetrics } from './endings'
-import { NEUTRAL_TRAITS, ORIGINAL_PERSONALITIES, PERSONALITIES, personalityFor, randomPersonalities, isPersonalityId } from './personalities'
+import { isVillain, NEUTRAL_TRAITS, ORIGINAL_PERSONALITIES, PERSONALITIES, personalityFor, randomPersonalities, isPersonalityId, traitTags, uniquePersonalities } from './personalities'
 import { newcomerDefinitions, residentDefinitions } from './residents'
 import { createTownSimulation, stayMinutes, tickTownSimulation } from './townSimulation'
 
@@ -39,6 +39,24 @@ describe('personality database', () => {
     expect(personalityFor('lin', 'no-such-personality')).toBe(ORIGINAL_PERSONALITIES.lin)
     expect(personalityFor('lin', 'hothead').id).toBe('hothead')
   })
+
+  it('has villains, pushovers, saints and extremes, and every new resident has their own personality', () => {
+    const villains = PERSONALITIES.filter(isVillain).map(({ id }) => id)
+    expect(villains).toEqual(expect.arrayContaining(['schemer', 'bully', 'trickster', 'liar', 'sticky', 'jealous', 'greedy', 'twofaced', 'selfish']))
+    for (const id of ['pushover', 'saint']) expect(PERSONALITIES.find((personality) => personality.id === id)!.traits.malice).toBe(-2)
+    for (const id of ['volcano', 'hermit', 'hyper', 'drama', 'glass', 'control', 'paranoid']) expect(PERSONALITIES.some((personality) => personality.id === id)).toBe(true)
+    expect(traitTags(PERSONALITIES.find(({ id }) => id === 'schemer')!.traits)).toContain('壞心眼')
+    for (const id of ['hu', 'bao', 'wei']) expect(isVillain(ORIGINAL_PERSONALITIES[id]), id).toBe(true)
+    expect(isVillain(ORIGINAL_PERSONALITIES.mi)).toBe(false)
+  })
+
+  it('gives each personality to only one resident per game', () => {
+    expect(uniquePersonalities(['lin', 'yu', 'chen', 'an'], { lin: 'schemer', yu: 'schemer', chen: 'original', an: 'original' }))
+      .toEqual({ lin: 'schemer', yu: 'original', chen: 'original', an: 'original' })
+    const many = Array.from({ length: PERSONALITIES.length + 3 }, (_, index) => `r${index}`)
+    const chosen = Object.values(randomPersonalities(many)).filter((id) => id !== 'original')
+    expect(new Set(chosen).size).toBe(chosen.length)
+  })
 })
 
 describe('personalities change how the town lives', () => {
@@ -74,7 +92,7 @@ describe('town endings', () => {
   const base: TownMetrics = {
     days: 5, residents: 8, averageFriendship: 35, chats: 90, quarrels: 1, told: 10, greetings: 20, impulses: 60,
     bestPair: { ids: ['lin', 'xia'], value: 80 }, worstPair: null, loneliest: { id: 'an', best: 40 },
-    mostChats: null, mostQuarrels: null, mostTold: null, traits: { ...NEUTRAL_TRAITS },
+    schemes: 0, mostChats: null, mostQuarrels: null, mostTold: null, mostSchemes: null, traits: { ...NEUTRAL_TRAITS },
   }
   const ending = (changes: Partial<TownMetrics>) => townEnding({ ...base, ...changes }).id
 
@@ -95,6 +113,8 @@ describe('town endings', () => {
     expect(ending({ traits: { ...NEUTRAL_TRAITS, energy: -1, diligence: -0.5 } })).toBe('slow')
     expect(ending({ chats: 150 })).toBe('lively')
     expect(ending({ bestPair: { ids: ['lin', 'xia'], value: 100 } })).toBe('pair')
+    expect(ending({ schemes: 9, mostSchemes: { id: 'hu', count: 6 }, averageFriendship: 25 })).toBe('shadow')
+    expect(ending({ schemes: 9, mostSchemes: { id: 'hu', count: 6 }, averageFriendship: 45 })).toBe('united')
   })
 
   it('measures a real town', () => {

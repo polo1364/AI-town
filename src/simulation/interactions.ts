@@ -1,7 +1,7 @@
 import type { HalfGridPoint, MapObject } from '../domain/mapProject'
 import { apartmentFloors, apartmentUnits, leisureSpots } from '../domain/townProject'
-import { newsKnownBy, shareNews, type NewsItem } from './news'
-import { NEUTRAL_TRAITS, personalityFor, type Traits } from './personalities'
+import { createNews, newsKnownBy, shareNews, type NewsItem } from './news'
+import { maliceOf, NEUTRAL_TRAITS, personalityFor, type Traits } from './personalities'
 import { isRainy, type WeatherKind } from './weather'
 import { newcomerOf, type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop } from './residents'
 
@@ -31,11 +31,15 @@ export interface ImpulseStop extends RoutineStop {
 }
 
 /** 日誌的種類，給日誌畫面分類與加圖示用。 */
-export type JournalKind = 'chat' | 'news' | 'service' | 'greet' | 'impulse' | 'quarrel' | 'thought' | 'decision' | 'board' | 'move' | 'event' | 'weather' | 'incident' | 'leisure'
+export type JournalKind = 'chat' | 'news' | 'service' | 'greet' | 'impulse' | 'quarrel' | 'thought' | 'decision' | 'board' | 'move' | 'event' | 'weather' | 'incident' | 'leisure' | 'scheme'
 export interface JournalEntry { seq: number; time: number; residentIds: string[]; text: string; kind?: JournalKind; /** 同一件事的幾則（例如事件的通報、到場、解決）共用一個 ref，日誌畫面會合成一則。 */ ref?: string }
 
 /** 每位居民這場遊戲做過的事，結局會用到。 */
-export interface ResidentStats { chats: number; quarrels: number; told: number; greetings: number; impulses: number }
+export interface ResidentStats {
+  chats: number; quarrels: number; told: number; greetings: number; impulses: number
+  /** 造謠、惡作劇、偷東西的次數（舊存檔沒有）。 */
+  schemes?: number
+}
 
 export interface SocialResident {
   id: string
@@ -103,18 +107,50 @@ const socialFactor = (state: SocialState, id: string) => 1 + 0.35 * traitsOf(sta
 export function countStat(state: SocialState, id: string, key: keyof ResidentStats) {
   if (!state.stats) return
   const current = state.stats[id] ?? { chats: 0, quarrels: 0, told: 0, greetings: 0, impulses: 0 }
-  state.stats = { ...state.stats, [id]: { ...current, [key]: current[key] + 1 } }
+  state.stats = { ...state.stats, [id]: { ...current, [key]: (current[key] ?? 0) + 1 } }
 }
 
-/** 兩個人吵起來的機會：脾氣越大越容易，兩個都暴躁、或本來就不熟時更容易。 */
+/** 兩個人吵起來的機會：脾氣越大越容易，兩個都暴躁、或本來就不熟時更容易；壞心眼的人也愛找碴。 */
 export function quarrelChance(state: SocialState, a: string, b: string): number {
   const ta = traitsOf(state, a).temper, tb = traitsOf(state, b).temper
   const heat = Math.max(0, ta) + Math.max(0, tb)
-  if (!heat) return 0
+  const spite = Math.max(0, maliceOf(traitsOf(state, a))) + Math.max(0, maliceOf(traitsOf(state, b)))
+  if (!heat && !spite) return 0
   const both = ta > 0 && tb > 0 ? 0.1 : 0
   const cold = friendshipOf(state, a, b) < 30 ? 0.06 : 0
   const calm = Math.max(0, -Math.min(ta, tb)) * 0.04
-  return Math.min(0.55, Math.max(0, 0.08 * heat + both + cold - calm))
+  return Math.min(0.55, Math.max(0, 0.08 * heat + 0.05 * spite + both + cold - calm))
+}
+
+/** 壞心眼的人編的謠言：「（某人）＿＿＿」。 */
+export const RUMORS: readonly string[] = [
+  '偷吃市集街的試吃品還不付錢', '其實很討厭鎮上的每個人', '在背後說大家的壞話', '把撿到的錢包占為己有',
+  '偷偷把垃圾丟進溪裡', '欠了雜貨鋪一大筆錢', '晚上會偷翻別人家的信箱', '說咖啡館的咖啡難喝死了',
+  '借東西從來不還', '是被以前住的小鎮趕出來的', '偷摘花房的花拿去賣', '在湖邊亂丟菸蒂',
+]
+const believedLines = ['真的假的？看不出來耶……', '原來他是這種人……', '好吧，我以後會小心一點。', '難怪我總覺得怪怪的。']
+const doubtLines = ['別亂說，我不相信。', '你有證據嗎？不要隨便講人家。', '我認識的他才不是那樣。']
+
+/**
+ * 壞心眼的人有時候不好好聊天，而是說第三個人的壞話（多半挑自己最不熟的人）。
+ * 聽的人相信的話，對那個人的印象會變差，謠言也會跟著消息傳開；不信的話，反而看不起說壞話的人。
+ * 只有壞心眼的人才會擲這次骰子，沒有反派的小鎮亂數順序完全不變。
+ */
+function rumorFrom(state: SocialState, a: SocialResident, b: SocialResident, everyone: readonly SocialResident[]) {
+  const [schemer, listener] = maliceOf(traitsOf(state, a.id)) >= maliceOf(traitsOf(state, b.id)) ? [a, b] : [b, a]
+  const malice = maliceOf(traitsOf(state, schemer.id))
+  if (malice <= 0 || random(state) >= 0.16 * malice) return null
+  const victims = everyone.filter(({ id }) => id !== a.id && id !== b.id)
+    .sort((left, right) => friendshipOf(state, schemer.id, left.id) - friendshipOf(state, schemer.id, right.id))
+    .slice(0, 3)
+  if (!victims.length) return null
+  const victim = pick(state, victims)
+  const rumor = pick(state, RUMORS)
+  const traits = traitsOf(state, listener.id)
+  // 心地善良、或跟被說壞話的人很要好的人，比較不會信。
+  const doubt = 0.2 + 0.1 * Math.max(0, traits.warmth) + 0.1 * Math.max(0, -maliceOf(traits)) + (friendshipOf(state, listener.id, victim.id) >= 60 ? 0.3 : 0)
+  const believed = maliceOf(traits) > 0 || random(state) >= doubt
+  return { schemer, listener, victim, rumor, believed, reply: pick(state, believed ? believedLines : doubtLines) }
 }
 
 /** 原創的吵架台詞：[先開口的, 回嘴的]。 */
@@ -160,7 +196,7 @@ export function friendshipLabel(value: number): string {
 const workplaces: Partial<Record<ResidentRole, string>> = {
   coffee: 'cafe-interior', florist: 'florist-interior', market: 'market-interior', librarian: 'library-interior',
   baker: 'cafe-interior', caretaker: 'apartment-lobby', postal: 'apartment-lobby',
-  police: 'police-station', firefighter: 'fire-station',
+  police: 'police-station', firefighter: 'fire-station', pastry: 'cafe-interior',
 }
 
 const sceneActions: Record<string, readonly string[]> = {
@@ -197,6 +233,22 @@ const roleTopics: Topic[] = [
   { speaker: 'musician', label: '聊海島的音樂', lines: ['島上的歌都跟著浪的節奏。', '難怪你的歌聽起來好輕快。'] },
   { speaker: 'fisher', label: '聊今天的漁獲', lines: ['今天在溪邊釣到兩條大魚。', '晚餐有口福了！'] },
   { speaker: 'fisher', label: '聊看天氣', lines: ['雲往西走，明天大概會下雨。', '那我得記得帶傘。'] },
+  { speaker: 'police', label: '聊巡邏', lines: ['市集街人多，記得把錢包收好。', '好，謝謝你提醒！'] },
+  { speaker: 'police', label: '聊失物招領', lines: ['失物招領架上又多了一隻手套。', '說不定是我的，我去看看。'] },
+  { speaker: 'firefighter', label: '聊防火', lines: ['煮飯的時候別離開廚房喔。', '知道了，我會小心。'] },
+  { speaker: 'firefighter', label: '聊體能訓練', lines: ['我每天繞鏡湖跑五圈。', '難怪你力氣那麼大！'] },
+  { speaker: 'crafter', label: '聊手作', lines: ['這個陶杯燒了三次才成功。', '難怪顏色這麼漂亮。'] },
+  { speaker: 'crafter', label: '聊配色', lines: ['秋天的山是橘色配墨綠色。', '你一說我也想去看了。'] },
+  { speaker: 'ranger', label: '聊山上的鳥', lines: ['今天在山頂聽到藍鵲在叫。', '好想親耳聽聽看！'] },
+  { speaker: 'ranger', label: '聊步道安全', lines: ['下過雨的步道很滑，爬山要穿好鞋。', '我下次會注意的。'] },
+  { speaker: 'dealer', label: '推銷古董', lines: ['這只懷錶有百年歷史，算你便宜。', '……錶背怎麼寫著去年出廠？'] },
+  { speaker: 'dealer', label: '打聽祕密', lines: ['最近鎮上有什麼新鮮事？說來聽聽。', '你怎麼對大家的事那麼有興趣？'] },
+  { speaker: 'drifter', label: '找麻煩', lines: ['喂，你擋到我曬太陽了。', '這裡這麼大，你換個位子嘛。'] },
+  { speaker: 'drifter', label: '討點心', lines: ['那個看起來很好吃，分我一口。', '……好啦，只能一口喔。'] },
+  { speaker: 'blogger', label: '拉人拍照', lines: ['來，一起拍一張！我要放上部落格。', '要先讓我整理一下頭髮！'] },
+  { speaker: 'blogger', label: '聊點閱率', lines: ['我昨天那篇文章有一千個讚喔！', '你寫的那些都是真的嗎？'] },
+  { speaker: 'pastry', label: '分甜點', lines: ['今天的草莓塔多做了一個，給你。', '哇，好漂亮，捨不得吃！'] },
+  { speaker: 'pastry', label: '聊烘焙', lines: ['奶油要退冰到剛好，塔皮才會酥。', '原來做甜點這麼講究。'] },
 ]
 
 function timeTopics(hour: number): Topic[] {
@@ -294,7 +346,7 @@ const available = (resident: SocialResident, now: number) => !resident.interacti
 const distance = (a: HalfGridPoint, b: HalfGridPoint) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 const workingAtShop = (resident: SocialResident) => resident.activity === 'working' && workplaces[resident.role] === resident.sceneId
 
-function startChat(state: SocialState, a: SocialResident, b: SocialResident, now: number) {
+function startChat(state: SocialState, a: SocialResident, b: SocialResident, now: number, everyone: readonly SocialResident[] = []) {
   const intro = introduction(state, a, b)
   let { topic, first, second } = intro ?? chooseTopic(state, a, b)
   // 有對方還不知道的消息，就先講消息；第一次見面則自我介紹時順便說。
@@ -303,17 +355,28 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
   const keeps = (id: string) => traitsOf(state, id).gossip < 0 && random(state) < 0.3 * -traitsOf(state, id).gossip
   let told = keeps(a.id) ? null : shareNews(state, a.id, b.id)
   if (!told) { teller = b; told = keeps(b.id) ? null : shareNews(state, b.id, a.id) }
+  // 聽到的是說自己壞話的謠言。
+  let slandered = false
   if (told) {
     first = teller
     second = teller === a ? b : a
+    slandered = !!told.rumor && told.aboutId === second.id
     topic = intro
       ? { label: intro.topic.label, lines: [`初次見面！對了，你聽說了嗎？${told.text}`, '謝謝你告訴我，以後請多指教！'] }
-      : { label: '聊到最近的消息', lines: [`你聽說了嗎？${told.text}`, told.sceneId || told.at !== null ? '真的嗎？我也想去看看！' : '真的嗎？好有趣！'] }
+      : slandered
+        ? { label: '聽到關於自己的謠言', lines: [`你聽說了嗎？${told.text}`, '什麼？！這是誰亂傳的，太過分了！'] }
+        : { label: '聊到最近的消息', lines: [`你聽說了嗎？${told.text}`, told.sceneId || told.at !== null ? '真的嗎？我也想去看看！' : '真的嗎？好有趣！'] }
   }
   const duration = 8 + Math.floor(random(state) * 7)
   const half = duration / 2
   const mood = random(state)
-  const quarrel = !told && !intro ? quarrelChance(state, a.id, b.id) : 0
+  const rumor = !told && !intro ? rumorFrom(state, a, b, everyone) : null
+  if (rumor) {
+    first = rumor.schemer
+    second = rumor.listener
+    topic = { label: `說${rumor.victim.name}的壞話`, lines: [`偷偷跟你說，${rumor.victim.name}${rumor.rumor}。`, rumor.reply] }
+  }
+  const quarrel = !told && !intro && !rumor ? quarrelChance(state, a.id, b.id) : 0
   const fight = mood < quarrel
   if (fight) {
     topic = { label: '吵了一架', lines: [...pick(state, quarrelLines)] as [string, string] }
@@ -333,7 +396,14 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
   }
   first.speech = { text: topic.lines[0], from: now, until: now + half }
   second.speech = { text: topic.lines[1], from: now + half, until: now + duration }
-  if (fight) {
+  if (rumor) {
+    if (rumor.believed) {
+      befriend(state, rumor.listener.id, rumor.victim.id, -4)
+      befriend(state, rumor.schemer.id, rumor.listener.id, 1)
+      createNews(state, { text: `聽說${rumor.victim.name}${rumor.rumor}`, origin: rumor.schemer.id, tellIds: [rumor.schemer.id, rumor.listener.id], aboutId: rumor.victim.id, rumor: true })
+    } else befriend(state, rumor.schemer.id, rumor.listener.id, -4)
+    countStat(state, rumor.schemer.id, 'schemes')
+  } else if (fight) {
     befriend(state, a.id, b.id, -(3 + Math.floor((mood / quarrel) * 5)))
     countStat(state, a.id, 'quarrels'); countStat(state, b.id, 'quarrels')
   } else {
@@ -343,7 +413,18 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
     countStat(state, a.id, 'chats'); countStat(state, b.id, 'chats')
   }
   state.pairCooldowns = { ...state.pairCooldowns, [pairKey(a.id, b.id)]: now + CHAT_COOLDOWN }
-  if (told) { countStat(state, first.id, 'told'); logJournal(state, [first.id, second.id], `${first.name}告訴${second.name}：「${told.text}」`, 'news') }
+  if (told) {
+    countStat(state, first.id, 'told')
+    logJournal(state, [first.id, second.id], `${first.name}告訴${second.name}：「${told.text}」`, 'news')
+    if (told.rumor && told.aboutId) {
+      const origin = everyone.find(({ id }) => id === told.origin)
+      if (slandered) {
+        // 被造謠的人聽到了：氣的是最早亂傳的那個人。
+        if (origin) befriend(state, second.id, origin.id, -8)
+        logJournal(state, [second.id, ...(origin ? [origin.id] : [])], `${second.name}聽到有人在造謠自己，氣得說：「${origin ? `一定是${origin.name}亂傳的！` : '到底是誰亂傳的！'}」`, 'scheme')
+      } else if (told.aboutId !== first.id) befriend(state, second.id, told.aboutId, -2)
+    }
+  } else if (rumor) logJournal(state, [rumor.schemer.id, rumor.listener.id, rumor.victim.id], `${rumor.schemer.name}跟${rumor.listener.name}說${rumor.victim.name}的壞話：「${topic.lines[0]}」${rumor.believed ? '' : `，${rumor.listener.name}不相信`}`, 'scheme')
   else if (fight) logJournal(state, [first.id, second.id], `${first.name}和${second.name}吵了一架：「${topic.lines[0]}」「${topic.lines[1]}」`, 'quarrel')
   else logJournal(state, [first.id, second.id], `${first.name}和${second.name}${topic.label}：「${topic.lines[0]}」`, 'chat')
 }
@@ -402,7 +483,7 @@ export function startInteractions(state: SocialState, residents: SocialResident[
       const worker = workingAtShop(a) ? a : workingAtShop(b) ? b : null
       const customer = worker === a ? b : worker === b ? a : null
       if (worker && customer && visitingFriend(customer, worker)) {
-        if (random(state) < 0.5 * socialFactor(state, customer.id)) { startChat(state, customer, worker, now); busy.add(a.id).add(b.id) }
+        if (random(state) < 0.5 * socialFactor(state, customer.id)) { startChat(state, customer, worker, now, residents); busy.add(a.id).add(b.id) }
         continue
       }
       if (worker && customer && customer.activity === 'visiting') {
@@ -419,7 +500,7 @@ export function startInteractions(state: SocialState, residents: SocialResident[
       // 下雨天在外面大家都急著躲雨，比較少停下來。
       const outgoing = socialFactor(state, a.id) * socialFactor(state, b.id) * (a.sceneId === outdoorId && isRainy(state.weather) ? 0.35 : 1)
       const chatChance = (seeking ? 0.3 : (passing ? 0.05 : 0.02) * (0.5 + friendship / 100)) * outgoing
-      if (roll < chatChance) { startChat(state, a, b, now); busy.add(a.id).add(b.id) }
+      if (roll < chatChance) { startChat(state, a, b, now, residents); busy.add(a.id).add(b.id) }
       else if (passing && a.sceneId === outdoorId && roll < chatChance + 0.08 * Math.sqrt(outgoing)) { startGreeting(state, a, b, now); busy.add(a.id).add(b.id) }
     }
   }

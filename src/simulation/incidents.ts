@@ -1,12 +1,13 @@
 import type { MapProject } from '../domain/mapProject'
-import { befriend, friendshipOf, logJournal, random, type ImpulseStop } from './interactions'
+import { befriend, countStat, friendshipOf, logJournal, random, type ImpulseStop } from './interactions'
 import { createNews } from './news'
+import { maliceOf } from './personalities'
 import { MAYOR_ID } from './residents'
 import type { ResidentState, TownSimulationState } from './townSimulation'
 import { weatherInfo } from './weather'
 
 /** 小鎮裡不太好的事：要靠警察阿正或消防員阿勇（山上受傷時是巡山員阿森）處理。 */
-export type IncidentKind = 'theft' | 'fire' | 'injury' | 'lost' | 'dispute' | 'fallen-tree'
+export type IncidentKind = 'theft' | 'fire' | 'injury' | 'lost' | 'dispute' | 'fallen-tree' | 'prank'
 
 export interface Incident {
   id: number
@@ -21,6 +22,8 @@ export interface Incident {
   title: string
   /** 處理人要去的地方與要做的事。 */
   stop: ImpulseStop
+  /** 幹壞事的人（壞心眼的居民偷東西、惡作劇時才有）。警察處理完就會查出來。 */
+  culpritId?: string
 }
 
 export const incidentInfo: Record<IncidentKind, { emoji: string; label: string }> = {
@@ -30,6 +33,7 @@ export const incidentInfo: Record<IncidentKind, { emoji: string; label: string }
   lost: { emoji: '🔎', label: '東西不見' },
   dispute: { emoji: '💢', label: '鄰居糾紛' },
   'fallen-tree': { emoji: '🌳', label: '大樹倒了' },
+  prank: { emoji: '😈', label: '惡作劇' },
 }
 
 /** 多久看一次有沒有事（分鐘）。 */
@@ -49,7 +53,17 @@ const shopWords: Record<string, readonly string[]> = {
 const homeNames: Record<string, string> = {
   'home-hill': '山坡小屋', 'home-river': '溪畔小屋', 'home-pine': '松林小屋', 'cafe-interior': '小麥咖啡館',
 }
-const lostThings = ['錢包', '鑰匙', '貓咪', '心愛的雨傘', '腳踏車', '眼鏡']
+const lostThings = ['錢包', '鑰匙', '貓咪', '心愛的雨傘', '腳踏車', '眼鏡', '手錶', '日記本', '帽子', '小狗', '耳機', '相機']
+const stolenThings = ['零錢罐', '一盆剛到的盆栽', '新進的書', '一籃水果', '店門口的招牌', '一盒剛烤好的餅乾', '收銀台上的筆', '一袋咖啡豆']
+/** 壞心眼的人對別人做的惡作劇：（受害的人的名字）＿＿＿。 */
+const pranks: ReadonlyArray<{ title: (name: string) => string; action: (name: string) => string }> = [
+  { title: (name) => `${name}的腳踏車輪胎被人放了氣`, action: (name) => `調查${name}的腳踏車被放氣` },
+  { title: (name) => `有人在${name}家門口亂塗鴉`, action: (name) => `調查${name}家門口的塗鴉` },
+  { title: (name) => `${name}晾的衣服被人丟進了溪裡`, action: (name) => `幫${name}撈衣服、找犯人` },
+  { title: (name) => `有人把${name}的鞋子藏起來了`, action: (name) => `幫${name}找鞋子` },
+  { title: (name) => `${name}的信箱被塞滿了惡作劇紙條`, action: (name) => `調查${name}信箱裡的紙條` },
+  { title: (name) => `有人在${name}的咖啡裡加了鹽`, action: (name) => `調查${name}的咖啡被加鹽` },
+]
 
 const dayTime = (minutes: number) => { const minute = minutes % 1440; return minute >= 420 && minute < 1230 }
 const pickOne = <T>(state: TownSimulationState, items: readonly T[]): T => items[Math.floor(roll(state) * items.length) % items.length]
@@ -91,15 +105,30 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
   const id = (state.incidentSeq ?? 0) + 1
   const base = { id, reportedAt: state.timeMinutes, status: 'reported' as const }
   const options: Array<{ weight: number; make: () => Incident | null }> = []
+  // 鎮上壞心眼的人（反派性格）：會偷東西、惡作劇。沒有反派時不多擲骰子，原本的事件順序不變。
+  const villains = people.filter((resident) => maliceOf(state.traits?.[resident.id]) > 0)
   if (police) {
     // 店裡的東西被偷了。
     options.push({ weight: 1, make: () => {
       const worker = pickOne(state, people.filter((resident) => resident.activity === 'working' && shopNames[resident.sceneId]))
       if (!worker) return null
-      const thing = pickOne(state, ['零錢罐', '一盆剛到的盆栽', '新進的書', '一籃水果'])
+      const thing = pickOne(state, stolenThings)
+      const suspects = villains.filter((resident) => resident.id !== worker.id)
+      const culprit = suspects.length && roll(state) < 0.6 ? pickOne(state, suspects) : undefined
       return { ...base, kind: 'theft', sceneId: worker.sceneId, victimIds: [worker.id], responderId: police.id,
         title: `${shopNames[worker.sceneId]}的${thing}不見了`,
-        stop: { sceneId: worker.sceneId, activity: 'working', action: `調查${shopNames[worker.sceneId]}失竊`, preferredActions: shopWords[worker.sceneId] ?? ['休息'], durationMinutes: 40, keepAction: true } }
+        stop: { sceneId: worker.sceneId, activity: 'working', action: `調查${shopNames[worker.sceneId]}失竊`, preferredActions: shopWords[worker.sceneId] ?? ['休息'], durationMinutes: 40, keepAction: true },
+        ...(culprit ? { culpritId: culprit.id } : {}) }
+    } })
+    // 壞心眼的人惡作劇。
+    if (villains.length) options.push({ weight: Math.min(2, 0.8 * villains.length), make: () => {
+      const culprit = pickOne(state, villains)
+      const victim = pickOne(state, people.filter((resident) => resident.id !== culprit.id && resident.phase === 'day'))
+      if (!victim) return null
+      const prank = pickOne(state, pranks)
+      return { ...base, kind: 'prank', sceneId: victim.sceneId, victimIds: [victim.id], responderId: police.id, culpritId: culprit.id,
+        title: prank.title(victim.name),
+        stop: { sceneId: victim.sceneId, activity: 'working', action: prank.action(victim.name), preferredActions: ['欣賞', '休息', '咖啡', '閱讀'], durationMinutes: 30, keepAction: true } }
     } })
     // 有人弄丟了東西。
     options.push({ weight: 0.7, make: () => {
@@ -160,6 +189,7 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
     const incident = options[(start + offset) % options.length].make()
     if (incident) {
       state.incidentSeq = id
+      if (incident.culpritId) countStat(state, incident.culpritId, 'schemes')
       return incident
     }
   }
@@ -190,7 +220,7 @@ function report(state: TownSimulationState, incident: Incident, outdoorId: strin
       victim.activity = 'waiting'
       victim.retryAtMinutes = state.timeMinutes + GIVE_UP_MINUTES
     } else {
-      victim.speech = { text: incident.kind === 'dispute' ? '你講不講道理啊！' : '怎麼辦，東西不見了……', from: state.timeMinutes, until: state.timeMinutes + 8 }
+      victim.speech = { text: incident.kind === 'dispute' ? '你講不講道理啊！' : incident.kind === 'prank' ? '到底是誰幹的好事！' : '怎麼辦，東西不見了……', from: state.timeMinutes, until: state.timeMinutes + 8 }
     }
   }
   dispatch(state, incident)
@@ -226,8 +256,13 @@ function followUp(state: TownSimulationState, incident: Incident, outdoorId: str
   if (responder.impulse !== incident.stop) resolve(state, incident, true, outdoorId)
 }
 
-const outcomes: Record<IncidentKind, (names: string[], responder: string, title: string) => string> = {
-  theft: ([victim], responder) => `${responder}查到是路過的旅人順手拿走的，東西追回來了，${victim}鬆了一口氣`,
+const outcomes: Record<IncidentKind, (names: string[], responder: string, title: string, culprit?: string) => string> = {
+  theft: ([victim], responder, _title, culprit) => culprit
+    ? `${responder}查到是${culprit}偷偷拿走的，東西追回來了，${culprit}被狠狠訓了一頓`
+    : `${responder}查到是路過的旅人順手拿走的，東西追回來了，${victim}鬆了一口氣`,
+  prank: ([victim], responder, _title, culprit) => culprit
+    ? `${responder}查出是${culprit}幹的好事，要${culprit}向${victim}道歉`
+    : `${responder}查了半天，還是不知道是誰對${victim}惡作劇`,
   lost: ([victim], responder, title) => `${responder}陪${victim}一路找，${title.replace(/不見了$/, '')}終於找到了`,
   dispute: ([a, b], responder) => `${responder}聽兩邊說完，${a}和${b}總算各退一步，握手言和`,
   fire: ([victim], responder) => `${responder}把火撲滅了，只燒焦了一個鍋子，${victim}直說謝謝`,
@@ -239,14 +274,16 @@ function resolve(state: TownSimulationState, incident: Incident, handled: boolea
   incident.status = 'resolved'
   const responder = onDuty(state, incident.responderId)
   const names = incident.victimIds.map((id) => onDuty(state, id)?.name ?? '鄰居')
+  const culprit = incident.culpritId ? onDuty(state, incident.culpritId) : undefined
   const text = handled && responder
-    ? outcomes[incident.kind](names, responder.name, incident.title)
-    : `${incident.title}的事，後來大家自己想辦法解決了`
+    ? outcomes[incident.kind](names, responder.name, incident.title, culprit?.name)
+    : incident.culpritId ? `${incident.title}的事不了了之，大家都在猜是誰幹的` : `${incident.title}的事，後來大家自己想辦法解決了`
   logJournal(state, [incident.responderId, ...incident.victimIds], `${handled ? '✅' : '…'} ${text}`, 'incident', `incident-${incident.id}`)
   if (handled && responder) {
     for (const victimId of incident.victimIds) befriend(state, victimId, responder.id, 8)
     if (incident.kind === 'dispute' && incident.victimIds.length === 2) befriend(state, incident.victimIds[0], incident.victimIds[1], 10)
     countIncident(state, responder.id)
+    if (culprit) caught(state, incident, culprit, responder)
   }
   for (const victimId of incident.victimIds) {
     const victim = onDuty(state, victimId)
@@ -257,6 +294,23 @@ function resolve(state: TownSimulationState, incident: Incident, handled: boolea
     }
     if (incident.kind === 'fire' && victim.impulse?.sceneId === outdoorId) victim.impulse = null
   }
+}
+
+/** 壞事被查出來了：受害的人和警察都對他印象變差，這件事也會在鎮上傳開。 */
+function caught(state: TownSimulationState, incident: Incident, culprit: ResidentState, responder: ResidentState) {
+  for (const victimId of incident.victimIds) {
+    // 爛好人、聖母心（壞心眼是 -2）的人不記仇，還會原諒對方。
+    const forgiving = maliceOf(state.traits?.[victimId]) <= -2
+    befriend(state, victimId, culprit.id, forgiving ? 2 : -12)
+    const victim = onDuty(state, victimId)
+    if (forgiving && victim) {
+      logJournal(state, [victimId, culprit.id], `${victim.name}原諒了${culprit.name}：「沒關係，我相信你下次不會再這樣了。」`, 'scheme')
+      if (!victim.interaction) victim.speech = { text: '沒關係，我原諒你。', from: state.timeMinutes, until: state.timeMinutes + 8 }
+    }
+  }
+  befriend(state, responder.id, culprit.id, -5)
+  createNews(state, { text: `${culprit.name}${incident.kind === 'theft' ? '偷東西' : '惡作劇'}被${responder.name}抓到了`, origin: responder.id, tellIds: [responder.id, ...incident.victimIds], aboutId: culprit.id })
+  if (!culprit.interaction) culprit.speech = { text: pickOne(state, ['我、我只是開個玩笑嘛……', '哼，算你厲害。', '下次不會被抓到的。']), from: state.timeMinutes, until: state.timeMinutes + 8 }
 }
 
 function countIncident(state: TownSimulationState, responderId: string) {

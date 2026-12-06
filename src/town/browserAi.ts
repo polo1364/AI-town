@@ -1,8 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk'
 import {
-  costOf, DEFAULT_MODEL, KEY_PATTERN, maskKey, MODEL_CHOICES, parseSettingsUpdate, priceOf, spentOf,
-  type AiSettingsStore, type ModelUsage,
+  costOf, DEEPSEEK_KEY_PATTERN, DEEPSEEK_MODELS, deepseekSnapshot, DEFAULT_DEEPSEEK_MODEL, DEFAULT_MODEL, KEY_PATTERN, maskKey, MODEL_CHOICES,
+  parseSettingsUpdate, priceOf, spentOf, type AiSettingsStore, type ModelUsage,
 } from '../../server/aiPricing.ts'
+import { verifyDeepSeekKey, type FetchLike } from '../../server/deepseek.ts'
 import { createMindService, decideRequestSchema, planRequestSchema, reflectRequestSchema } from '../../server/townMind.ts'
 import { createTalkService, talkRequestSchema } from '../../server/townTalk.ts'
 
@@ -14,7 +15,7 @@ import { createTalkService, talkRequestSchema } from '../../server/townTalk.ts'
 
 const STORAGE_KEY = 'town-ai-browser'
 
-interface Saved { apiKey?: string; model?: string; budgetUsd?: number | null; usage?: Record<string, ModelUsage>; usageSince?: string }
+interface Saved { apiKey?: string; model?: string; deepseekKey?: string; deepseekModel?: string; budgetUsd?: number | null; usage?: Record<string, ModelUsage>; usageSince?: string }
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
 export type Verify = (apiKey: string) => Promise<'ok' | 'auth' | 'network'>
 export interface ApiReply { status: number; body: unknown }
@@ -31,17 +32,23 @@ const defaultVerify: Verify = async (apiKey) => {
   }
 }
 
-export function createBrowserTownApi(options: { storage?: Storage | null; verify?: Verify; now?: () => Date; parse?: Parameters<typeof createTalkService>[0]['parse'] } = {}) {
+export function createBrowserTownApi(options: { storage?: Storage | null; verify?: Verify; verifyDeepSeek?: Verify; now?: () => Date; parse?: Parameters<typeof createTalkService>[0]['parse']; deepseekFetch?: FetchLike } = {}) {
   const storage = options.storage === undefined ? defaultStorage() : options.storage
   const verify = options.verify ?? defaultVerify
+  // DeepSeek 允許瀏覽器直接連線，網頁版也能用玩家自己的 DeepSeek 金鑰。
+  const verifyDeepSeek = options.verifyDeepSeek ?? ((apiKey: string) => verifyDeepSeekKey(apiKey))
   const now = options.now ?? (() => new Date())
   let saved: Saved = {}
   try { saved = JSON.parse(storage?.getItem(STORAGE_KEY) ?? '{}') as Saved } catch { saved = {} }
   const savedKey = typeof saved.apiKey === 'string' && KEY_PATTERN.test(saved.apiKey) ? saved.apiKey : undefined
+  const savedDeepSeekKey = typeof saved.deepseekKey === 'string' && DEEPSEEK_KEY_PATTERN.test(saved.deepseekKey) ? saved.deepseekKey : undefined
 
   const persist = () => {
     try {
-      storage?.setItem(STORAGE_KEY, JSON.stringify({ apiKey: store.apiKey, model: store.model, budgetUsd: store.budgetUsd, usage: store.usage, usageSince: store.usageSince }))
+      storage?.setItem(STORAGE_KEY, JSON.stringify({
+        apiKey: store.apiKey, model: store.model, deepseekKey: store.deepseek.apiKey, deepseekModel: store.deepseek.model,
+        budgetUsd: store.budgetUsd, usage: store.usage, usageSince: store.usageSince,
+      }))
     } catch { /* 存不了就只在這次開著時有效 */ }
   }
 
@@ -54,6 +61,12 @@ export function createBrowserTownApi(options: { storage?: Storage | null; verify
     usage: saved.usage && typeof saved.usage === 'object' ? saved.usage : {},
     usageSince: saved.usageSince ?? now().toISOString(),
     version: 0,
+    deepseek: {
+      apiKey: savedDeepSeekKey,
+      keySource: savedDeepSeekKey ? 'browser' : 'none',
+      model: DEEPSEEK_MODELS.some(({ id }) => id === saved.deepseekModel) ? saved.deepseekModel! : DEFAULT_DEEPSEEK_MODEL,
+      version: 0,
+    },
     hasCredentials() { return this.keySource !== 'none' },
     spentUsd() { return spentOf(this.usage) },
     overBudget() { return this.budgetUsd !== null && this.spentUsd() >= this.budgetUsd },
@@ -64,12 +77,13 @@ export function createBrowserTownApi(options: { storage?: Storage | null; verify
     },
   }
 
-  const talk = createTalkService({ enabled: true, store, parse: options.parse })
-  const mind = createMindService({ enabled: true, store, parse: options.parse })
+  const talk = createTalkService({ enabled: true, store, parse: options.parse, deepseekFetch: options.deepseekFetch })
+  const mind = createMindService({ enabled: true, store, parse: options.parse, deepseekFetch: options.deepseekFetch })
 
   const snapshot = () => ({
     enabled: true,
     browser: true,
+    deepseek: deepseekSnapshot(store.deepseek),
     configured: store.hasCredentials(),
     keySource: store.keySource,
     keyPreview: maskKey(store.apiKey),
@@ -93,7 +107,23 @@ export function createBrowserTownApi(options: { storage?: Storage | null; verify
       const next = parseSettingsUpdate(input)
       if (!next) return reply(400, { error: 'invalid' })
       if (next.model) store.model = next.model
+      if (next.deepseekModel) store.deepseek = { ...store.deepseek, model: next.deepseekModel }
       if (next.budgetUsd !== undefined) store.budgetUsd = next.budgetUsd
+      persist()
+      return reply(200, snapshot())
+    }
+    if (path === '/api/settings/deepseek-key' && method === 'POST') {
+      const apiKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : ''
+      if (!DEEPSEEK_KEY_PATTERN.test(apiKey)) return reply(400, { error: 'format' })
+      const checked = await verifyDeepSeek(apiKey)
+      if (checked === 'auth') return reply(400, { error: 'auth' })
+      store.deepseek = { ...store.deepseek, apiKey, keySource: 'browser', version: store.deepseek.version + 1 }
+      persist()
+      try { void globalThis.navigator?.storage?.persist?.().catch(() => false) } catch { /* 不支援就算了 */ }
+      return reply(200, { ...snapshot(), warning: checked === 'ok' ? undefined : 'network' })
+    }
+    if (path === '/api/settings/deepseek-key' && method === 'DELETE') {
+      store.deepseek = { ...store.deepseek, apiKey: undefined, keySource: 'none', version: store.deepseek.version + 1 }
       persist()
       return reply(200, snapshot())
     }

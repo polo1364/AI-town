@@ -2,6 +2,7 @@
 import { apartmentFloors, apartmentUnits } from '../domain/townProject'
 import { ORIGINAL_PERSONALITY_ID, personalityFor } from '../simulation/personalities'
 import { newcomerDefinitions, serviceDefinitions } from '../simulation/residents'
+import type { AiProvider } from '../../server/aiPricing.ts'
 
 export const personas: Record<string, string> = {
   lin: '小麥咖啡館的店長，開朗細心，熱愛研究咖啡豆與拉花',
@@ -15,6 +16,12 @@ export const personas: Record<string, string> = {
 }
 
 let chosen: Record<string, string> = {}
+let ais: Record<string, AiProvider> = {}
+
+/** 新遊戲替每位居民配的 AI（Claude 或 DeepSeek）：他的想法和說的話都由那一家寫。 */
+export function setAiChoices(choices: Record<string, AiProvider> | undefined) { ais = { ...choices } }
+/** 這位居民由哪一家 AI 負責（沒設定就是 Claude）。 */
+export const aiOf = (residentId: string): AiProvider => ais[residentId] ?? 'claude'
 
 /** 新遊戲挑好的性格：之後送給 AI 的個性描述會跟著換。 */
 export function setPersonaChoices(personalities: Record<string, string> | undefined) { chosen = { ...personalities } }

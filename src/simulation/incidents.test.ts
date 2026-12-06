@@ -43,3 +43,25 @@ describe('town incidents', () => {
     expect(townSituation({ ...state, weather: 'sunny', incidents: [incident] })).toEqual({ weather: '天氣很好', alert: '咖啡館的廚房冒出濃煙（正在處理）' })
   })
 })
+
+describe('villains', () => {
+  // 幾位居民挑了反派性格：會造謠、惡作劇、偷東西，被警察查出來後大家就不太想理他。
+  const villains = { lin: 'schemer', chen: 'twofaced', mu: 'trickster', xia: 'sticky', yu: 'saint', an: 'pushover' }
+
+  it('spread rumors that hurt friendships, and the slandered resident gets angry', () => {
+    let state = createTownSimulation(project, { seed: 11, personalities: villains })
+    for (let minute = 0; minute < 1440 * 2; minute += 15) state = tickTownSimulation(state, project, 15)
+    const schemes = state.journal.filter(({ kind }) => kind === 'scheme').map(({ text }) => text)
+    expect(schemes.some((text) => /跟.+說.+的壞話/.test(text))).toBe(true)
+    expect(Object.values(state.stats ?? {}).reduce((sum, stats) => sum + (stats.schemes ?? 0), 0)).toBeGreaterThan(0)
+  }, 60000)
+
+  it('commit mischief that the police trace back to them', () => {
+    let state = createTownSimulation(project, { seed: 7, incidents: true, personalities: villains })
+    for (let minute = 0; minute < 1440 * 6; minute += 30) state = tickTownSimulation(state, project, 15)
+    const guilty = (state.incidents ?? []).filter(({ culpritId }) => culpritId)
+    expect(guilty.length).toBeGreaterThan(0)
+    for (const incident of guilty) expect(['schemer', 'twofaced', 'trickster', 'sticky']).toContain(villains[incident.culpritId as keyof typeof villains])
+    expect(state.journal.some(({ kind, text }) => kind === 'incident' && /查(到|出)是/.test(text))).toBe(true)
+  }, 60000)
+})

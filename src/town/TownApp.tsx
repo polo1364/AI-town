@@ -18,12 +18,12 @@ import { AiSettingsPanel } from './AiSettingsPanel'
 import { MOTION_SAMPLE_INTERVAL_MS } from './residentMotion'
 import { MAYOR_ID, newcomerOf } from '../simulation/residents'
 import { endingDue } from '../simulation/endings'
-import { personalityFor, traitTags } from '../simulation/personalities'
-import { setPersonaChoices } from './personas'
+import { personalityFor, traitTags, uniquePersonalities } from '../simulation/personalities'
+import { aiOf, setAiChoices, setPersonaChoices } from './personas'
 import { residentColor, roleLabels } from './residentLabels'
 import { DigestLine, TownToday } from './TownToday'
 import { createMarker, LANDMARKS } from './textMarks'
-import { loadSetup, saveSetup, type GameSetup } from './gameSetup'
+import { loadSetup, saveSetup, SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
 import { NewGamePanel } from './NewGamePanel'
 import { EndingPanel } from './EndingPanel'
 import { JournalPanel } from './JournalPanel'
@@ -46,6 +46,14 @@ const dailyLives: Record<string, string> = {
   qin: '退休後想過慢一點的日子，最常待在書屋和噴泉邊。',
   le: '背著吉他到處走，在噴泉旁和咖啡館唱自己寫的歌。',
   hai: '一早就到溪邊釣魚，把漁獲送到雜貨鋪。',
+  kui: '在市集街顧手作攤，閒下來就調釉色、染毛線。',
+  sen: '每天巡視松風山步道和鏡湖，提醒大家注意安全。',
+  zheng: '在湖畔警察局值勤，騎腳踏車沿街巡邏、整理失物招領。',
+  yong: '在湖畔消防局保養裝備，有火警或有人受困就馬上出動。',
+  hu: '在市集街擺古董攤，笑咪咪地打聽每個人的祕密。小心他挑撥離間。',
+  bao: '沒有正經工作，整天在廣場晃來晃去找人麻煩。其實有點寂寞。',
+  wei: '到處拍照打卡寫部落格，當面很甜，背後卻愛造謠搏版面。',
+  mi: '在咖啡館烤甜點，總是多做一份分給鄰居。',
   mayor: '由你扮演。平常會自己巡視小鎮、整理布告欄、和居民聊天；你偶爾交代他做點事，他就照著去做。',
 }
 /** 給鎮長的指令範例，點一下就填進去。 */
@@ -56,8 +64,11 @@ const NEW_BADGE_MINUTES = 1440
 const randomSeed = () => Math.floor(Math.random() * 0x100000000)
 /** 照新遊戲設定開一座小鎮：每次種子不同，居民的偶遇與臨時行程每次都不同。 */
 function startTown(project: MapProject, setup: GameSetup) {
-  setPersonaChoices(setup.personalities)
-  return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities: setup.personalities, gameDays: setup.gameDays })
+  // 一場遊戲裡每種性格只給一個人。
+  const personalities = uniquePersonalities(SETUP_RESIDENT_IDS, setup.personalities)
+  setPersonaChoices(personalities)
+  setAiChoices(setup.ais)
+  return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities, gameDays: setup.gameDays })
 }
 
 export default function TownApp() {
@@ -413,7 +424,7 @@ export default function TownApp() {
           <span className="resident-copy"><strong>{resident.name}<small>{roleLabels[resident.role]}</small>{resident.arrivedAt !== undefined && simulation.timeMinutes - resident.arrivedAt < NEW_BADGE_MINUTES && <em className="resident-new-badge">新搬來</em>}{resident.id === MAYOR_ID && <em className="resident-you-badge">你</em>}</strong><span>{resident.currentAction}</span><small>{project.scenes.find(({ id }) => id === resident.sceneId)?.name ?? '小鎮'}</small></span>
           <span className={`resident-state-dot ${resident.activity}`} aria-hidden="true" />
         </button>)}</div>
-        {selected && <div className="resident-story"><span>認識 {selected.name}</span>
+        {selected && <div className="resident-story"><span>認識 {selected.name}{<em className="resident-ai-badge" data-ai={aiOf(selected.id)} title="這位居民的想法和說的話由這一家 AI 寫（有設定金鑰時）">{aiOf(selected.id) === 'claude' ? '🟠 Claude' : '🐋 DeepSeek'}</em>}</span>
           {selectedPersonality && <p className="resident-personality"><b>{selectedPersonality.emoji} {selectedPersonality.name}</b>{selectedPersonality.summary}{traitTags(selectedPersonality.traits).map((tag) => <i key={tag}>{tag}</i>)}</p>}
           <p>{dailyLives[selected.id]}</p><small>家在 {project.scenes.find(({ id }) => id === selected.homeSceneId)?.name ?? '小鎮'}{selected.arrivedAt !== undefined && ` · 第 ${Math.floor(selected.arrivedAt / 1440) + 1} 天從${newcomerOf(selected.id)?.origin ?? '外地'}搬來`}</small>
           <div className="resident-friends" aria-label={`${selected.name}的鄰里關係`}><b>最要好的鄰居</b>{simulation.residents.filter(({ id }) => id !== selected.id)

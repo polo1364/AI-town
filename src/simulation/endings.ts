@@ -23,6 +23,8 @@ export interface TownMetrics {
   told: number
   greetings: number
   impulses: number
+  /** 造謠、惡作劇、偷東西的次數。 */
+  schemes: number
   bestPair: { ids: [string, string]; value: number } | null
   worstPair: { ids: [string, string]; value: number } | null
   /** 最孤單的人：和誰都不熟（只看至少住了兩天的人）。 */
@@ -30,6 +32,8 @@ export interface TownMetrics {
   mostChats: { id: string; count: number } | null
   mostQuarrels: { id: string; count: number } | null
   mostTold: { id: string; count: number } | null
+  /** 最常使壞的人。 */
+  mostSchemes: { id: string; count: number } | null
   /** 小鎮居民特質的平均。 */
   traits: Traits
 }
@@ -87,9 +91,9 @@ export function townMetrics(state: TownSimulationState): TownMetrics {
     averageFriendship: pairs ? total / pairs : 0,
     // 聊天、吵架每次兩個人各記一次。
     chats: Math.round(sum('chats') / 2), quarrels: Math.round(sum('quarrels') / 2),
-    told: sum('told'), greetings: sum('greetings'), impulses: sum('impulses'),
+    told: sum('told'), greetings: sum('greetings'), impulses: sum('impulses'), schemes: sum('schemes'),
     bestPair, worstPair, loneliest,
-    mostChats: top(stats, ids, 'chats'), mostQuarrels: top(stats, ids, 'quarrels'), mostTold: top(stats, ids, 'told'),
+    mostChats: top(stats, ids, 'chats'), mostQuarrels: top(stats, ids, 'quarrels'), mostTold: top(stats, ids, 'told'), mostSchemes: top(stats, ids, 'schemes'),
     traits,
   }
 }
@@ -101,6 +105,13 @@ export function townEnding(metrics: TownMetrics, nameOf: (id: string) => string 
   if (perDay(metrics.quarrels) >= 1.5) return {
     id: 'feud', emoji: '⚡', title: '吵吵鬧鬧的小鎮',
     text: `這幾天小鎮一共吵了 ${metrics.quarrels} 次架。街上常聽到拌嘴聲，大家見了面都有點尷尬……不過吵完了，日子還是要過下去。`,
+  }
+  if (metrics.mostSchemes && (perDay(metrics.schemes) >= 1.5 || (traits.malice >= 0.5 && metrics.schemes >= 2))) return average < 35 ? {
+    id: 'shadow', emoji: '🦹', title: '壞人當道的小鎮',
+    text: `這幾天鎮上一共發生了 ${metrics.schemes} 次造謠、惡作劇和偷竊，帶頭的就是${nameOf(metrics.mostSchemes.id)}。大家開始互相猜疑，晚上家家戶戶都把門鎖得緊緊的。`,
+  } : {
+    id: 'united', emoji: '🛡️', title: '壞人也拆不散的小鎮',
+    text: `${nameOf(metrics.mostSchemes.id)}三番兩次造謠、使壞，但大家感情好，謠言傳不了多遠。到最後，反而沒人再理會那些壞話了。`,
   }
   if (average >= 42 && perDay(metrics.quarrels) <= 0.5) return {
     id: 'family', emoji: '🏡', title: '像一家人的小鎮',

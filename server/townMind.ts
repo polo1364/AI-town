@@ -1,5 +1,6 @@
 import { z } from 'zod/v4'
-import { createClaudeCaller, type CallFailure, type ClaudeCallerOptions } from './claude.ts'
+import { createAiRouter, type AiRouterOptions } from './aiRouter.ts'
+import type { CallFailure } from './claude.ts'
 import { readBody, sendJson, TALK_MODEL, type HttpRequest, type HttpResponse } from './townTalk.ts'
 
 /**
@@ -28,6 +29,8 @@ export const planRequestSchema = z.object({
   news: lines(5, 80).default([]),
   weather: z.string().max(40).optional(),
   alert: z.string().max(40).optional(),
+  /** 這位居民由哪一家 AI 負責（可省略，省略就是 Claude）。 */
+  ai: z.enum(['claude', 'deepseek']).optional(),
 })
 export type PlanRequest = z.input<typeof planRequestSchema>
 
@@ -48,6 +51,8 @@ export const decideRequestSchema = z.object({
   memories: lines(8, 80),
   weather: z.string().max(40).optional(),
   alert: z.string().max(40).optional(),
+  /** 這位居民由哪一家 AI 負責（可省略，省略就是 Claude）。 */
+  ai: z.enum(['claude', 'deepseek']).optional(),
 })
 export type DecideRequest = z.infer<typeof decideRequestSchema>
 
@@ -57,6 +62,7 @@ export const reflectRequestSchema = z.object({
   memories: z.array(z.string().max(80)).min(1).max(20),
   previous: lines(5, 80),
   goals: lines(3, 40),
+  ai: z.enum(['claude', 'deepseek']).optional(),
 })
 export type ReflectRequest = z.infer<typeof reflectRequestSchema>
 
@@ -222,35 +228,36 @@ export function normalizeReflection(value: z.infer<typeof reflectSchema>): Refle
 
 export type MindResult<T> = { ok: true; value: T } | CallFailure
 
-export interface MindServiceOptions extends Omit<ClaudeCallerOptions, 'requestsPerMinute' | 'maxInFlight'> {
+export interface MindServiceOptions extends Omit<AiRouterOptions, 'requestsPerMinute' | 'maxInFlight'> {
   requestsPerMinute?: number
   maxInFlight?: number
 }
 
 export function createMindService(options: MindServiceOptions) {
-  const caller = createClaudeCaller({ requestsPerMinute: 40, maxInFlight: 3, ...options })
+  // 每位居民的想法都由他自己的 AI 寫（請求裡的 ai），兩家互不干涉。
+  const router = createAiRouter({ requestsPerMinute: 40, maxInFlight: 3, ...options })
   async function plan(request: PlanRequest): Promise<MindResult<PlanReply>> {
-    const result = await caller.call({
+    const result = await router.call(request.ai, {
       model: MIND_MODEL, effort: 'low', schema: planSchemaFor(request), system: PLAN_SYSTEM, prompt: buildPlanPrompt(request),
       accept: (value) => normalizePlan(value).stops.length >= 2 ? value : null,
     })
     return result.ok ? { ok: true, value: normalizePlan(result.value) } : result
   }
   async function reflect(request: ReflectRequest): Promise<MindResult<ReflectReply>> {
-    const result = await caller.call({
+    const result = await router.call(request.ai, {
       model: MIND_MODEL, effort: 'low', schema: reflectSchema, system: REFLECT_SYSTEM, prompt: buildReflectPrompt(request),
       accept: (value) => normalizeReflection(value).reflections.length >= 1 ? value : null,
     })
     return result.ok ? { ok: true, value: normalizeReflection(result.value) } : result
   }
   async function decide(request: DecideRequest): Promise<MindResult<DecideReply>> {
-    const result = await caller.call({
+    const result = await router.call(request.ai, {
       model: MIND_MODEL, effort: 'low', schema: decideSchemaFor(request), system: DECIDE_SYSTEM, prompt: buildDecidePrompt(request),
       accept: (value) => value,
     })
     return result.ok ? { ok: true, value: normalizeDecision(result.value) } : result
   }
-  const status = () => ({ enabled: caller.usable(), model: caller.model() ?? MIND_MODEL, ...caller.stats() })
+  const status = () => ({ enabled: router.usable(), model: router.model('claude') ?? MIND_MODEL, providers: router.providers(), ...router.stats() })
   return { plan, reflect, decide, status }
 }
 

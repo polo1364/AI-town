@@ -3,24 +3,44 @@ import { getTownSprite } from '../assets/manifest'
 import { GAME_LENGTHS } from '../simulation/endings'
 import { ORIGINAL_PERSONALITY_ID, PERSONALITIES, personalityFor, randomPersonalities, traitTags } from '../simulation/personalities'
 import { MAYOR_ID, newcomerDefinitions, residentDefinitions, serviceDefinitions, type ResidentDefinition } from '../simulation/residents'
-import { SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
+import { AI_NAMES, type AiProvider } from '../../server/aiPricing.ts'
+import { randomAis, SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
+import { townFetch } from './townFetch'
 import { roleLabels } from './residentLabels'
 
-/** 開新遊戲：替每位居民挑性格（或一鍵隨機），選要玩幾天。 */
+const allDefinitions = [...residentDefinitions, ...serviceDefinitions, ...newcomerDefinitions]
+
+/** 開新遊戲：替每位居民挑性格（或一鍵隨機），選要玩幾天；同一種性格一場只能給一個人。 */
 export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup; onStart: (setup: GameSetup) => void; onClose: () => void }) {
   const [setup, setSetup] = useState<GameSetup>(initial)
   const dialogRef = useRef<HTMLElement>(null)
   useEffect(() => { dialogRef.current?.querySelector<HTMLButtonElement>('.new-game-random-all')?.focus() }, [])
+  // 能用哪幾家 AI（看右上角 AI 設定裡設好的金鑰）；每次打開都自動重新分配。
+  const [available, setAvailable] = useState<AiProvider[]>([])
+  useEffect(() => {
+    let alive = true
+    townFetch('/api/settings').then((response) => response.ok ? response.json() : null).catch(() => null).then((settings: { enabled?: boolean; configured?: boolean; deepseek?: { configured?: boolean } } | null) => {
+      if (!alive) return
+      const ready: AiProvider[] = settings?.enabled === false ? [] : [...(settings?.configured ? ['claude' as const] : []), ...(settings?.deepseek?.configured ? ['deepseek' as const] : [])]
+      setAvailable(ready)
+      setSetup((current) => ({ ...current, ais: randomAis(SETUP_RESIDENT_IDS, ready) }))
+    })
+    return () => { alive = false }
+  }, [])
 
   const choose = (id: string, personality: string) => setSetup((current) => ({ ...current, personalities: { ...current.personalities, [id]: personality } }))
+  /** 每種性格這場已經給了誰（同一種性格一場只能給一個人）。 */
+  const owners = new Map(Object.entries(setup.personalities).filter(([, value]) => value !== ORIGINAL_PERSONALITY_ID).map(([residentId, value]) => [value, residentId]))
+  const nameOf = (id: string) => allDefinitions.find((definition) => definition.id === id)?.name ?? ''
   const randomOne = (id: string) => {
-    // 盡量挑一個還沒有人用的性格。
-    const taken = new Set(Object.entries(setup.personalities).filter(([other]) => other !== id).map(([, value]) => value))
-    const pool = PERSONALITIES.filter(({ id: option }) => !taken.has(option) && option !== setup.personalities[id])
-    const list = pool.length ? pool : PERSONALITIES
-    choose(id, list[Math.floor(Math.random() * list.length)].id)
+    // 只從還沒有人用的性格裡挑。
+    const pool = PERSONALITIES.filter(({ id: option }) => !owners.has(option))
+    if (pool.length) choose(id, pool[Math.floor(Math.random() * pool.length)].id)
   }
-  const randomAll = () => setSetup((current) => ({ ...current, personalities: randomPersonalities(SETUP_RESIDENT_IDS) }))
+  const randomAll = () => setSetup((current) => ({ ...current, personalities: randomPersonalities(SETUP_RESIDENT_IDS), ais: randomAis(SETUP_RESIDENT_IDS, available) }))
+  const aiOf = (id: string): AiProvider => setup.ais[id] ?? 'claude'
+  const toggleAi = (id: string) => setSetup((current) => ({ ...current, ais: { ...current.ais, [id]: (current.ais[id] ?? 'claude') === 'claude' ? 'deepseek' : 'claude' } }))
+  const splitAis = () => setSetup((current) => ({ ...current, ais: randomAis(SETUP_RESIDENT_IDS, available) }))
   const resetAll = () => setSetup((current) => ({ ...current, personalities: Object.fromEntries(SETUP_RESIDENT_IDS.map((id) => [id, ORIGINAL_PERSONALITY_ID])) }))
 
   const row = (definition: ResidentDefinition, later: boolean) => {
@@ -29,10 +49,17 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
     return <li key={definition.id} className="new-game-resident" data-resident-id={definition.id}>
       <span className="new-game-portrait"><img src={getTownSprite(definition.spriteId)} alt="" /></span>
       <div className="new-game-who">
-        <strong>{definition.name}<small>{roleLabels[definition.role]}{definition.id === MAYOR_ID ? '（你）' : ''}{later ? ' · 之後搬來' : ''}</small></strong>
+        <strong>{definition.name}<small>{roleLabels[definition.role]}{definition.id === MAYOR_ID ? '（你）' : ''}{later ? ' · 之後搬來' : ''}</small>
+          <button type="button" className="new-game-ai" data-ai={aiOf(definition.id)} aria-label={`${definition.name}由 ${AI_NAMES[aiOf(definition.id)]} 負責思考，按一下換成另一家`} title="這位居民的想法和說的話由哪一家 AI 寫" onClick={() => toggleAi(definition.id)}>
+            {aiOf(definition.id) === 'claude' ? '🟠 Claude' : '🐋 DeepSeek'}
+          </button></strong>
         <select aria-label={`${definition.name}的性格`} value={choice} onChange={(event) => choose(definition.id, event.target.value)}>
           <option value={ORIGINAL_PERSONALITY_ID}>🏡 原本的個性</option>
-          {PERSONALITIES.map((option) => <option key={option.id} value={option.id}>{option.emoji} {option.name}</option>)}
+          {PERSONALITIES.map((option) => {
+            const owner = owners.get(option.id)
+            const takenByOther = owner !== undefined && owner !== definition.id
+            return <option key={option.id} value={option.id} disabled={takenByOther}>{option.emoji} {option.name}{takenByOther ? `（${nameOf(owner)}已選）` : ''}</option>
+          })}
         </select>
         <p>{personality.summary}</p>
         <span className="new-game-tags">{traitTags(personality.traits).map((tag) => <i key={tag}>{tag}</i>)}</span>
@@ -45,12 +72,13 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
     <section ref={dialogRef} className="new-game-panel" role="dialog" aria-modal="true" aria-labelledby="new-game-title" onMouseDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }}>
       <header>
-        <div><h2 id="new-game-title">開新遊戲</h2><small>替每位居民挑一種性格。性格會改變他們怎麼過日子：多常聊天、會不會吵架、愛不愛傳話⋯⋯小鎮最後的結局也會不一樣。</small></div>
+        <div><h2 id="new-game-title">開新遊戲</h2><small>替每位居民挑一種性格（每種性格一場只能給一個人），每位居民會自動分配給 Claude 或 DeepSeek 來思考（也可以點名字旁的標籤自己換）。性格會改變他們怎麼過日子：多常聊天、會不會吵架、愛不愛傳話⋯⋯小鎮最後的結局也會不一樣。</small></div>
         <button type="button" className="town-modal-close" aria-label="關閉開新遊戲" onClick={onClose}>×</button>
       </header>
       <div className="new-game-tools">
         <button type="button" className="new-game-random-all" onClick={randomAll}>🎲 全部隨機</button>
         <button type="button" onClick={resetAll}>🏡 全部用原本的個性</button>
+        <button type="button" onClick={splitAis} title={available.length === 1 ? `只設定了 ${AI_NAMES[available[0]]}，全部分給它` : 'Claude 和 DeepSeek 各分一半，隨機決定誰用哪一家'}>🤖 重新分配 AI</button>
         <div className="new-game-length" role="radiogroup" aria-label="要玩幾天">
           <span>玩幾天</span>
           {[...GAME_LENGTHS, null].map((days) => <button key={days ?? 'endless'} type="button" role="radio" aria-checked={setup.gameDays === days} onClick={() => setSetup((current) => ({ ...current, gameDays: days }))}>{days ? `${days} 天` : '不結束'}</button>)}
