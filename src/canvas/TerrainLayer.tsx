@@ -3,7 +3,7 @@ import { Layer, Rect, Shape, Text } from 'react-konva'
 
 import { getAsset } from '../assets/manifest'
 import type { MapScene } from '../domain/mapProject'
-import { useAssetImage } from './assetImage'
+import { useAssetImageState } from './assetImage'
 import { terrainContours } from './terrainContours'
 
 interface TerrainLayerProps {
@@ -20,12 +20,13 @@ const SOFT_RELAX_PASSES: Record<string, number> = { 'town-sand': 10, 'town-fores
 
 const SmoothTerrainRegion = memo(function SmoothTerrainRegion({ assetId, gridSize, keys, bounds }: { assetId: string; gridSize: number; keys: readonly string[]; bounds?: { width: number; height: number } }) {
   const asset = getAsset(assetId)
-  const image = useAssetImage(asset.src)
+  // 載入中先不畫（底色會露出來）；確定載入失敗才畫成暗紅色並標出素材名稱。
+  const { image, failed } = useAssetImageState(asset.src)
   const relax = assetId === 'town-water' ? WATER_RELAX_PASSES : SOFT_RELAX_PASSES[assetId] ?? 0
   const contours = useMemo(() => terrainContours(keys, gridSize, 2, { relax, bounds }), [gridSize, keys, relax, bounds])
   return <>
     {contours.map((points, index) => <Shape key={`${assetId}:${index}`} listening={false}
-      fill={image ? undefined : '#7f1d1d'}
+      fill={image ? undefined : failed ? '#7f1d1d' : 'transparent'}
       fillPatternImage={image ?? undefined}
       fillPatternScale={image ? { x: gridSize * 1.5 / image.width, y: gridSize * 1.5 / image.height } : undefined}
       sceneFunc={(context, shape) => {
@@ -39,7 +40,7 @@ const SmoothTerrainRegion = memo(function SmoothTerrainRegion({ assetId, gridSiz
         context.closePath()
         context.fillStrokeShape(shape)
       }} />)}
-    {(!image || asset.kind === 'placeholder') && keys.map((key) => {
+    {(failed || asset.kind === 'placeholder') && keys.map((key) => {
       const [x, y] = key.split(',').map(Number)
       return <Text key={`${assetId}:${key}:label`} x={x * gridSize} y={y * gridSize} align="center" ellipsis fill="#fee2e2" fontSize={7} height={gridSize} listening={false} padding={2} text={assetId} verticalAlign="middle" width={gridSize} wrap="none" />
     })}
@@ -94,7 +95,11 @@ function shoreUnderlay(tiles: Record<string, string>) {
 function SmoothTerrainTileLayer({ gridSize, tiles, bounds }: { gridSize: number; tiles: Record<string, string>; bounds: { width: number; height: number } }) {
   const groups = useMemo(() => {
     const result = new Map<string, string[]>()
-    for (const [key, assetId] of Object.entries(tiles)) result.set(assetId, [...(result.get(assetId) ?? []), key])
+    for (const [key, assetId] of Object.entries(tiles)) {
+      const keys = result.get(assetId)
+      if (keys) keys.push(key)
+      else result.set(assetId, [key])
+    }
     const entries = [...result]
     // 有草地時：草地鋪滿整張圖當底，自然地形（柔和邊緣）疊在上面，道路等方正地形最後壓上去。
     if (!result.has('town-grass')) return entries

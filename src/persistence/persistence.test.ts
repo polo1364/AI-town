@@ -8,7 +8,7 @@ import { updateObject } from '../editor/commands'
 import { useEditorStore } from '../editor/editorStore'
 import { createAutosaveCoordinator } from './autosaveCoordinator'
 import { exportProject, importProject } from './projectFiles'
-import { loadProject, saveProject } from './projectRepository'
+import { currentProjectSlot, loadCurrentProject, loadProject, saveProject } from './projectRepository'
 
 const DB_NAME = 'ai-town-map-editor'
 
@@ -89,6 +89,39 @@ describe('project repository', () => {
     database.close()
 
     await expect(loadProject('broken')).rejects.toThrow('Unsupported map project')
+  })
+
+  it('reopens the project that was autosaved last, separately for the town and the cafe example', async () => {
+    window.localStorage.clear()
+    expect(await loadCurrentProject('town')).toBeNull()
+    const town = { ...fixtureProject('My town'), projectId: 'town-edit' }
+    await saveProject(town, 'town')
+    await saveProject({ ...town, name: 'My town, second edit' }, 'town')
+    expect((await loadCurrentProject('town'))?.name).toBe('My town, second edit')
+    expect(await loadCurrentProject('cafe')).toBeNull()
+    expect(currentProjectSlot('?example=cafe')).toBe('cafe')
+    expect(currentProjectSlot('')).toBe('town')
+  })
+
+  it('drops the previous autosave when another project takes its place', async () => {
+    window.localStorage.clear()
+    await saveProject({ ...fixtureProject('Old'), projectId: 'old' }, 'town')
+    await saveProject({ ...fixtureProject('Cafe'), projectId: 'cafe-edit' }, 'cafe')
+    await saveProject({ ...fixtureProject('Imported'), projectId: 'imported' }, 'town')
+    expect((await loadCurrentProject('town'))?.projectId).toBe('imported')
+    expect(await loadProject('old')).toBeNull()
+    // 另一邊（咖啡館範例）的存檔不受影響。
+    expect((await loadCurrentProject('cafe'))?.projectId).toBe('cafe-edit')
+  })
+
+  it('falls back to the default map when the remembered autosave is unreadable', async () => {
+    window.localStorage.clear()
+    await saveProject({ ...fixtureProject(), projectId: 'damaged' }, 'town')
+    const database = await openDB(DB_NAME, 1)
+    await database.put('projects', { schemaVersion: 99 }, 'damaged')
+    await database.delete('lastValidProjects', 'damaged')
+    database.close()
+    expect(await loadCurrentProject('town')).toBeNull()
   })
 })
 

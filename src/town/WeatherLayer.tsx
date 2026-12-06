@@ -1,5 +1,5 @@
 import Konva from 'konva'
-import { useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { Layer, Shape } from 'react-konva'
 import type { MapObject, MapScene } from '../domain/mapProject'
 import type { WeatherKind } from '../simulation/weather'
@@ -29,7 +29,8 @@ const FOG_BANKS = 10
  * 天氣：畫在居民上面、不接收點擊的一層。雨絲會落下、地上濺起水花、湖面起漣漪，
  * 大雨會打閃電，霧會一團團飄過；室內則是窗外看得到雨。
  */
-export function WeatherLayer({ scene, visualOf, snapshot }: {
+/** 天氣由每一幀的動畫自己讀 snapshot；包成 memo，小鎮每次取樣重繪時這一層不必跟著重畫。 */
+export const WeatherLayer = memo(function WeatherLayer({ scene, visualOf, snapshot }: {
   scene: MapScene
   visualOf(object: MapObject): PixelRect
   snapshot: { current: WeatherSnapshot }
@@ -48,7 +49,8 @@ export function WeatherLayer({ scene, visualOf, snapshot }: {
       const target = targets[snapshot.current.weather ?? 'sunny']
       // 沒有天氣效果、也不在變化中就不用重畫。
       const settled = (Object.keys(target) as Array<keyof Mix>).every((key) => Math.abs(mix.current[key] - target[key]) < 0.002)
-      if (settled && target.rain === 0 && target.fog === 0 && target.cloud === 0) return false
+      // 沒在畫的時候時間照樣往前走：下次變天才會從這一刻開始慢慢轉變，不會因為「隔了很久」直接跳到新天氣。
+      if (settled && target.rain === 0 && target.fog === 0 && target.cloud === 0) { lastFrame.current = performance.now(); return false }
       return undefined
     }, layer)
     animation.start()
@@ -77,7 +79,7 @@ export function WeatherLayer({ scene, visualOf, snapshot }: {
       ctx.restore()
     }} />
   </Layer>
-}
+})
 
 function drawOutdoor(ctx: CanvasRenderingContext2D, mix: Mix, seconds: number, width: number, height: number, water: Array<[number, number]>, dark: boolean, zoom: number) {
   // 陰天、下雨時整個小鎮暗一點、偏藍灰。

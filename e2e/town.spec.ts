@@ -556,3 +556,28 @@ test('a new game lets every resident get a personality and ends with a town endi
   await page.screenshot({ path: `${captureDirectory}/journal.png` })
   expect(errors).toEqual([])
 })
+
+test('a town arrangement is still there after reloading, and the default map can be restored', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openTown(page)
+  await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
+  const original = await exportProjectJson(page)
+  await selectAndAdd(page, 'town-stool')
+  await expect(page.getByRole('status').filter({ hasText: '已自動儲存' })).toBeVisible()
+  const edited = await exportProjectJson(page)
+  expect(edited.scenes[0].objects.length).toBe(original.scenes[0].objects.length + 1)
+
+  // 重新整理：以前會回到預設小鎮，佈置全部不見。
+  await openTown(page)
+  await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
+  expect(await exportProjectJson(page)).toEqual(edited)
+
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: '還原預設', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '已自動儲存' })).toBeVisible()
+  const restored = await exportProjectJson(page)
+  expect(restored.scenes[0].objects.length).toBe(original.scenes[0].objects.length)
+  await openTown(page)
+  await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
+  expect(await exportProjectJson(page)).toEqual(restored)
+})

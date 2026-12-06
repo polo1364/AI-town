@@ -57,6 +57,9 @@ export function createClaudeCaller(options: ClaudeCallerOptions) {
       const apiKey = store ? store.apiKey : options.apiKey
       const authToken = store ? store.authToken : options.authToken
       const client = new Anthropic({
+        // SDK 預設等 10 分鐘、重試 2 次；連線卡住時名額會被佔滿，其他居民全部排不進來。
+        timeout: 60_000,
+        maxRetries: 1,
         // 網頁版（GitHub Pages）由玩家的瀏覽器直接連 Anthropic，用的是玩家自己的金鑰。
         ...('window' in globalThis ? { dangerouslyAllowBrowser: true } : {}),
         ...(apiKey ? { apiKey } : {}),
@@ -109,6 +112,10 @@ export function createClaudeCaller(options: ClaudeCallerOptions) {
       }
       if (error instanceof Anthropic.RateLimitError) return { ok: false, status: 429, reason: 'busy' }
       if (error instanceof Anthropic.APIError) return { ok: false, status: 502, reason: 'error' }
+      // 回應被截斷或不是合法 JSON：SDK 解析失敗。這跟金鑰無關，只是這一次的內容不能用。
+      if (error instanceof Anthropic.AnthropicError && error.message.startsWith('Failed to parse structured output')) {
+        return { ok: false, status: 502, reason: 'invalid' }
+      }
       // 找不到任何金鑰時 SDK 會在送出前就丟錯；視同未設定。
       if (error instanceof Anthropic.AnthropicError) {
         authFailed = true

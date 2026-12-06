@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import App from '../app/App'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { WorkshopIcon } from '../app/WorkshopIcon'
 import { getTownSprite } from '../assets/manifest'
 import { apartmentFloors, apartmentUnits, homeCapacity, isTowerScene, towerLevelOf, townBuildings } from '../domain/townProject'
@@ -30,6 +29,9 @@ import { JournalPanel } from './JournalPanel'
 import { EVENT_LIMIT, todayDigest, type DigestItem, type TownEvent } from './townEvents'
 import type { MapProject } from '../domain/mapProject'
 import './town.css'
+
+// 地圖編輯器只在按下「佈置小鎮」後才需要：另外打包，用到時才下載。
+const App = lazy(() => import('../app/App'))
 
 const clockLabel = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(Math.floor(minutes) % 60).padStart(2, '0')}`
 /** 居民簿上「平常的一天」。 */
@@ -504,7 +506,7 @@ export default function TownApp() {
   </>
 
   return <>
-    <div className="town-editor-mode" hidden={!editing}>{editorMounted && <><div className="town-editor-return"><button onClick={() => setEditing(false)}>← 返回小鎮生活</button><span>佈置期間，小鎮時間暫停。</span></div><App active={editing} onSaveStateChange={setSaveState} /></>}</div>
+    <div className="town-editor-mode" hidden={!editing}>{editorMounted && <><div className="town-editor-return"><button onClick={() => setEditing(false)}>← 返回小鎮生活</button><span>佈置期間，小鎮時間暫停。</span></div><Suspense fallback={null}><App active={editing} onSaveStateChange={setSaveState} /></Suspense></>}</div>
     <div className="town-experience" data-testid="town-experience" hidden={editing}>
     <div className="town-page" inert={mobilePanelOpen ? true : undefined} aria-hidden={mobilePanelOpen || undefined}>
       <header className="town-header">
@@ -547,7 +549,7 @@ export default function TownApp() {
               })}
             </ul></div>}
           </section>}
-          <TownCanvas key={simulationGeneration} scene={scene} residents={simulation.residents} board={posts} weather={simulation.weather} incidents={activeIncidents(simulation)} onOpenBoard={openBoard} motionClock={{ timeMinutes: simulation.timeMinutes, remainderMinutes: simulation.remainderMinutes, minutesPerSecond: simulation.minutesPerSecond, speed, running: !paused && !editing, sampledAt: sampledAtRef.current }} selectedId={selectedId} onSelectResident={selectResident} onEnter={enterScene} />
+          <TownCanvas key={simulationGeneration} scene={scene} residents={simulation.residents} board={posts} weather={simulation.weather} incidents={activeIncidents(simulation)} onOpenBoard={openBoard} motionClock={{ timeMinutes: simulation.timeMinutes, remainderMinutes: simulation.remainderMinutes, minutesPerSecond: simulation.minutesPerSecond, speed, running: !halted, sampledAt: sampledAtRef.current }} selectedId={selectedId} onSelectResident={selectResident} onEnter={enterScene} />
           <div className="town-observation" data-testid="town-observation">
             {selected ? <><img src={getTownSprite(selected.spriteId)} alt="" /><div><strong>{following ? '正在跟隨' : '正在關注'} · {selected.name}</strong><span>{selectedSpeech ? `「${selectedSpeech}」` : `${selected.currentAction} · ${project.scenes.find(({ id }) => id === selected.sceneId)?.name ?? ''}`}</span></div><button onClick={() => setFollowing((value) => !value)}>{following ? '停止跟隨' : '跟隨居民'}</button></> : <><span className="town-observation-icon">✦</span><div><strong>{paused ? '時間暫停，細看每一個角落。' : '小鎮的一天，正在慢慢展開。'}</strong><span>{present.length} 位居民在這裡 · 點選房屋或居民，開始觀看。</span></div></>}
           </div>

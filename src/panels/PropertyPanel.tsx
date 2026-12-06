@@ -65,7 +65,8 @@ export function PropertyPanel({ headingId = 'properties-heading' }: PropertyPane
 
   const commitPosition = () => {
     const next = { x: Number(x), y: Number(y) }
-    if (!Number.isInteger(next.x) || !Number.isInteger(next.y)) {
+    // 清空的欄位不是 0：Number('') 會變成 0，物件就被搬到地圖邊上。
+    if (!x.trim() || !y.trim() || !Number.isInteger(next.x) || !Number.isInteger(next.y)) {
       setX(String(object.position.x))
       setY(String(object.position.y))
       return

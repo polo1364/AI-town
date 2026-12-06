@@ -44,10 +44,14 @@ function Get-RecordedProcess {
     }
 
     $normalizedCommand = [string]$process.CommandLine
+    # The recorded PID now belongs to something else (for example the PC was shut down
+    # without pressing stop and Windows reused the number). The record is stale: forget it
+    # and leave that process alone, instead of refusing to start or stop forever.
     if ($process.Name -ne 'cmd.exe' -or
-        $normalizedCommand -notlike "*$project*" -or
+        -not $normalizedCommand.Contains($project) -or
         $normalizedCommand -notmatch 'npm\s+run\s+dev') {
-        throw "PID $recordedPid does not belong to this project. Operation refused."
+        Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
+        return $null
     }
 
     return $process

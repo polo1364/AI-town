@@ -10,7 +10,7 @@ import type { CallFailure, CallResult } from './claude.ts'
 
 export const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
 
-export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; ok: boolean; json(): Promise<unknown> }>
+export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ status: number; ok: boolean; json(): Promise<unknown> }>
 
 export interface DeepSeekCallerOptions {
   store: AiSettingsStore
@@ -35,13 +35,16 @@ export function jsonInstructions(schema: z.ZodType) {
 /** 檢查 DeepSeek 金鑰能不能用（列出模型）。 */
 export async function verifyDeepSeekKey(apiKey: string, fetcher: FetchLike = defaultFetch): Promise<'ok' | 'auth' | 'network'> {
   try {
-    const response = await fetcher(`${DEEPSEEK_BASE_URL}/models`, { method: 'GET', headers: { Authorization: `Bearer ${apiKey}` } })
+    const response = await fetcher(`${DEEPSEEK_BASE_URL}/models`, { method: 'GET', headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(15_000) })
     if (response.ok) return 'ok'
     return response.status === 401 || response.status === 403 ? 'auth' : 'network'
   } catch {
     return 'network'
   }
 }
+
+/** 一次請求最多等這麼久。 */
+const REQUEST_TIMEOUT_MS = 60_000
 
 const defaultFetch: FetchLike = (url, init) => globalThis.fetch(url, init)
 
@@ -99,6 +102,8 @@ export function createDeepSeekCaller(options: DeepSeekCallerOptions) {
             : { thinking: { type: 'enabled' }, reasoning_effort: request.effort === 'high' ? 'high' : 'low' }),
           stream: false,
         }),
+        // 連線卡住時不要一直佔著名額。
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
       if (response.status === 401 || response.status === 403) { authFailed = true; return fail('auth', 503) }
       // 402：帳戶餘額不足。先停用 DeepSeek，換一把金鑰（或儲值後重新儲存）才再試。

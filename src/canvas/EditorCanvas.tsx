@@ -23,6 +23,9 @@ import {
 
 export type TerrainTool = 'pan' | 'brush' | 'rectangle' | 'erase' | 'fill'
 
+// 自動適配與滾輪縮放共用同一個下限；不然大地圖適配到 0.35 後，第一次「縮小」反而會跳成放大。
+const MIN_VIEW_SCALE = 0.35
+
 const toolLabels: Record<TerrainTool, string> = {
   pan: '移動畫布',
   brush: '筆刷',
@@ -92,7 +95,7 @@ export function EditorCanvas({ activeAssetId, toolsOpen = false, onToolsClose }:
     const topInset = Number.parseFloat(canvasStyle?.getPropertyValue('--canvas-inset-top') ?? '') || 12
     const bottomInset = Number.parseFloat(canvasStyle?.getPropertyValue('--canvas-inset-bottom') ?? '') || 12
     const availableHeight = size.height - topInset - bottomInset
-    const scale = Math.min(1, Math.max(0.35, Math.min(
+    const scale = Math.min(1, Math.max(MIN_VIEW_SCALE, Math.min(
       (size.width - 24) / mapWidth,
       availableHeight / mapHeight,
     )))
@@ -322,7 +325,7 @@ export function EditorCanvas({ activeAssetId, toolsOpen = false, onToolsClose }:
           if (!stage) return
           const pointer = stage.getPointerPosition()
           if (!pointer) return
-          const nextScale = Math.min(3, Math.max(0.5, view.scale * (event.evt.deltaY > 0 ? 0.9 : 1.1)))
+          const nextScale = Math.min(3, Math.max(MIN_VIEW_SCALE, view.scale * (event.evt.deltaY > 0 ? 0.9 : 1.1)))
           const world = { x: (pointer.x - view.x) / view.scale, y: (pointer.y - view.y) / view.scale }
           setView({
             scale: nextScale,

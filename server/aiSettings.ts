@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { readBody, sendJson } from './townTalk.ts'
@@ -73,7 +73,7 @@ export function createAiSettings(options: AiSettingsOptions) {
   const fileKey = restore('claude')
   const deepseekFileKey = restore('deepseek')
   let saved: { model?: string; deepseekModel?: string; budgetUsd?: number | null; usage?: Record<string, ModelUsage>; usageSince?: string } = {}
-  try { saved = JSON.parse(readText(settingsPath) || '{}') } catch { saved = {} }
+  try { saved = JSON.parse(readText(settingsPath) || '{}') } catch { saved = {}; console.warn(`[town-ai] ${SETTINGS_FILE} 讀不出來，模型、花費上限與用量先用預設值`) }
 
   const store: AiSettingsStore = {
     enabled: options.enabled,
@@ -106,7 +106,10 @@ export function createAiSettings(options: AiSettingsOptions) {
     const write = () => {
       persistTimer = null
       try {
-        writeFileSync(settingsPath, `${JSON.stringify({ model: store.model, deepseekModel: store.deepseek.model, budgetUsd: store.budgetUsd, usage: store.usage, usageSince: store.usageSince }, null, 2)}\n`, 'utf8')
+        // 先寫暫存檔再換名：寫到一半被關掉也不會留下半個檔案（那樣用量和花費上限會一起歸零）。
+        const temporaryPath = `${settingsPath}.tmp`
+        writeFileSync(temporaryPath, `${JSON.stringify({ model: store.model, deepseekModel: store.deepseek.model, budgetUsd: store.budgetUsd, usage: store.usage, usageSince: store.usageSince }, null, 2)}\n`, 'utf8')
+        renameSync(temporaryPath, settingsPath)
       } catch (error) {
         console.warn('[town-ai] 無法儲存 AI 設定', error)
       }

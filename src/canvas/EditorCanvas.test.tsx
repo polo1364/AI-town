@@ -80,7 +80,9 @@ vi.mock('react-konva', () => ({
 
 vi.mock('./assetImage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./assetImage')>()
-  return { ...actual, useAssetImage: vi.fn(() => null) }
+  const useAssetImage = vi.fn((): HTMLImageElement | null => null)
+  // 測試裡「沒有圖」一律代表載入失敗。
+  return { ...actual, useAssetImage, useAssetImageState: (src: string) => { const image = (useAssetImage as (src: string) => HTMLImageElement | null)(src); return { image, failed: !image } } }
 })
 
 afterEach(cleanup)

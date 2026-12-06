@@ -1,7 +1,7 @@
 import { assets } from '../assets/manifest'
 import { elevatorMinutes, homeCapacity, NOTICE_BOARD_ID, TOWN_GATE_SPAWN, towerLevelOf } from '../domain/townProject'
 import type { HalfGridPoint, MapObject, MapProject, MapScene } from '../domain/mapProject'
-import { buildWalkGrid, findPath, type WalkGrid } from '../preview/navigation'
+import { buildWalkGrid, findPath, isReachable, type WalkGrid } from '../preview/navigation'
 import {
   DEFAULT_SEED, finishInteractions, initialFriendships, logJournal, pairKey, random, rollImpulse, startInteractions, traitsOf,
   type ImpulseStop, type JournalEntry, type ResidentInteraction, type ResidentStats, type Speech,
@@ -668,27 +668,30 @@ function validPortal(project: MapProject, scene: MapScene, portal: MapScene['por
 
 /** Find a connected sequence of real portals, checking each entry-to-exit walk. */
 function nextPortal(project: MapProject, resident: ResidentState, targetSceneId: string): { destination: Destination; path: HalfGridPoint[] } | null {
-  type Hop = { scene: MapScene; position: HalfGridPoint; first: { destination: Destination; path: HalfGridPoint[] } | null }
+  type Hop = { scene: MapScene; position: HalfGridPoint; first: MapScene['portals'][number] | null }
   const start = project.scenes.find(({ id }) => id === resident.sceneId)
   if (!start) return null
   const queue: Hop[] = [{ scene: start, position: resident.position, first: null }]
   const seen = new Set<string>([`${start.id}:${resident.position.x},${resident.position.y}`])
   for (let index = 0; index < queue.length; index += 1) {
     const hop = queue[index]
-    if (hop.scene.id === targetSceneId) return hop.first
+    if (hop.scene.id === targetSceneId) {
+      const portal = hop.first
+      const path = portal && findPath(walkGrid(start), resident.position, portal.position).path
+      return portal && path ? {
+        destination: { kind: 'portal', position: { ...portal.position }, portalId: portal.id, targetSceneId: portal.targetSceneId, targetSpawnId: portal.targetSpawnId },
+        path: path.slice(1),
+      } : null
+    }
     for (const portal of hop.scene.portals) {
       const connection = validPortal(project, hop.scene, portal)
       if (!connection) continue
       const key = `${connection.target.id}:${connection.spawn.position.x},${connection.spawn.position.y}`
       if (seen.has(key)) continue
-      const path = findPath(walkGrid(hop.scene), hop.position, portal.position).path
-      if (!path) continue
+      // 這裡只需要知道「走不走得到」；真正的路線等選定第一個入口後才找一次。
+      if (!isReachable(walkGrid(hop.scene), hop.position, portal.position)) continue
       seen.add(key)
-      const first = hop.first ?? {
-        destination: { kind: 'portal' as const, position: { ...portal.position }, portalId: portal.id, targetSceneId: portal.targetSceneId, targetSpawnId: portal.targetSpawnId },
-        path: path.slice(1),
-      }
-      queue.push({ scene: connection.target, position: connection.spawn.position, first })
+      queue.push({ scene: connection.target, position: connection.spawn.position, first: hop.first ?? portal })
     }
   }
   return null
@@ -771,7 +774,8 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
     resident.currentAction = stop.planned || stop.keepAction ? stop.action : destination.action
     resident.facing = destination.facing
     resident.activityUntil = now + stayMinutes(town, resident.id, stop)
-    if (resident.id !== MAYOR_ID) personalThought(town, resident, now)
+    // 睡著的人每小時會原地「重新抵達」一次；夜裡不寫內心話，免得一整晚的夢話把日誌洗掉。
+    if (resident.id !== MAYOR_ID && resident.phase === 'day') personalThought(town, resident, now)
   }
 }
 

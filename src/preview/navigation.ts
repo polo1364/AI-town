@@ -13,8 +13,6 @@ export interface PathResult {
   visited: HalfGridPoint[]
 }
 
-const key = ({ x, y }: HalfGridPoint) => `${x},${y}`
-
 export function buildWalkGrid(
   scene: MapScene,
   manifest: readonly AssetDefinition[],
@@ -39,35 +37,94 @@ export function buildWalkGrid(
   return { width, height, walkable }
 }
 
+/** 每張格線算一次的查表：攤平的可走格，以及「哪些格子互相走得到」的區塊編號。格線建好後不會再改。 */
+interface GridIndex { open: Uint8Array; region: Int32Array }
+const gridIndexes = new WeakMap<WalkGrid, GridIndex>()
+
+function gridIndex(grid: WalkGrid): GridIndex {
+  const cached = gridIndexes.get(grid)
+  if (cached) return cached
+  const { width, height } = grid
+  const open = new Uint8Array(width * height)
+  for (let y = 0; y < height; y += 1) {
+    const row = grid.walkable[y]
+    for (let x = 0; x < width; x += 1) if (row?.[x]) open[y * width + x] = 1
+  }
+  const region = new Int32Array(width * height).fill(-1)
+  const queue = new Int32Array(width * height)
+  let regions = 0
+  for (let origin = 0; origin < open.length; origin += 1) {
+    if (!open[origin] || region[origin] >= 0) continue
+    let tail = 0
+    queue[tail++] = origin
+    region[origin] = regions
+    for (let head = 0; head < tail; head += 1) {
+      const current = queue[head]
+      const x = current % width
+      if (current >= width && open[current - width] && region[current - width] < 0) { region[current - width] = regions; queue[tail++] = current - width }
+      if (x > 0 && open[current - 1] && region[current - 1] < 0) { region[current - 1] = regions; queue[tail++] = current - 1 }
+      if (x < width - 1 && open[current + 1] && region[current + 1] < 0) { region[current + 1] = regions; queue[tail++] = current + 1 }
+      if (current + width < open.length && open[current + width] && region[current + width] < 0) { region[current + width] = regions; queue[tail++] = current + width }
+    }
+    regions += 1
+  }
+  const index = { open, region }
+  gridIndexes.set(grid, index)
+  return index
+}
+
+const inGrid = (grid: WalkGrid, { x, y }: HalfGridPoint) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < grid.width && y < grid.height
+
+/** 兩個點都能站、而且彼此走得到（不用真的找路，查表就知道）。 */
+export function isReachable(grid: WalkGrid, start: HalfGridPoint, goal: HalfGridPoint): boolean {
+  if (!inGrid(grid, start) || !inGrid(grid, goal)) return false
+  const { region } = gridIndex(grid)
+  const from = region[start.y * grid.width + start.x]
+  return from >= 0 && from === region[goal.y * grid.width + goal.x]
+}
+
+/**
+ * 廣度優先找最短路。探索順序固定是上、左、右、下，所以同一張圖永遠得到同一條路。
+ * 走不到的目標先查表就能知道，不必把整張圖掃一遍；visited 只有在真的被讀取時才整理出來。
+ */
 export function findPath(grid: WalkGrid, start: HalfGridPoint, goal: HalfGridPoint): PathResult {
-  const inBounds = ({ x, y }: HalfGridPoint) => x >= 0 && y >= 0 && x < grid.width && y < grid.height
-  if (!inBounds(start) || !inBounds(goal) || !grid.walkable[start.y]?.[start.x] || !grid.walkable[goal.y]?.[goal.x]) {
-    return { path: null, visited: [] }
-  }
+  if (!inGrid(grid, start) || !inGrid(grid, goal)) return { path: null, visited: [] }
+  const { width } = grid
+  const { open, region } = gridIndex(grid)
+  const startIndex = start.y * width + start.x
+  const goalIndex = goal.y * width + goal.x
+  if (!open[startIndex] || !open[goalIndex]) return { path: null, visited: [] }
 
-  const queue: HalfGridPoint[] = [{ ...start }]
-  const visited: HalfGridPoint[] = [{ ...start }]
-  const previous = new Map<string, HalfGridPoint | null>([[key(start), null]])
-  const directions = [{ x: 0, y: -1 }, { x: -1, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }]
-
-  for (let index = 0; index < queue.length; index += 1) {
-    const current = queue[index]
-    if (current.x === goal.x && current.y === goal.y) {
-      const path: HalfGridPoint[] = []
-      let cursor: HalfGridPoint | null = current
-      while (cursor) {
-        path.push(cursor)
-        cursor = previous.get(key(cursor)) ?? null
-      }
-      return { path: path.reverse(), visited }
+  const reachable = region[startIndex] === region[goalIndex]
+  const point = (index: number): HalfGridPoint => ({ x: index % width, y: Math.floor(index / width) })
+  // 從起點往外擴散；target 為 -1 時掃完整個走得到的區塊。
+  const search = (target: number) => {
+    const previous = new Int32Array(open.length).fill(-2)
+    const queue = new Int32Array(open.length)
+    let tail = 0
+    queue[tail++] = startIndex
+    previous[startIndex] = -1
+    for (let head = 0; head < tail; head += 1) {
+      const current = queue[head]
+      if (current === target) return { previous, queue, tail, found: true }
+      const x = current % width
+      if (current >= width && open[current - width] && previous[current - width] === -2) { previous[current - width] = current; queue[tail++] = current - width }
+      if (x > 0 && open[current - 1] && previous[current - 1] === -2) { previous[current - 1] = current; queue[tail++] = current - 1 }
+      if (x < width - 1 && open[current + 1] && previous[current + 1] === -2) { previous[current + 1] = current; queue[tail++] = current + 1 }
+      if (current + width < open.length && open[current + width] && previous[current + width] === -2) { previous[current + width] = current; queue[tail++] = current + width }
     }
-    for (const direction of directions) {
-      const next = { x: current.x + direction.x, y: current.y + direction.y }
-      if (!inBounds(next) || !grid.walkable[next.y][next.x] || previous.has(key(next))) continue
-      previous.set(key(next), current)
-      queue.push(next)
-      visited.push(next)
-    }
+    return { previous, queue, tail, found: false }
   }
-  return { path: null, visited }
+  const pointsOf = (queue: Int32Array, tail: number) => Array.from(queue.subarray(0, tail), point)
+
+  if (!reachable) {
+    let visited: HalfGridPoint[] | null = null
+    return { path: null, get visited() { if (!visited) { const flood = search(-1); visited = pointsOf(flood.queue, flood.tail) } return visited } }
+  }
+  const result = search(goalIndex)
+  const path: HalfGridPoint[] = []
+  for (let cursor = goalIndex; cursor >= 0; cursor = result.previous[cursor]) path.push(point(cursor))
+  path.reverse()
+  let visited: HalfGridPoint[] | null = null
+  return { path, get visited() { visited ??= pointsOf(result.queue, result.tail); return visited } }
 }

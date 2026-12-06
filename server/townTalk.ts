@@ -155,11 +155,26 @@ export function sendJson(response: HttpResponse, status: number, body: unknown) 
 
 export async function readBody(request: HttpRequest): Promise<string> {
   let body = ''
+  // 串流解碼：一個中文字被切在兩塊資料之間時也不會變成亂碼。
+  const decoder = new TextDecoder()
   for await (const chunk of request) {
-    body += String(chunk)
+    body += typeof chunk === 'string' ? chunk : chunk instanceof Uint8Array ? decoder.decode(chunk, { stream: true }) : String(chunk)
     if (body.length > 8_000) throw new Error('body too large')
   }
-  return body
+  return body + decoder.decode()
+}
+
+/**
+ * 只接受同一個網址送來的請求。這些端點會花使用者的錢，
+ * 不擋的話開著本機伺服器時，任何別的網頁都能偷偷呼叫模型。
+ */
+export function sameOriginRequest(request: HttpRequest) {
+  const headers = request.headers ?? {}
+  const origin = headers.origin
+  const site = headers['sec-fetch-site']
+  if (site && site !== 'same-origin' && site !== 'none') return false
+  if (!origin) return true
+  try { return new URL(String(origin)).host === headers.host } catch { return false }
 }
 
 /** Connect 風格的中介層，掛在 Vite 開發伺服器與預覽伺服器上。 */
@@ -169,6 +184,7 @@ export function createTalkMiddleware(service: TalkService) {
     if (url === '/api/talk/status' && request.method === 'GET') return sendJson(response, 200, service.status())
     if (url !== '/api/talk') return next()
     if (request.method !== 'POST') return sendJson(response, 405, { error: 'method' })
+    if (!sameOriginRequest(request)) return sendJson(response, 403, { error: 'origin' })
     let parsed: TalkRequest
     try {
       const result = talkRequestSchema.safeParse(JSON.parse(await readBody(request)))

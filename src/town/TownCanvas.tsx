@@ -66,7 +66,7 @@ const TownObject = memo(function TownObject({ object, destination, scale, exit =
     onMouseEnter={(event) => hover(event, true)} onMouseLeave={(event) => hover(event, false)}
   >
     <Rect x={-36 / scale} y={-22 / scale} width={72 / scale} height={44 / scale} fill="transparent" />
-    <Rect x={-36 / scale} y={-14 / scale} width={72 / scale} height={28 / scale} fill="#faf3dceF" stroke="#b3a378" strokeWidth={1 / scale} shadowColor="#624b30" shadowOpacity={0.16} shadowBlur={3 / scale} shadowOffsetY={2 / scale} listening={false} />
+    <Rect x={-36 / scale} y={-14 / scale} width={72 / scale} height={28 / scale} fill="#faf3dceF" stroke="#b3a378" strokeWidth={1 / scale} shadowColor="#624b30" shadowOpacity={0.16} shadowBlur={3 / scale} shadowOffsetY={2 / scale} shadowForStrokeEnabled={false} listening={false} />
     <Text x={-32 / scale} y={-9 / scale} width={18 / scale} text="↓" align="center" fontSize={18 / scale} fill="#9f7744" listening={false} />
     <Text x={-13 / scale} y={-5 / scale} width={48 / scale} text={exitLabel} align="center" fontFamily="Microsoft JhengHei" fontSize={11 / scale} fill="#796741" listening={false} />
   </Group>
@@ -92,6 +92,24 @@ const TownObject = memo(function TownObject({ object, destination, scale, exit =
       : image && (sway ? <KonvaImage name="ambient-sway" swayX={x + width / 2} swayAmplitude={sway} image={image} x={x + width / 2} y={y + height} offsetX={width / 2} offsetY={height} width={width} height={height} />
         : <KonvaImage image={image} x={x} y={y} width={width} height={height} />)}
   </Group>
+})
+
+/** 室內的牆框。points 是固定的陣列：每次模擬取樣都給新陣列的話，Konva 會把整個靜態圖層重畫一遍。 */
+const RoomWalls = memo(function RoomWalls({ width, height, wainscot }: { width: number; height: number; wainscot: boolean }) {
+  const lines = useMemo(() => ({
+    outer: [0, height, 0, 0, width, 0, width, height],
+    inner: [5, height, 5, 5, width - 5, 5, width - 5, height],
+    railDark: [5, 72, width - 5, 72],
+    railLight: [5, 69, width - 5, 69],
+  }), [width, height])
+  return <>
+    <Line points={lines.outer} stroke="#ad8753" strokeWidth={10} listening={false} />
+    <Line points={lines.inner} stroke="#e7cda0" strokeWidth={3} listening={false} />
+    {wainscot && <>
+      <Line points={lines.railDark} stroke="#ad8753" strokeWidth={5} listening={false} />
+      <Line points={lines.railLight} stroke="#e7cda0" strokeWidth={2} listening={false} />
+    </>}
+  </>
 })
 
 function BuildingLabel({ object, scale }: { object: MapObject; scale: number }) {
@@ -181,13 +199,25 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
     const scale = Math.max(0.15, fitScale) * (phoneOutdoor ? 1.05 : 1)
     setView({ scale, x: (size.width - scene.width * 24 * scale) / 2, y: (size.height - focusHeight * 24 * scale) / 2 })
   }, [scene.width, scene.height, scene.kind, size.width, size.height])
-  // scene.id 也要觸發：四間店面同為 14×11、兩間住家同為 13×9，換屋時仍須重新置中。
-  useEffect(() => fit(true), [fit, scene.id])
+  // 換場景（或第一次量到畫面大小）時重新置中。scene.id 也要算：四間店面同為 14×11、兩間住家同為 13×9。
+  // 之後視窗大小改變只把畫面中心留在原處，不會把使用者調好的縮放與位置重置。
+  const fitted = useRef<{ key: string; width: number; height: number } | null>(null)
+  useEffect(() => {
+    if (size.width <= 1 || size.height <= 1) return
+    const key = `${scene.id}:${scene.width}x${scene.height}:${scene.kind}`
+    const previous = fitted.current
+    fitted.current = { key, width: size.width, height: size.height }
+    if (!previous || previous.key !== key) { fit(true); return }
+    const dx = (size.width - previous.width) / 2
+    const dy = (size.height - previous.height) / 2
+    if (dx || dy) setView((current) => ({ ...current, x: current.x + dx, y: current.y + dy }))
+  }, [fit, scene.id, scene.width, scene.height, scene.kind, size.width, size.height])
   const zoom = (factor: number) => setView((current) => {
     const scale = Math.min(3, Math.max(0.2, current.scale * factor))
     return { scale, x: size.width / 2 - (size.width / 2 - current.x) * scale / current.scale, y: size.height / 2 - (size.height / 2 - current.y) * scale / current.scale }
   })
   const walkGrid = useMemo(() => buildWalkGrid(scene, assets), [scene])
+  const hasWallTiles = useMemo(() => scene.tileLayers.some(({ tiles }) => Object.values(tiles).includes('town-room-wall')), [scene.tileLayers])
   // 長椅、沙發、床、釣魚點：居民停在這些地方時會坐下、躺下或釣魚。
   const poseSpots = useMemo(() => poseSpotsOf(scene.objects, visualPixels), [scene.objects])
   const visibleResidents = residents.filter(({ sceneId }) => sceneId === scene.id)
@@ -200,10 +230,11 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
   const swaying = useMemo(() => swayingObjectIds(scene.objects.filter(({ visible, assetId }) => visible && !floorDecorationIds.has(assetId)), visualPixels), [scene.objects])
   const renderObject = (object: MapObject) => {
     const portal = scene.portals.find(({ id }) => id === object.id)
-    return <TownObject key={object.id} object={object} destination={portal?.targetSceneId} exit={scene.kind === 'indoor' && object.assetId === 'portal'}
+    const exit = scene.kind === 'indoor' && object.assetId === 'portal'
+    return <TownObject key={object.id} object={object} destination={portal?.targetSceneId} exit={exit}
       exitLabel={portal && portal.targetSceneId !== 'town-square' && portal.targetSceneId.startsWith('apartment-') ? '回到走廊' : '回到小鎮'}
       sway={swaying.has(object.id)}
-      open={object.assetId === 'town-elevator' ? elevatorOpen : object.assetId === 'town-unit-door' && nearDoor(object)} exitY={scene.height * 24} scale={view.scale} onEnter={onEnter}
+      open={object.assetId === 'town-elevator' ? elevatorOpen : object.assetId === 'town-unit-door' && nearDoor(object)} exitY={scene.height * 24} scale={exit ? view.scale : 1} onEnter={onEnter}
       onActivate={object.assetId === 'town-notice-board' ? onOpenBoard : undefined} />
   }
   // 有人在等最後一分鐘的電梯、或剛走出電梯時，電梯門是開的。
@@ -219,15 +250,8 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
       onWheel={(event) => { event.evt.preventDefault(); zoom(event.evt.deltaY < 0 ? 1.12 : 1 / 1.12) }}>
       <TownTerrain scene={scene} gridSize={24} animateWater backgroundColor={scene.kind === 'outdoor' ? '#b4c984' : '#ead4a1'} />
       <Layer name="town-static-objects" imageSmoothingEnabled>
-        {floorDecorations.map((object) => <TownObject key={object.id} object={object} scale={view.scale} onEnter={onEnter} />)}
-        {scene.kind === 'indoor' && <>
-          <Line points={[0, scene.height * 24, 0, 0, scene.width * 24, 0, scene.width * 24, scene.height * 24]} stroke="#ad8753" strokeWidth={10} listening={false} />
-          <Line points={[5, scene.height * 24, 5, 5, scene.width * 24 - 5, 5, scene.width * 24 - 5, scene.height * 24]} stroke="#e7cda0" strokeWidth={3} listening={false} />
-          {scene.tileLayers.some(({ tiles }) => Object.values(tiles).includes('town-room-wall')) && <>
-            <Line points={[5, 72, scene.width * 24 - 5, 72]} stroke="#ad8753" strokeWidth={5} listening={false} />
-            <Line points={[5, 69, scene.width * 24 - 5, 69]} stroke="#e7cda0" strokeWidth={2} listening={false} />
-          </>}
-        </>}
+        {floorDecorations.map((object) => <TownObject key={object.id} object={object} scale={1} onEnter={onEnter} />)}
+        {scene.kind === 'indoor' && <RoomWalls width={scene.width * 24} height={scene.height * 24} wainscot={hasWallTiles} />}
         {sceneObjects.filter(({ id }) => !swaying.has(id)).map(renderObject)}
       </Layer>
       <AmbientLayer scene={scene} visualOf={visualPixels} snapshot={ambientSnapshot}

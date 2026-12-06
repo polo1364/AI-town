@@ -88,6 +88,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
         spriteRef.current?.height(rowing ? height * ROWING_BODY : height)
       }
       if (rowing) {
+        group.setAttr('poseKey', null)
         const clock = rowClock.current
         if (clock.at && currentClock.running) clock.ms += Math.min(250, now - clock.at) * Math.max(1, currentClock.speed)
         clock.at = now
@@ -107,6 +108,10 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       const action = poseSource && poseImage && !pose.walking && !currentResident.path.length
         ? actionPoseFor(currentResident, spots?.get(poseSpotKey(currentResident.position))) : null
       if (action) {
+        // 坐著、釣魚是靜止畫面：姿勢沒變就不用每一幀重畫整個居民圖層。只有睡覺飄的 z 需要持續更新。
+        const poseKey = `${action.kind}:${action.x}:${action.y}:${action.mirror ? 1 : 0}:${currentClock.running ? 1 : 0}`
+        if (group.getAttr('poseKey') === poseKey && !(action.kind === 'sleep' && currentClock.running)) return bubbleChanged
+        group.setAttr('poseKey', poseKey)
         paintAction(action, now, currentClock.running)
         group.setAttrs({ residentId: currentResident.id, motionSceneId: pose.sceneId, motionPose: action.kind, motionWalking: false, motionPaused: !currentClock.running })
         return true
@@ -185,6 +190,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     function clearAction() {
       if (!group) return
       group.setAttr('posing', null)
+      group.setAttr('poseKey', null)
       shadowRef.current?.visible(true)
       if (spriteRef.current) placeSprite(spriteRef.current, 1, -width / 2, -height)
       coverRef.current?.visible(false)
@@ -218,6 +224,8 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     }
     // 縮放或選取改變時重新排版泡泡。
     bubbleRef.current?.setAttr('speechText', '__reset__')
+    // 圖片或尺寸換了：動作姿勢也要重擺一次。
+    group.setAttr('poseKey', null)
     paint()
     // Only these six small sprites update each display frame. The map and React
     // tree retain the normal simulation sampling rate, with no per-frame state.
@@ -240,7 +248,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     <Text ref={sleepRef} visible={false} text="z Z" fill="#6f7fa8" fontStyle="bold" fontFamily="Microsoft JhengHei" listening={false} name="resident-zzz" />
     <Group ref={bubbleRef} visible={false} listening={false} name="resident-speech">
       <Line ref={bubbleTailRef} closed fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} lineJoin="round" />
-      <Rect ref={bubbleBoxRef} fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} cornerRadius={bubbleFontSize * 0.7} shadowColor="#5e4b2c" shadowOpacity={0.18} shadowBlur={4 / scale} shadowOffsetY={1.5 / scale} />
+      <Rect ref={bubbleBoxRef} fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} cornerRadius={bubbleFontSize * 0.7} shadowColor="#5e4b2c" shadowOpacity={0.18} shadowBlur={4 / scale} shadowOffsetY={1.5 / scale} shadowForStrokeEnabled={false} />
       <Text ref={bubbleTextRef} fontSize={bubbleFontSize} lineHeight={1.25} fontFamily="Microsoft JhengHei" fill="#5c4a2c" />
     </Group>
     {selected && <>

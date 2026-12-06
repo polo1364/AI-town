@@ -14,6 +14,8 @@ import { validateProject } from '../validation/projectValidation'
 import { createAutosaveCoordinator, type AutosaveState } from '../persistence/autosaveCoordinator'
 import { exportProject, importProject } from '../persistence/projectFiles'
 import { saveProject } from '../persistence/projectRepository'
+import { createCafeProject } from '../domain/cafeProject'
+import { createTownProject } from '../domain/townProject'
 import { InspectorTabs, type InspectorTab } from './InspectorTabs'
 import { WorkshopIcon } from './WorkshopIcon'
 import './editor.css'
@@ -225,6 +227,14 @@ export default function App({ active = true, onSaveStateChange }: { active?: boo
     }
   }
 
+  // 佈置會自動儲存、下次開啟時讀回來；想回到一開始的地圖就靠這顆按鈕。
+  const handleRestoreDefault = () => {
+    if (!window.confirm('還原成預設地圖？目前的佈置會被取代（可以先按「匯出 JSON」留一份）。')) return
+    const legacyExample = new URLSearchParams(window.location.search).get('example') === 'cafe'
+    loadProject(legacyExample ? createCafeProject() : createTownProject())
+    setFileError(null)
+  }
+
   const handleExport = () => {
     try {
       const url = URL.createObjectURL(new Blob([exportProject(project)], { type: 'application/json' }))
@@ -284,6 +294,7 @@ export default function App({ active = true, onSaveStateChange }: { active?: boo
             <WorkshopIcon name="import" /><span>匯入</span>
             <input accept="application/json,.json" aria-label="匯入專案" onChange={handleImport} type="file" />
           </label>
+          <button className="toolbar-file-button" onClick={handleRestoreDefault} title="還原成預設地圖" type="button"><WorkshopIcon name="undo" /><span>還原預設</span></button>
           <button className="primary-action" disabled={exportBlocked} onClick={handleExport} title={exportBlocked ? '請先修正驗證錯誤' : undefined} type="button"><WorkshopIcon name="export" /><span>匯出 JSON</span></button>
         </div>
         <div aria-label="編輯歷史" className="history-actions" role="group">

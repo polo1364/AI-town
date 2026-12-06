@@ -430,13 +430,17 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
 }
 
 function startService(state: SocialState, worker: SocialResident, customer: SocialResident, now: number) {
-  const exchange = pick(state, serviceLines[worker.sceneId] ?? [])
-  if (!exchange) return
+  // 警察局、消防局沒有店內台詞：不擲骰子，也不算互動過。
+  const options = serviceLines[worker.sceneId]
+  if (!options?.length) return false
+  const exchange = pick(state, options)
+  if (!exchange) return false
   worker.speech = { text: exchange.lines[0], from: now, until: now + 4 }
   customer.speech = { text: exchange.lines[1], from: now + 4, until: now + 8 }
   befriend(state, worker.id, customer.id, 2)
   state.pairCooldowns = { ...state.pairCooldowns, [pairKey(worker.id, customer.id)]: now + SERVICE_COOLDOWN }
   logJournal(state, [customer.id, worker.id], `${customer.name}在${sceneNames[worker.sceneId] ?? '店裡'}${exchange.label}，${worker.name}：「${exchange.lines[0]}」`, 'service')
+  return true
 }
 
 function startGreeting(state: SocialState, a: SocialResident, b: SocialResident, now: number) {
@@ -487,7 +491,7 @@ export function startInteractions(state: SocialState, residents: SocialResident[
         continue
       }
       if (worker && customer && customer.activity === 'visiting') {
-        if (random(state) < 0.35 * socialFactor(state, customer.id)) { startService(state, worker, customer, now); busy.add(a.id).add(b.id) }
+        if (random(state) < 0.35 * socialFactor(state, customer.id)) { if (startService(state, worker, customer, now)) busy.add(a.id).add(b.id) }
         continue
       }
       if (a.activity === 'working' || b.activity === 'working') continue
@@ -511,7 +515,8 @@ export function rollImpulse(state: SocialState, resident: SocialResident, reside
   if (resident.phase !== 'day') return null
   // 聽說有新鄰居搬來、還沒見過面：有一半的機會特地去打招呼。
   const newcomer = newsKnownBy(state, resident.id, state.timeMinutes)
-    .map(({ aboutId }) => aboutId && aboutId !== resident.id ? residents.find(({ id }) => id === aboutId) : undefined)
+    // 只認「某人搬來了」的消息（當事人自己傳出來的）；謠言、被警察抓到的消息也帶 aboutId，但那不是新鄰居。
+    .map(({ aboutId, origin, rumor }) => aboutId && aboutId === origin && !rumor && aboutId !== resident.id ? residents.find(({ id }) => id === aboutId) : undefined)
     .find((other) => other && friendshipOf(state, resident.id, other.id) < 3 && other.activity !== 'walking' && sceneIds.has(other.sceneId))
   if (newcomer && random(state) < 0.5) {
     const duration = 20 + Math.floor(random(state) * 10)
@@ -549,7 +554,7 @@ export function rollImpulse(state: SocialState, resident: SocialResident, reside
 }
 
 /** 開了天氣以後：天氣好時會去爬山、釣魚、逛市集、野餐；下雨就只往室內跑。 */
-function leisureImpulse(state: SocialState, resident: SocialResident, options: ImpulseStop[], outdoorId: string, sceneIds: ReadonlySet<string>): ImpulseStop {
+function leisureImpulse(state: SocialState, resident: SocialResident, options: ImpulseStop[], outdoorId: string, sceneIds: ReadonlySet<string>): ImpulseStop | null {
   const traits = traitsOf(state, resident.id)
   const weather = state.weather ?? 'sunny'
   const rainy = isRainy(weather)
@@ -582,6 +587,8 @@ function leisureImpulse(state: SocialState, resident: SocialResident, options: I
       })
     }
   }
+  // 雨天又沒有任何室內去處（地圖被改過）：就不出門了。
+  if (!weighted.length) return null
   const total = weighted.reduce((sum, { weight }) => sum + weight, 0)
   let roll = random(state) * total
   const choice = weighted.find(({ weight }) => (roll -= weight) < 0) ?? weighted[0]

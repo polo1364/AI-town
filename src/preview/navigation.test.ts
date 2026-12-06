@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { AssetDefinition } from '../assets/manifest'
 import type { MapScene } from '../domain/mapProject'
-import { buildWalkGrid, findPath } from './navigation'
+import { buildWalkGrid, findPath, isReachable } from './navigation'
 
 const manifest: AssetDefinition[] = [{
   id: 'wall', name: 'Wall', category: 'building', src: '', kind: 'asset',
@@ -79,5 +79,28 @@ describe('navigation', () => {
     const grid = { width: 2, height: 1, walkable: [[true, false]] }
     expect(findPath(grid, { x: 0, y: 0 }, { x: 1, y: 0 }).path).toBeNull()
     expect(findPath(grid, { x: -1, y: 0 }, { x: 0, y: 0 })).toEqual({ path: null, visited: [] })
+  })
+
+  it('answers reachability from the region table and still reports the explored cells of a blocked search', () => {
+    // 一道直牆把 5x3 的地圖切成左右兩半。
+    const walkable = [[true, true, false, true, true], [true, true, false, true, true], [true, true, false, true, true]]
+    const grid = { width: 5, height: 3, walkable }
+    expect(isReachable(grid, { x: 0, y: 0 }, { x: 1, y: 2 })).toBe(true)
+    expect(isReachable(grid, { x: 0, y: 0 }, { x: 4, y: 2 })).toBe(false)
+    expect(isReachable(grid, { x: 0, y: 0 }, { x: 2, y: 1 })).toBe(false)
+    expect(isReachable(grid, { x: 0, y: 0 }, { x: 9, y: 9 })).toBe(false)
+    const blocked = findPath(grid, { x: 0, y: 0 }, { x: 4, y: 2 })
+    expect(blocked.path).toBeNull()
+    // 走不到時 visited 是起點那一側的全部格子，依擴散順序排列。
+    expect(blocked.visited).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }, { x: 0, y: 2 }, { x: 1, y: 2 }])
+  })
+
+  it('returns the same shortest path as a step-by-step search, preferring up, left, right, then down', () => {
+    const walkable = [[true, true, true], [true, false, true], [true, true, true]]
+    const grid = { width: 3, height: 3, walkable }
+    const result = findPath(grid, { x: 0, y: 0 }, { x: 2, y: 2 })
+    expect(result.path).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }, { x: 2, y: 2 }])
+    expect(result.visited[0]).toEqual({ x: 0, y: 0 })
+    expect(findPath(grid, { x: 1, y: 0 }, { x: 1, y: 0 }).path).toEqual([{ x: 1, y: 0 }])
   })
 })

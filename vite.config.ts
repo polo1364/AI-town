@@ -6,11 +6,18 @@ import { createTownApi } from './server/townApi.ts'
 /** 居民對話與思考的本機轉接端點；金鑰只在伺服器這一側讀取。GitHub Pages 網頁版改在瀏覽器裡處理（src/town/browserAi.ts）。 */
 function townTalk(mode: string): Plugin {
   // 金鑰可以放在 .env.local（不會被 commit），或用環境變數、ant auth login 的登入檔。
-  const api = createTownApi({ root: process.cwd(), env: { ...loadEnv(mode, process.cwd(), ''), ...process.env }, processEnv: process.env })
-  const mount = (server: { middlewares: { use(handler: (typeof api.handlers)[number]): unknown } }) => { for (const handler of api.handlers) server.middlewares.use(handler) }
+  // 等伺服器真的啟動才建立：建立時會讀寫本機金鑰檔，跑測試或打包時不該有這個副作用。
+  type TownApi = ReturnType<typeof createTownApi>
+  let api: TownApi | null = null
+  const mount = (server: { middlewares: { use(handler: TownApi['handlers'][number]): unknown }; httpServer?: { once(event: 'close', listener: () => void): unknown } | null }) => {
+    api ??= createTownApi({ root: process.cwd(), env: { ...loadEnv(mode, process.cwd(), ''), ...process.env }, processEnv: process.env })
+    const current = api
+    for (const handler of current.handlers) server.middlewares.use(handler)
+    server.httpServer?.once('close', () => current.flush())
+  }
   return {
     name: 'town-talk',
-    configureServer(server) { mount(server); server.httpServer?.once('close', () => api.flush()) },
+    configureServer(server) { mount(server) },
     configurePreviewServer(server) { mount(server) },
   }
 }

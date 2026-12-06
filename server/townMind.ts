@@ -1,7 +1,7 @@
 import { z } from 'zod/v4'
 import { createAiRouter, type AiRouterOptions } from './aiRouter.ts'
 import type { CallFailure } from './claude.ts'
-import { readBody, sendJson, TALK_MODEL, type HttpRequest, type HttpResponse } from './townTalk.ts'
+import { readBody, sameOriginRequest, sendJson, TALK_MODEL, type HttpRequest, type HttpResponse } from './townTalk.ts'
 
 /**
  * 居民的「腦」：每晚回想當天寫成心得與目標，每天早上依個性、心得與記憶替自己排行程。
@@ -269,6 +269,7 @@ export function createMindMiddleware(service: MindService) {
     if (url === '/api/mind/status' && request.method === 'GET') return sendJson(response, 200, service.status())
     if (url !== '/api/mind/plan' && url !== '/api/mind/reflect' && url !== '/api/mind/decide') return next()
     if (request.method !== 'POST') return sendJson(response, 405, { error: 'method' })
+    if (!sameOriginRequest(request)) return sendJson(response, 403, { error: 'origin' })
     let body: unknown
     try {
       body = JSON.parse(await readBody(request))
