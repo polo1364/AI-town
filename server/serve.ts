@@ -7,7 +7,7 @@ import { createTownApi, type Handler } from './townApi.ts'
 
 /**
  * 線上版伺服器：送出 npm run build 打包好的 dist/，並掛上小鎮的 /api（居民 AI）。
- * 用法：npm run build 之後 node server/serve.ts（Render 等主機會自動執行）。
+ * 用法：npm run build 之後 node server/serve.ts。
  * 金鑰放在主機的環境變數 ANTHROPIC_API_KEY，管理密碼放 TOWN_ADMIN_PASSWORD。
  */
 
