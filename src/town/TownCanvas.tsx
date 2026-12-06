@@ -16,6 +16,7 @@ import { AmbientLayer, type AmbientSnapshot } from './AmbientLayer'
 import { AnimatedDoor } from './AnimatedDoor'
 import { WeatherLayer, type WeatherSnapshot } from './WeatherLayer'
 import { SWAY_AMPLITUDE, swayingObjectIds } from './ambientMotion'
+import { poseSpotsOf } from './actionPoses'
 import { ResidentSprite } from './ResidentSprite'
 import type { ResidentMotionClock, ResidentPose } from './residentMotion'
 import { townTimePhase } from './timeOfDay'
@@ -187,6 +188,8 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
     return { scale, x: size.width / 2 - (size.width / 2 - current.x) * scale / current.scale, y: size.height / 2 - (size.height / 2 - current.y) * scale / current.scale }
   })
   const walkGrid = useMemo(() => buildWalkGrid(scene, assets), [scene])
+  // 長椅、沙發、床、釣魚點：居民停在這些地方時會坐下、躺下或釣魚。
+  const poseSpots = useMemo(() => poseSpotsOf(scene.objects, visualPixels), [scene.objects])
   const visibleResidents = residents.filter(({ sceneId }) => sceneId === scene.id)
   const motionSnapshot = useRef({ residents: new Map<string, ResidentState>(), clock: motionClock })
   motionSnapshot.current = { residents: new Map(visibleResidents.map((resident) => [resident.id, resident])), clock: motionClock }
@@ -235,7 +238,7 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
         {sceneObjects.filter(({ id }) => swaying.has(id)).map(renderObject)}
       </AmbientLayer>
       <Layer name="town-residents" imageSmoothingEnabled>
-        {visibleResidents.map((resident) => <ResidentSprite key={`${resident.id}:${scene.id}`} resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} />)}
+        {visibleResidents.map((resident) => <ResidentSprite key={`${resident.id}:${scene.id}`} resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} spots={poseSpots} />)}
         {/* 布告欄名牌永遠點得到：有居民站在布告欄前看公告時，點板子會點到居民。 */}
         {scene.kind === 'outdoor' && onOpenBoard && objects.filter(({ assetId }) => assetId === 'town-notice-board').map((object) => {
           const label = boardLabelBox(object, view.scale, board.length)

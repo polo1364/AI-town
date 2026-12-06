@@ -10,6 +10,7 @@ import {
 import { townTimePhase } from './timeOfDay'
 import { drawIncidents } from './incidentEffects'
 import type { Incident } from '../simulation/incidents'
+import { actionPoseFor, poseAtlasOf, poseSpotKey, poseSpotsOf, rodTipAt, type PoseSpot } from './actionPoses'
 
 export type AmbientSnapshot = { residents: readonly ResidentState[]; timeMinutes: number; running: boolean; board: readonly BoardPost[]; incidents?: readonly Incident[] }
 
@@ -32,6 +33,8 @@ export function AmbientLayer({ scene, visualOf, snapshot, children, overlay }: {
   const emitters = useMemo(() => buildAmbientEmitters(scene, visualOf), [scene, visualOf])
   // 事件畫面要知道每棟房子、消防車、巡邏腳踏車畫在哪裡。
   const rects = useMemo(() => new Map(scene.objects.map((object) => [object.id, visualOf(object)])), [scene, visualOf])
+  // 坐著釣魚的人：釣線從竿尖拉出去。
+  const spots = useMemo(() => poseSpotsOf(scene.objects, visualOf), [scene, visualOf])
   const startedAt = useRef(performance.now())
 
   useEffect(() => {
@@ -59,14 +62,14 @@ export function AmbientLayer({ scene, visualOf, snapshot, children, overlay }: {
     <Shape listening={false} perfectDrawEnabled={false} sceneFunc={(context) => {
       const ctx = (context as unknown as { _context: CanvasRenderingContext2D })._context
       const seconds = reducedMotion() ? 0 : (performance.now() - startedAt.current) / 1000
-      drawAmbient(ctx, scene, emitters, snapshot.current, seconds)
+      drawAmbient(ctx, scene, emitters, spots, snapshot.current, seconds)
       if (snapshot.current.incidents?.length) drawIncidents(ctx, scene, rects, snapshot.current.incidents, snapshot.current.residents, seconds)
     }} />
     {overlay}
   </Layer>
 }
 
-function drawAmbient(ctx: CanvasRenderingContext2D, scene: MapScene, emitters: AmbientEmitters, snapshot: AmbientSnapshot, seconds: number) {
+function drawAmbient(ctx: CanvasRenderingContext2D, scene: MapScene, emitters: AmbientEmitters, spots: ReadonlyMap<string, PoseSpot>, snapshot: AmbientSnapshot, seconds: number) {
   const phase = townTimePhase(snapshot.timeMinutes)
   const dark = phase === 'night'
   const outdoor = scene.kind === 'outdoor'
@@ -92,7 +95,11 @@ function drawAmbient(ctx: CanvasRenderingContext2D, scene: MapScene, emitters: A
     }
     if (isFishingAction(resident.currentAction)) {
       const bobber = bobberPosition(resident, emitters.water)
-      if (bobber) drawBobber(ctx, x, y - height * 0.55, bobber, seconds)
+      const pose = poseAtlasOf(resident.id) ? actionPoseFor(resident, spots.get(poseSpotKey(resident.position))) : null
+      if (bobber && pose?.kind === 'fish') {
+        const tip = rodTipAt(pose, resident.id, height)
+        drawBobber(ctx, tip.x, tip.y, bobber, seconds, true)
+      } else if (bobber) drawBobber(ctx, x, y - height * 0.55, bobber, seconds)
     }
   }
   if (dark) for (const lamp of emitters.lamps) drawLampGlow(ctx, lamp, seconds)
@@ -276,7 +283,8 @@ function drawSteam(ctx: CanvasRenderingContext2D, x: number, y: number, seconds:
   }
 }
 
-function drawBobber(ctx: CanvasRenderingContext2D, handX: number, handY: number, bobber: { x: number; y: number }, seconds: number) {
+/** sag：從高高的竿尖垂下來的線往下彎；從手上甩出去的線往上拋。 */
+function drawBobber(ctx: CanvasRenderingContext2D, handX: number, handY: number, bobber: { x: number; y: number }, seconds: number, sag = false) {
   // 偶爾有魚咬餌：浮標往下沉一下。
   const bite = Math.max(0, Math.sin(seconds * 0.7) - 0.85) * 18
   const bob = Math.sin(seconds * 2.4) * 1.2 + bite
@@ -284,7 +292,8 @@ function drawBobber(ctx: CanvasRenderingContext2D, handX: number, handY: number,
   ctx.lineWidth = 0.8
   ctx.beginPath()
   ctx.moveTo(handX, handY)
-  ctx.quadraticCurveTo((handX + bobber.x) / 2, Math.min(handY, bobber.y) - 14, bobber.x, bobber.y + bob - 2)
+  const bendY = sag ? Math.max(handY, bobber.y) + 4 : Math.min(handY, bobber.y) - 14
+  ctx.quadraticCurveTo((handX + bobber.x) / 2, bendY, bobber.x, bobber.y + bob - 2)
   ctx.stroke()
   for (let ring = 0; ring < 2; ring += 1) {
     const phase = (seconds * 0.45 + ring / 2) % 1

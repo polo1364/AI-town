@@ -548,6 +548,9 @@ test('a new game lets every resident get a personality and ends with a town endi
   await page.getByRole('tab', { name: '日誌' }).click()
   const journal = page.locator('.journal-panel')
   await expect(journal.locator('.journal-day').first()).toBeVisible()
+  // 一則日誌是一句話：人名、地點、台詞都排在同一行區塊裡，不會一個詞佔一列。
+  await expect(journal.locator('.journal-line .rich-person').first()).toBeVisible()
+  await expect(journal.locator('.journal-text > .rich-person, .journal-text > .rich-place, .journal-text > .rich-quote')).toHaveCount(0)
   await journal.locator('.journal-people').getByRole('button', { name: '阿辰', exact: true }).click()
   await expect(journal.locator('.journal-person')).toContainText('急性子')
   await page.screenshot({ path: `${captureDirectory}/journal.png` })

@@ -547,8 +547,9 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   const river = object('river-boundary', 'town-water', '溪流邊界', 94, 0)
   river.visible = false
   river.locked = true
-  river.collision = Array.from({ length: 39 }, (_, y) => ({ x: (riverCenter(y) - 2) * 2, y: y * 2, width: 8, height: 2 }))
-    .filter((rect) => rect.y < 34 || rect.y > 38)
+  // 碰撞框是相對於物件位置的（走路格子會再加上 river.position），所以要扣掉物件自己的位置，不然整條河都能走。
+  river.collision = Array.from({ length: 39 }, (_, y) => ({ x: (riverCenter(y) - 2) * 2 - river.position.x, y: y * 2 - river.position.y, width: 8, height: 2 }))
+    .filter((rect) => rect.y + river.position.y < 34 || rect.y + river.position.y > 38)
   outdoor.objects.push(river)
   paintOrder(outdoor.objects)
   return {

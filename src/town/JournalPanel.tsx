@@ -76,7 +76,9 @@ export function JournalPanel({ events, residents, personalities, mindOf, lifeDay
         <ol>{items.map((item) => <li key={item.id} data-kind={item.kind} data-status={item.status}>
           <button onClick={() => item.residentId && onSelectResident(item.residentId)}>
             <time>{item.time}</time><span className="journal-icon" aria-hidden="true">{item.icon}</span>
-            <span className="journal-text">{item.residentId && <b className="digest-dot" style={{ background: residentColor(item.residentId) }} aria-hidden="true" />}<RichText text={item.text} mark={mark} />
+            <span className="journal-text">
+              {/* 一句話放在同一行裡排：人名、地點、台詞是行內的小片段，不能各自佔一列。 */}
+              <span className="journal-line">{item.residentId && <b className="digest-dot" style={{ background: residentColor(item.residentId) }} aria-hidden="true" />}<RichText text={item.text} mark={mark} /></span>
               {item.stages && <span className="digest-stages">{item.stages.map((stage) => <em key={stage.label} data-stage={stage.label}>{stage.label} {stage.time}</em>)}</span>}
               {item.outcome && <small className="digest-outcome"><RichText text={item.outcome} mark={mark} /></small>}
               {item.spread !== undefined && <small className="digest-spread">之後又傳給 {item.spread} 人</small>}

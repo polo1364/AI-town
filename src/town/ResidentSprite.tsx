@@ -6,12 +6,14 @@ import { useAssetImage } from '../canvas/assetImage'
 import type { WalkGrid } from '../preview/navigation'
 import { activeSpeech } from '../simulation/interactions'
 import { aiDialogue } from './aiDialogue'
+import { actionPoseFor, BED_COVER_FROM, POSE_CELL, POSE_CELL_SIZE, POSE_PIVOT, poseAtlasOf, poseSpotKey, SIT_BACK_CUT, type ActionPose, type PoseSpot } from './actionPoses'
 import type { ResidentState } from '../simulation/townSimulation'
 import { LAKE } from '../domain/townProject'
 import { advanceResidentPose, crowdOffset, isRowingAction, rowingSpot, HALF_GRID_STEPS_PER_MINUTE, IDLE_WALK_FRAME, idleFrameCrop, sampleResidentMotion, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 
 const walkAtlases = import.meta.glob('../assets/town-walk/npc-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const idleAtlases = import.meta.glob('../assets/town-walk/idle-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+/** 坐著、睡覺、釣魚的動作圖集（還沒有圖的居民就照舊站著）。 */
 
 /** 划船時露出來的上半身比例。 */
 const ROWING_BODY = 0.6
@@ -19,11 +21,13 @@ const ROWING_BODY = 0.6
 type ResidentMotionSnapshot = { residents: ReadonlyMap<string, ResidentState>; clock: ResidentMotionClock }
 
 
-function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor, selected, scale, onSelect }: {
+function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor, selected, scale, onSelect, spots }: {
   resident: ResidentState; grid: WalkGrid; indoor: boolean
   poseCache: Map<string, ResidentPose>
   motionSnapshot: { current: ResidentMotionSnapshot }
   selected: boolean; scale: number; onSelect(id: string): void
+  /** 這個場景裡能坐、能睡、能釣魚的地點（用站的位置找）。 */
+  spots?: ReadonlyMap<string, PoseSpot>
 }) {
   const atlasSource = walkAtlases[`../assets/town-walk/${resident.spriteId}.png`]
   const idleSource = idleAtlases[`../assets/town-walk/idle-${resident.id}.png`]
@@ -33,6 +37,12 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   const spriteRef = useRef<Konva.Image>(null)
   const boatRef = useRef<Konva.Image>(null)
   const boatImage = useAssetImage(getTownSprite('town-rowboat'))
+  const poseSource = poseAtlasOf(resident.id)
+  const poseImage = useAssetImage(poseSource ?? getTownSprite(resident.spriteId))
+  const bedImage = useAssetImage(getTownSprite('town-bed'))
+  const coverRef = useRef<Konva.Image>(null)
+  const shadowRef = useRef<Konva.Circle>(null)
+  const sleepRef = useRef<Konva.Text>(null)
   const bubbleRef = useRef<Konva.Group>(null)
   const bubbleBoxRef = useRef<Konva.Rect>(null)
   const bubbleTailRef = useRef<Konva.Line>(null)
@@ -93,13 +103,23 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
         group.setAttrs({ residentId: currentResident.id, motionSceneId: pose.sceneId, motionPose: 'rowing', motionWalking: false })
         return true
       }
+      // 坐著、睡覺、釣魚：停在長椅、沙發、床、釣魚點時換成那個動作。
+      const action = poseSource && poseImage && !pose.walking && !currentResident.path.length
+        ? actionPoseFor(currentResident, spots?.get(poseSpotKey(currentResident.position))) : null
+      if (action) {
+        paintAction(action, now, currentClock.running)
+        group.setAttrs({ residentId: currentResident.id, motionSceneId: pose.sceneId, motionPose: action.kind, motionWalking: false, motionPaused: !currentClock.running })
+        return true
+      }
+      const stoppedPosing = Boolean(group.getAttr('posing'))
+      if (stoppedPosing) clearAction()
       // 和別人站在同一格時往旁邊挪一點（慢慢滑過去，不會突然跳）。
       const crowdTarget = crowdOffset(currentResident.id, pose, poseCache, (id) => motionSnapshot.current.residents.has(id), width * 0.8)
       const crowdBefore = crowdRef.current
       // 暫停時畫面整個停住，連挪位置也等繼續後再滑；剛畫出來時直接站到挪好的位置。
       if (!previous) crowdRef.current = crowdTarget
       else if (currentClock.running) crowdRef.current = Math.abs(crowdTarget - crowdBefore) < 0.3 ? crowdTarget : crowdBefore + (crowdTarget - crowdBefore) * 0.18
-      if (previous && crowdRef.current === crowdBefore && !stoppedRowing && previous.position.x === pose.position.x && previous.position.y === pose.position.y
+      if (previous && crowdRef.current === crowdBefore && !stoppedRowing && !stoppedPosing && previous.position.x === pose.position.x && previous.position.y === pose.position.y
         && previous.frame === pose.frame && previous.facing === pose.facing && previous.walking === pose.walking
         && group.getAttr('motionPaused') === !currentClock.running
         && group.getAttr('motionAtlasReady') === Boolean(image && atlasSource)
@@ -120,6 +140,55 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
         if (atlasSource) spriteRef.current?.crop(walkFrameCrop(pose.facing, pose.frame, image.width, image.height))
       }
       return true
+    }
+    /** 擺動作：人放到椅面、枕頭或釣魚點上，換成動作圖集的那一格。 */
+    function paintAction(action: ActionPose, now: number, running: boolean) {
+      const sprite = spriteRef.current
+      if (!group || !sprite || !poseImage) return
+      group.setAttr('posing', action.kind)
+      // 坐在椅子上、躺在床上時，腳下的影子會落在椅墊或被子上：先藏起來。
+      shadowRef.current?.visible(false)
+      group.position({ x: action.x, y: action.y })
+      const cellWidth = poseImage.width / 4
+      const pivot = POSE_PIVOT[action.kind]
+      const px = pivot.x / POSE_CELL_SIZE.width * width
+      const py = pivot.y / POSE_CELL_SIZE.height * height
+      sprite.image(poseImage)
+      // 背面坐：腳在座位另一側，只畫到臀部。
+      const shown = action.kind === 'sitBack' ? SIT_BACK_CUT / POSE_CELL_SIZE.height : 1
+      sprite.crop({ x: POSE_CELL[action.kind] * cellWidth, y: 0, width: cellWidth, height: poseImage.height * shown })
+      placeSprite(sprite, action.mirror ? -1 : 1, action.mirror ? px : -px, -py, height * shown)
+      // 睡覺：把床的被子那一段再畫一次，蓋住肩膀以下；頭上飄著 z。
+      const cover = coverRef.current
+      const sleeping = action.kind === 'sleep' && Boolean(bedImage)
+      cover?.visible(sleeping)
+      if (cover && sleeping && bedImage) {
+        const { bounds } = action.spot
+        cover.image(bedImage)
+        cover.crop({ x: 0, y: bedImage.height * BED_COVER_FROM, width: bedImage.width, height: bedImage.height * (1 - BED_COVER_FROM) })
+        cover.position({ x: bounds.x - action.x, y: bounds.y + bounds.height * BED_COVER_FROM - action.y })
+        cover.size({ width: bounds.width, height: bounds.height * (1 - BED_COVER_FROM) })
+      }
+      const zzz = sleepRef.current
+      zzz?.visible(action.kind === 'sleep')
+      if (zzz && action.kind === 'sleep') {
+        const drift = running ? (now / 900) % 1 : 0.5
+        zzz.setAttrs({ x: width * 0.22, y: -height * (0.2 + drift * 0.12), opacity: 0.35 + 0.6 * Math.sin(drift * Math.PI), fontSize: Math.max(7, height * 0.17) })
+      }
+      // 釣魚的釣線和浮標畫在環境動畫層（AmbientLayer），從竿尖垂到真正的水面。
+    }
+    function placeSprite(sprite: Konva.Image, scaleX: number, x: number, y: number, shownHeight = height) {
+      sprite.size({ width, height: shownHeight })
+      sprite.scaleX(scaleX)
+      sprite.position({ x, y })
+    }
+    function clearAction() {
+      if (!group) return
+      group.setAttr('posing', null)
+      shadowRef.current?.visible(true)
+      if (spriteRef.current) placeSprite(spriteRef.current, 1, -width / 2, -height)
+      coverRef.current?.visible(false)
+      sleepRef.current?.visible(false)
     }
     // 對話泡泡跟著居民移動；文字只在模擬時間進入或離開一句話的時段時才重排。
     function updateBubble(text: string | null) {
@@ -155,18 +224,20 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     const animation = new Konva.Animation(paint, group.getLayer())
     animation.start()
     return () => { animation.stop() }
-  }, [image, atlasSource, idleImage, idleSource, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift])
+  }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift])
 
   const hit = Math.max(width, 44 / scale)
   const labelFontSize = Math.max(12, 11 / scale)
   const labelWidth = Math.max(76, labelFontSize * (resident.name.length + 2))
   const labelHeight = labelFontSize + 8 / scale
   return <Group name={`resident-${resident.id}`} ref={groupRef} {...initialPosition.current} onClick={() => onSelect(resident.id)} onTap={() => onSelect(resident.id)}>
-    <Circle radius={height * 0.2} scaleY={0.3} fill="#4d593a" opacity={0.2} listening={false} />
+    <Circle ref={shadowRef} radius={height * 0.2} scaleY={0.3} fill="#4d593a" opacity={0.2} listening={false} />
     {selected && <Circle radius={height * 0.28} scaleY={0.35} stroke="#fff1b8" strokeWidth={3} listening={false} />}
     <Rect x={-hit / 2} y={-Math.max(height, hit)} width={hit} height={Math.max(height, hit)} fill="#ffffff" opacity={0.001} />
     {boatImage && <KonvaImage ref={boatRef} visible={false} x={0} y={-height * 0.45} offsetX={width * 0.85} width={width * 1.7} height={width * 1.7 * boatImage.height / boatImage.width} image={boatImage} listening={false} name="resident-boat" />}
     {image && <KonvaImage ref={spriteRef} x={-width / 2} y={-height} width={width} height={height} image={image} crop={initialCrop} listening={false} />}
+    {bedImage && <KonvaImage ref={coverRef} image={bedImage} visible={false} listening={false} name="resident-bed-cover" />}
+    <Text ref={sleepRef} visible={false} text="z Z" fill="#6f7fa8" fontStyle="bold" fontFamily="Microsoft JhengHei" listening={false} name="resident-zzz" />
     <Group ref={bubbleRef} visible={false} listening={false} name="resident-speech">
       <Line ref={bubbleTailRef} closed fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} lineJoin="round" />
       <Rect ref={bubbleBoxRef} fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} cornerRadius={bubbleFontSize * 0.7} shadowColor="#5e4b2c" shadowOpacity={0.18} shadowBlur={4 / scale} shadowOffsetY={1.5 / scale} />
@@ -186,6 +257,7 @@ export const ResidentSprite = memo(ResidentSpriteView, (previous, next) =>
   && previous.grid === next.grid
   && previous.poseCache === next.poseCache
   && previous.indoor === next.indoor
+  && previous.spots === next.spots
   && previous.selected === next.selected
   && previous.scale === next.scale
   && previous.onSelect === next.onSelect)

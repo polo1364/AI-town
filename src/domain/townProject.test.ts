@@ -6,6 +6,19 @@ import { validateProject } from '../validation/projectValidation'
 import { apartmentFloors, apartmentUnits, createTownProject, leisureSpots, OLD_TOWN_HEIGHT, TOWN_GATE_SPAWN, TOWN_HEIGHT, townBuildings } from './townProject'
 
 describe('independent morning town', () => {
+  it('keeps residents out of the river and the lake except on the bridges and the pier', () => {
+    const outside = createTownProject('test-town').scenes[0]
+    const grid = buildWalkGrid(outside, assets)
+    const tiles = outside.tileLayers[0].tiles
+    // 一格地形是 2×2 個半格；只要有一個半格能走，就代表居民會走進水裡。
+    const wet = Object.entries(tiles).filter(([, tile]) => tile === 'town-water').map(([cell]) => cell.split(',').map(Number))
+      .filter(([x, y]) => [0, 1].some((dy) => [0, 1].some((dx) => grid.walkable[y * 2 + dy]?.[x * 2 + dx])))
+    // 能走的水只有：溪流木橋（第 17～19 列）、鏡湖北邊的木橋（第 41～43 列）和釣魚棧橋（第 48～52 列）。
+    const onCrossing = ([x, y]: number[]) => (y >= 17 && y <= 19) || (y >= 41 && y <= 43) || (x >= 38 && x <= 40 && y >= 48 && y <= 52)
+    expect(wet.filter((cell) => !onCrossing(cell))).toEqual([])
+    expect(wet.filter(([, y]) => y <= 38).length, 'the upper stream is blocked except under the bridge').toBe(12)
+  })
+
   it('has furnished interiors (shops, homes, police and fire stations) and valid two-way doors', () => {
     const project = createTownProject('test-town')
     expect(project.scenes).toHaveLength(23)
