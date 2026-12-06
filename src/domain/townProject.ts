@@ -366,21 +366,21 @@ function buildSouth(outdoor: MapScene, tiles: Record<string, string>, riverCente
   add('lake-bench-west', 'town-bench', '湖畔長椅', 52, 92, '在湖邊長椅看湖景', { x: 55, y: 97 }, 'up')
   add('lake-bench-south', 'town-bench', '湖東南岸的長椅', 112, 122, '沿著湖邊散步，坐下來看湖', { x: 115, y: 121 }, 'up')
   for (const [index, x, y] of [[0, 66, 112], [1, 112, 98], [2, 72, 122], [3, 110, 120]]) add(`reeds-${index}`, 'town-reeds', '湖邊蘆葦', x, y)
-  for (const [index, x, y] of [[0, 60, 84], [3, 38, 117]]) add(`south-tree-${index}`, 'town-tree', '湖畔大樹', x, y)
+  for (const [index, x, y] of [[0, 58, 86], [3, 38, 117]]) add(`south-tree-${index}`, 'town-tree', '湖畔大樹', x, y)
   // 市集街：手作攤、小吃車和蔬果攤。
-  add('market-street-sign', 'town-signpost', '晨光市集街', 108, 92)
+  add('market-street-sign', 'town-signpost', '晨光市集街', 99, 92)
   add('street-craft', 'town-craft-stall', '手作市集攤', 106, 78, '逛手作攤，挑小東西', { x: 110, y: 87 }, 'up')
   add('street-snack', 'town-snack-cart', '小吃推車', 118, 80, '在小吃推車買小吃', { x: 121, y: 87 }, 'up')
   add('street-produce', 'town-market-stall', '週末蔬果攤', 126, 78, '逛蔬果攤挑當季水果', { x: 130, y: 87 }, 'up')
-  add('street-flowers', 'town-market-stall', '花束與果醬攤', 106, 94, '逛花束與果醬攤', { x: 110, y: 91 }, 'down')
-  add('street-bench', 'town-bench', '市集街長椅', 94, 77, '在市集街長椅吃小吃', { x: 97, y: 82 }, 'up')
+  add('street-flowers', 'town-market-stall', '花束與果醬攤', 95, 78, '逛花束與果醬攤', { x: 99, y: 87 }, 'up')
+  add('street-bench', 'town-bench', '市集街長椅', 108, 94, '在市集街長椅吃小吃', { x: 111, y: 99 }, 'up')
   for (const [index, x, y] of [[0, 104, 92], [1, 136, 88]]) add(`street-lamp-${index}`, 'town-street-lamp', '市集街路燈', x, y)
-  for (const [index, x, y] of [[0, 32, 88], [1, 58, 120]]) add(`south-lamp-${index}`, 'town-street-lamp', '湖畔路燈', x, y)
+  for (const [index, x, y] of [[0, 23, 88], [1, 60, 104]]) add(`south-lamp-${index}`, 'town-street-lamp', '湖畔路燈', x, y)
   // 警察局與消防局門前：巡邏腳踏車、消防車和消防栓。
   add('police-bike', 'town-police-bike', '巡邏腳踏車', 136, 104)
   add('fire-engine', 'town-fire-engine', '紅色消防車', 131, 124)
   add('fire-hydrant', 'town-hydrant', '消防栓', 138, 124)
-  add('civic-sign', 'town-signpost', '往警察局、消防局', 116, 92)
+  add('civic-sign', 'town-signpost', '往警察局、消防局', 117, 93)
   path(60, 46, 2, 17); path(62, 52, 5, 2); path(62, 61, 4, 2)
   // 新區域的水（溪流下游與鏡湖）用一個看不見的碰撞物件擋住；木橋和棧橋底下可以走。
   const water = object('lake-boundary', 'town-water', '鏡湖與下游溪流', 0, 0)
@@ -435,9 +435,10 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   pave(2, 18, 42, 3)
   pave(24, 5, 3, 31)
   pave(4, 9, 17, 2)
-  pave(30, 9, 14, 2)
+  // 書屋前的路只到書屋門口，不一路鋪到河裡。
+  pave(30, 9, 10, 2)
   pave(4, 28, 17, 2)
-  pave(30, 28, 14, 2)
+  pave(30, 28, 12, 2)
   // Open central square with a clear walking loop around its furnishings.
   pave(18, 14, 16, 11)
   // Residential access paths meet each front door without crossing gardens.
@@ -459,9 +460,10 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   }
   paveEast(48, 17, TOWN_WIDTH - 48, 3)
   paveEast(59, 15, 3, 2)
-  paveEast(59, 20, 3, 7)
   paveEast(52, 20, 2, 15)
   paveEast(52, 34, 10, 2)
+  // 松林小屋門口接上小路。
+  paveEast(60, 33, 2, 1)
   const outdoor: MapScene = {
     id: 'town-square', name: '晨光小鎮', kind: 'outdoor', width: TOWN_WIDTH, height: TOWN_HEIGHT,
     tileLayers: [{ id: 'terrain', name: '街道、綠地與溪流', tiles }], objects: [], portals: [],
@@ -485,61 +487,60 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
     segment.rotation = rotation
     outdoor.objects.push(segment)
   }
-  const fenceRow = (id: string, left: number, right: number, y: number, gateAt?: number) => {
-    for (let x = left; x <= right - 4; x += 5) if (gateAt === undefined || x !== gateAt) fence(`${id}-${x}`, x, y)
-  }
-  const fenceSide = (id: string, left: number, top: number, bottom: number) => {
-    for (let y = top; y <= bottom - 3; y += 5) fence(`${id}-${y}`, left + 3, y, 90)
-  }
+  // 一段圍籬寬 6、每 5 接一段（頭尾的柱子重疊）；側邊的圍籬佔 left～left+3、每段長 6。
+  const fenceRow = (id: string, xs: readonly number[], y: number) => { for (const x of xs) fence(`${id}-${x}`, x, y) }
+  const fenceSide = (id: string, left: number, ys: readonly number[]) => { for (const y of ys) fence(`${id}-${y}`, left + 3, y, 90) }
   decorate('town-bridge-east', 'town-bridge', '溪流木橋', 84, 33)
   outdoor.objects.push(object('plaza-fountain', 'town-fountain', '晨光噴泉', 47, 37, '欣賞噴泉', { x: 46, y: 43 }))
   // 噴泉旁的布告欄：玩家在這裡貼公告；居民路過或停下來看，就會知道上面寫了什麼。
   outdoor.objects.push(object(NOTICE_BOARD_ID, 'town-notice-board', '小鎮布告欄', 40, 39, '看布告欄', { x: 42, y: 45 }))
   outdoor.objects.push(object('plaza-bench-west', 'town-bench', '廣場長椅', 36, 25, '在廣場休息', { x: 38, y: 31 }))
   outdoor.objects.push(object('plaza-bench-east', 'town-bench', '廣場長椅', 54, 25, '在廣場歇腳', { x: 56, y: 31 }))
-  for (const [index, x, y] of [[0, 1, 1], [1, 12, 0], [2, 33, 1], [3, 73, 1], [4, 98, 3], [5, 1, 28], [6, 7, 67], [7, 24, 68], [8, 75, 68], [9, 96, 66], [10, 1, 12], [11, 32, 4], [12, 64, 2], [13, 98, 17], [14, 2, 48], [15, 70, 50]]) {
+  for (const [index, x, y] of [[0, 1, 1], [1, 12, 0], [2, 33, 1], [3, 73, 1], [4, 98, 3], [5, 1, 28], [6, 7, 69], [7, 20, 69], [8, 70, 86], [9, 96, 66], [10, 1, 12], [11, 32, 4], [12, 64, 2], [13, 98, 17], [14, 2, 48], [15, 112, 46]]) {
     outdoor.objects.push(object(`tree-${index}`, 'town-tree', '街區樹木', x, y))
   }
   for (let index = 0; index < 6; index += 1) {
     const building = townBuildings[index]
     if (index === 3) continue
-    decorate(`flowers-${index}`, 'town-flowerbed', '門前花圃', building.door.x - 7, building.door.y + 1)
+    // 店家的花圃擺在門邊的草地上，不擋住門前的路；住家的擺在屋前或院子裡。
+    const [flowerX, flowerY] = index === 5 ? [70, 66] : index === 4 ? [building.door.x - 7, building.door.y + 1] : [building.door.x + (index === 2 ? -15 : 9), building.door.y + 2]
+    decorate(`flowers-${index}`, 'town-flowerbed', '門前花圃', flowerX, flowerY)
     if (index >= 4) decorate(`mailbox-${index}`, 'town-mailbox', '門邊信箱', building.door.x + 6, building.door.y)
   }
-  // Front-yard fences join at the corners and leave one clear gate per home.
-  fenceRow('hill-fence-n', 30, 56, 62, 45)
-  fenceRow('hill-fence-s', 30, 56, 74)
-  fenceSide('hill-fence-w', 30, 62, 74)
-  fenceSide('hill-fence-e', 56, 62, 74)
-  fenceRow('river-fence-n', 66, 84, 57, 76)
-  fenceRow('river-fence-s', 66, 84, 75)
-  fenceSide('river-fence-w', 66, 57, 75)
-  fenceSide('river-fence-e', 84, 57, 75)
-  for (const [index, x, y] of [[0, 14, 38], [1, 34, 38], [2, 80, 38], [3, 98, 38], [4, 44, 70], [5, 72, 70], [6, 94, 70]]) decorate(`lamp-${index}`, 'town-street-lamp', '沿街路燈', x, y)
-  for (const [index, x, y] of [[0, 6, 8], [1, 25, 5], [2, 65, 5], [3, 96, 4], [4, 12, 62], [5, 24, 64], [6, 68, 62], [7, 84, 62], [8, 91, 68], [9, 18, 68]]) decorate(`shrub-${index}`, 'town-shrub', '花葉灌叢', x, y)
-  decorate('cafe-terrace-a', 'town-patio-table', '咖啡館露臺', 10, 39)
+  // 兩戶的院子：四邊在角落接起來，各留一個門。
+  // 山坡小屋：屋子南邊的菜園，門開在屋前那條小路上（x 48～54）。
+  fenceRow('hill-fence-n', [30, 35, 40, 54], 64)
+  fenceRow('hill-fence-s', [30, 35, 40, 45, 50, 54], 77)
+  fenceSide('hill-fence-w', 30, [64, 69, 74])
+  fenceSide('hill-fence-e', 57, [64, 69, 74])
+  // 溪畔小屋：屋前馬路南邊的小院子，門對著屋子，東邊不伸進河裡。
+  fenceRow('river-fence-n', [66, 76], 61)
+  fenceRow('river-fence-s', [66, 71, 76], 76)
+  fenceSide('river-fence-w', 66, [61, 66, 71])
+  fenceSide('river-fence-e', 79, [61, 66, 71])
+  for (const [index, x, y] of [[0, 14, 38], [1, 34, 38], [2, 80, 38], [3, 98, 38], [4, 57, 82], [5, 56, 49], [6, 100, 56]]) decorate(`lamp-${index}`, 'town-street-lamp', '沿街路燈', x, y)
+  for (const [index, x, y] of [[0, 6, 8], [1, 25, 5], [2, 65, 5], [3, 96, 4], [4, 13, 67], [5, 36, 82], [6, 72, 71], [7, 84, 62], [8, 91, 68], [9, 13, 73]]) decorate(`shrub-${index}`, 'town-shrub', '花葉灌叢', x, y)
   decorate('market-stall-a', 'town-market-stall', '今日蔬果', 62, 32)
   decorate('market-stall-b', 'town-market-stall', '麵包與花束', 72, 32)
-  decorate('market-crates', 'town-crates', '送到店前的新鮮食材', 56, 22)
+  decorate('market-crates', 'town-crates', '送到店前的新鮮食材', 43, 22)
   decorate('plaza-sign', 'town-signpost', '晨光街口', 53, 35)
-  decorate('south-sign', 'town-signpost', '南街路牌', 51, 57)
-  decorate('florist-garden-a', 'town-garden-bed', '花房育苗圃', 23, 64)
-  decorate('florist-garden-b', 'town-garden-bed', '花房花床', 35, 66)
-  decorate('hill-vegetables', 'town-garden-bed', '家中的蔬菜田', 51, 65)
-  decorate('hill-crates', 'town-crates', '收成的菜籃', 51, 69)
-  decorate('river-terrace', 'town-patio-table', '溪畔午茶角', 72, 63)
+  decorate('south-sign', 'town-signpost', '南街路牌', 56, 55)
+  decorate('florist-garden-a', 'town-garden-bed', '花房育苗圃', 9, 62)
+  decorate('florist-garden-b', 'town-garden-bed', '花房花床', 19, 62)
+  decorate('hill-vegetables', 'town-garden-bed', '家中的蔬菜田', 35, 68)
+  decorate('hill-crates', 'town-crates', '收成的菜籃', 44, 72)
   // 河對岸新街區的布置。
   decorate('gate-sign', 'town-signpost', '小鎮入口：歡迎來到晨光小鎮', 132, 28)
   outdoor.objects.push(object('river-fishing-spot', 'town-crates', '溪畔漁具箱', 101, 50, '在溪邊釣魚', { x: 99, y: 52 }, 'left'))
   for (const [index, x, y] of [[0, 104, 1], [1, 132, 2], [2, 134, 44], [3, 106, 60], [4, 133, 62]]) {
     outdoor.objects.push(object(`east-tree-${index}`, 'town-tree', '對岸的松樹', x, y))
   }
-  for (const [index, x, y] of [[0, 110, 38], [1, 130, 38], [2, 112, 70]]) decorate(`east-lamp-${index}`, 'town-street-lamp', '新街區路燈', x, y)
+  for (const [index, x, y] of [[0, 110, 38], [1, 130, 38], [2, 109, 73]]) decorate(`east-lamp-${index}`, 'town-street-lamp', '新街區路燈', x, y)
   decorate('apartment-flowers-a', 'town-flowerbed', '大樓門前花圃', 108, 31)
   decorate('apartment-flowers-b', 'town-flowerbed', '大樓門前花圃', 126, 31)
   decorate('apartment-bench', 'town-bench', '大樓前的長椅', 134, 30)
   decorate('pine-mailbox', 'town-mailbox', '松林小屋信箱', 128, 66)
-  decorate('pine-garden', 'town-garden-bed', '松林小屋菜圃', 104, 70)
+  decorate('pine-garden', 'town-garden-bed', '松林小屋菜圃', 113, 74)
   decorate('east-shrub-0', 'town-shrub', '花葉灌叢', 114, 4)
   decorate('east-shrub-1', 'town-shrub', '花葉灌叢', 132, 52)
   buildSouth(outdoor, tiles, riverCenter)

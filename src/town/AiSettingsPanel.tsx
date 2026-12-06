@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { townFetch } from './townFetch'
 
 /** 和 server/aiSettings.ts 的 snapshot() 對應。 */
@@ -100,11 +100,17 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
     if (syncBudget) setBudgetInput(next.budgetUsd === null ? '' : String(next.budgetUsd))
   }, [])
 
+  // 每做一次修改就加一：修改前就送出去的定時查詢回來時已經是舊資料，不能蓋掉剛存好的結果。
+  const changesRef = useRef(0)
+
   useEffect(() => {
     let alive = true
-    const load = (first: boolean) => request('/api/settings')
-      .then((next) => { if (alive) { apply(next, first); setLoadError(null) } })
-      .catch((error: Error) => { if (alive && first) setLoadError(error.message) })
+    const load = (first: boolean) => {
+      const changes = changesRef.current
+      return request('/api/settings')
+        .then((next) => { if (alive && changes === changesRef.current) { apply(next, first); setLoadError(null) } })
+        .catch((error: Error) => { if (alive && first) setLoadError(error.message) })
+    }
     void load(true)
     // 面板開著時，花費每幾秒更新一次。
     const timer = window.setInterval(() => void load(false), 5000)
@@ -119,8 +125,10 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
 
   const run = async (label: string, action: () => Promise<AiSettingsSnapshot>, done: (next: AiSettingsSnapshot) => string, syncBudget = false, errors = KEY_ERRORS) => {
     setBusy(label); setMessage(null)
+    changesRef.current += 1
     try {
       const next = await action()
+      changesRef.current += 1
       apply(next, syncBudget)
       setMessage({ tone: 'ok', text: done(next) })
       onChanged()

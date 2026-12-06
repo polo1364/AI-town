@@ -123,4 +123,25 @@ describe('AI dialogue director', () => {
     await director.checkAvailability()
     expect(director.mode).toBe('unavailable')
   })
+
+  it('holds the current line while the town is paused', async () => {
+    const state = firstChat()
+    const { director, requests, advance } = setup(({ speakers }) => json({ lines: [
+      { speakerId: speakers[0].id, text: '今天的風好舒服。' },
+      { speakerId: speakers[1].id, text: '對呀，適合去河邊走走。' },
+    ] }))
+    await director.checkAvailability()
+    director.observe(state)
+    await settle()
+    const [first, second] = requests[0].speakers
+    expect(director.speechFor(first.id)).toBe('今天的風好舒服。')
+    director.setPaused(true)
+    advance(120000)
+    expect(director.speechFor(first.id)).toBe('今天的風好舒服。')
+    expect(director.speechFor(second.id)).toBeNull()
+    director.setPaused(false)
+    expect(director.speechFor(first.id)).toBe('今天的風好舒服。')
+    advance(lineDuration('今天的風好舒服。'))
+    expect(director.speechFor(second.id)).toBe('對呀，適合去河邊走走。')
+  })
 })

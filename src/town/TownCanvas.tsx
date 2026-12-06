@@ -23,6 +23,9 @@ import { townTimePhase } from './timeOfDay'
 
 const TownTerrain = memo(TerrainLayer)
 const floorDecorationIds = new Set(['town-rug', 'town-round-rug'])
+/** 圍籬圖左端那根柱子在圖上的位置（佔整張圖寬的比例），以及側邊圍籬每隔幾像素立一根。 */
+const FENCE_POST = { x: 0.05, width: 0.14 }
+const FENCE_POST_STEP = 15
 // Measured transparent top padding in the native 192 x 168 building frames.
 const buildingTopPadding: Readonly<Record<string, number>> = {
   'town-cafe': 47, 'town-market': 40, 'town-library': 22,
@@ -77,8 +80,13 @@ const TownObject = memo(function TownObject({ object, destination, scale, exit =
     const centerY = (object.position.y + footprint.y + footprint.height / 2) * 12
     const width = baseVisual.width * 12
     const height = baseVisual.height * 12
+    // 側邊的圍籬是從正面看過去的一排柱子：把圖轉 90 度會變成一把梯子，所以改成只取圖左端那根柱子，由遠到近排下來。
+    const length = footprint.height * 12
+    const postWidth = width * FENCE_POST.width
     return <Group x={centerX} y={centerY} onClick={enter} onTap={enter} onMouseEnter={(event) => hover(event, true)} onMouseLeave={(event) => hover(event, false)}>
-      {image && <KonvaImage image={image} x={0} y={0} width={width} height={height} offsetX={width / 2} offsetY={height / 2} rotation={object.rotation} />}
+      {image && Array.from({ length: Math.ceil(length / FENCE_POST_STEP) - 1 }, (_, index) => <KonvaImage key={index} image={image}
+        crop={{ x: image.width * FENCE_POST.x, y: 0, width: image.width * FENCE_POST.width, height: image.height }}
+        x={-postWidth / 2} y={-length / 2 + index * FENCE_POST_STEP} width={postWidth} height={height} />)}
     </Group>
   }
   const width = visual.width * 12

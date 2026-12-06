@@ -47,7 +47,10 @@ export class AiDialogueDirector {
   private enabledByUser: boolean
   private available: boolean | null = null
   private fetcher: Fetch
-  private now: () => number
+  private clock: () => number
+  /** 小鎮暫停時 AI 台詞的時間也停住：暫停開始的時刻，以及到目前為止總共停了多久。 */
+  private pausedAt: number | null = null
+  private pausedTotal = 0
   private storage: Pick<Storage, 'getItem' | 'setItem'> | null
   generation = 0
   /** AI 台詞回來時通知（居民會記住聊了什麼）。 */
@@ -55,7 +58,7 @@ export class AiDialogueDirector {
 
   constructor(options: { fetch?: Fetch; now?: () => number; storage?: Pick<Storage, 'getItem' | 'setItem'> | null } = {}) {
     this.fetcher = options.fetch ?? townFetch
-    this.now = options.now ?? (() => performance.now())
+    this.clock = options.now ?? (() => performance.now())
     this.storage = options.storage === undefined ? (typeof localStorage === 'undefined' ? null : localStorage) : options.storage
     this.enabledByUser = this.storage?.getItem(STORAGE_KEY) !== 'off'
   }
@@ -67,6 +70,14 @@ export class AiDialogueDirector {
   }
 
   private get active() { return this.available === true && this.enabledByUser }
+
+  /** 台詞用的時間：小鎮暫停的那段不算，暫停時泡泡停在同一句。 */
+  private now() { return (this.pausedAt ?? this.clock()) - this.pausedTotal }
+
+  setPaused(paused: boolean) {
+    if (paused && this.pausedAt === null) this.pausedAt = this.clock()
+    else if (!paused && this.pausedAt !== null) { this.pausedTotal += this.clock() - this.pausedAt; this.pausedAt = null }
+  }
 
   /** 玩家有沒有打開 AI 開關（居民思考也跟著這個開關）。 */
   get userEnabled() { return this.enabledByUser }

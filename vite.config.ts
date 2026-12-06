@@ -28,7 +28,8 @@ export default defineConfig(({ mode }) => ({
   base: process.env.TOWN_BASE || '/',
   plugins: [react(), townTalk(mode)],
   // Generated source art and browser captures are evidence, not hot-reload inputs.
-  server: { watch: { ignored: ['**/artifacts/**'] } },
+  // 在「AI 設定」存金鑰會寫 .env.local：伺服器已經直接換用新金鑰，不需要 Vite 為此重啟（重啟會讓頁面重新載入）。
+  server: { watch: { ignored: ['**/artifacts/**', '**/.env.local', '**/.env.*.local', '**/.town-ai.local.json', '**/.town-ai.local.json.tmp'] } },
   test: {
     exclude: ['e2e/**', 'node_modules/**'],
     environment: 'jsdom',

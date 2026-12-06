@@ -77,6 +77,8 @@ function roll(state: TownSimulationState): number {
 
 const busy = (resident: ResidentState) => !!resident.interaction || resident.phase === 'night'
 const onDuty = (state: TownSimulationState, id: string) => state.residents.find((resident) => resident.id === id)
+/** 這個人現在是不是正趕去（或正在）處理這件事。用編號認，存檔再讀回來也認得。 */
+const onCase = (responder: ResidentState, incident: Incident) => responder.impulse?.incidentId === incident.id
 
 /** 每一步：開了小鎮事件就看要不要出事、派人去處理、處理完記下來（會直接修改傳入的狀態）。 */
 export function serviceIncidents(state: TownSimulationState, project: MapProject, outdoorId: string) {
@@ -188,6 +190,7 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
   for (let offset = 0; offset < options.length; offset += 1) {
     const incident = options[(start + offset) % options.length].make()
     if (incident) {
+      incident.stop = { ...incident.stop, incidentId: id }
       state.incidentSeq = id
       if (incident.culpritId) countStat(state, incident.culpritId, 'schemes')
       return incident
@@ -245,15 +248,15 @@ function followUp(state: TownSimulationState, incident: Incident, outdoorId: str
   if (!responder || now - incident.reportedAt > GIVE_UP_MINUTES) return resolve(state, incident, false, outdoorId)
   if (incident.status === 'reported') {
     // 剛好在聊天、還沒出發：聊完再派一次。
-    if (responder.impulse !== incident.stop && !responder.interaction && responder.phase === 'day') dispatch(state, incident)
-    if (responder.impulse === incident.stop && responder.sceneId === incident.sceneId && responder.activity === 'working') {
+    if (!onCase(responder, incident) && !responder.interaction && responder.phase === 'day') dispatch(state, incident)
+    if (onCase(responder, incident) && responder.sceneId === incident.sceneId && responder.activity === 'working') {
       incident.status = 'handling'
       logJournal(state, [responder.id, ...incident.victimIds], `${responder.name}趕到了，開始處理：${incident.title}`, 'incident', `incident-${incident.id}`)
     }
     return
   }
   // 處理的時間到了，行程結束就算處理完。
-  if (responder.impulse !== incident.stop) resolve(state, incident, true, outdoorId)
+  if (!onCase(responder, incident)) resolve(state, incident, true, outdoorId)
 }
 
 const outcomes: Record<IncidentKind, (names: string[], responder: string, title: string, culprit?: string) => string> = {

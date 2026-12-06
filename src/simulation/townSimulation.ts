@@ -282,6 +282,20 @@ function updateWeather(state: TownSimulationState, outdoorId: string) {
     resident.currentAction = '下雨了，趕快收拾回室內'
     resident.retryAtMinutes = state.timeMinutes
   }
+  if (weather !== 'storm') return
+  // 下大雨：照作息正要去外面閒晃、或已經在外面閒晃的人，改去躲雨（routineFor 會改排咖啡館）。
+  for (const resident of state.residents) {
+    if (resident.phase !== 'day' || resident.interaction || resident.impulse || activePlan(resident, state.timeMinutes)) continue
+    if (resident.activity === 'waiting' && !resident.destination) continue
+    const definition = definitionOf(resident.id)
+    const stop = definition?.routine[resident.routineIndex % definition.routine.length]
+    if (!stop || stop.sceneId !== outdoorId || stop.activity !== 'visiting') continue
+    resident.destination = null
+    resident.path = []
+    resident.activity = 'waiting'
+    resident.currentAction = '下大雨了，找地方躲雨'
+    resident.retryAtMinutes = state.timeMinutes
+  }
 }
 
 /** 警察與消防員：一開始就在自己的局裡。 */

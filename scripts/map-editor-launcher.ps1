@@ -135,6 +135,11 @@ function Start-Editor {
         Start-Sleep -Milliseconds 500
     }
 
+    # Do not leave a half-started server behind: it would keep port 5173 and nothing
+    # would remember its PID, so neither start nor stop could deal with it later.
+    if (-not $process.HasExited) {
+        Stop-ProcessTree -ParentProcessId ([int]$process.Id)
+    }
     Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
     throw "The town did not start. Check $logFile and $errorLogFile."
 }
@@ -150,7 +155,21 @@ function Stop-Editor {
     Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
 }
 
+# One launcher at a time: double-clicking the shortcut twice must not start two servers
+# (the second would fail on the busy port and overwrite the first one's PID record).
+$mutex = New-Object System.Threading.Mutex($false, 'Local\AITownLauncher')
+$locked = $false
 try {
+    try {
+        $locked = $mutex.WaitOne([TimeSpan]::FromSeconds(90))
+    }
+    catch [System.Threading.AbandonedMutexException] {
+        $locked = $true
+    }
+    if (-not $locked) {
+        throw 'Another start or stop of the town is still running. Try again in a moment.'
+    }
+
     if ($Action -eq 'Start') {
         Start-Editor
     }
@@ -161,4 +180,10 @@ try {
 catch {
     Show-LauncherMessage $_.Exception.Message 16
     exit 1
+}
+finally {
+    if ($locked) {
+        $mutex.ReleaseMutex()
+    }
+    $mutex.Dispose()
 }

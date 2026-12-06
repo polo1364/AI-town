@@ -25,21 +25,24 @@ const SmoothTerrainRegion = memo(function SmoothTerrainRegion({ assetId, gridSiz
   const relax = assetId === 'town-water' ? WATER_RELAX_PASSES : SOFT_RELAX_PASSES[assetId] ?? 0
   const contours = useMemo(() => terrainContours(keys, gridSize, 2, { relax, bounds }), [gridSize, keys, relax, bounds])
   return <>
-    {contours.map((points, index) => <Shape key={`${assetId}:${index}`} listening={false}
+    {/* 同一種地形的所有輪廓畫成一個圖形、用奇偶規則填色：被路圍起來的草地（輪廓裡的洞）才不會被填成路。 */}
+    {contours.length > 0 && <Shape listening={false} fillRule="evenodd"
       fill={image ? undefined : failed ? '#7f1d1d' : 'transparent'}
       fillPatternImage={image ?? undefined}
       fillPatternScale={image ? { x: gridSize * 1.5 / image.width, y: gridSize * 1.5 / image.height } : undefined}
       sceneFunc={(context, shape) => {
         context.beginPath()
-        context.moveTo(points[0].x, points[0].y)
-        for (let point = 0; point < points.length; point += 1) {
-          const current = points[point]
-          const next = points[(point + 1) % points.length]
-          context.quadraticCurveTo(current.x, current.y, (current.x + next.x) / 2, (current.y + next.y) / 2)
+        for (const points of contours) {
+          context.moveTo(points[0].x, points[0].y)
+          for (let point = 0; point < points.length; point += 1) {
+            const current = points[point]
+            const next = points[(point + 1) % points.length]
+            context.quadraticCurveTo(current.x, current.y, (current.x + next.x) / 2, (current.y + next.y) / 2)
+          }
+          context.closePath()
         }
-        context.closePath()
         context.fillStrokeShape(shape)
-      }} />)}
+      }} />}
     {(failed || asset.kind === 'placeholder') && keys.map((key) => {
       const [x, y] = key.split(',').map(Number)
       return <Text key={`${assetId}:${key}:label`} x={x * gridSize} y={y * gridSize} align="center" ellipsis fill="#fee2e2" fontSize={7} height={gridSize} listening={false} padding={2} text={assetId} verticalAlign="middle" width={gridSize} wrap="none" />

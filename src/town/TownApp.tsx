@@ -298,9 +298,15 @@ export default function TownApp({ project }: { project: MapProject }) {
     }
   }, [])
 
+  // 暫停時 AI 台詞停在同一句，不會自己播完。
+  useEffect(() => { aiDialogue.setPaused(halted) }, [halted])
+
   useEffect(() => {
-    aiDialogue.observe(simulation)
-    residentMinds.observe(simulation, projectRef.current, mindActions)
+    // 暫停（或在選新遊戲、看結局）時不向 AI 要新的台詞和計畫；已經送出的回來了照樣收。
+    if (!halted) {
+      aiDialogue.observe(simulation)
+      residentMinds.observe(simulation, projectRef.current, mindActions)
+    }
     const updates: typeof events = []
     for (const entry of [...simulation.journal].reverse()) {
       if (entry.seq <= journalSeqRef.current) continue
@@ -328,7 +334,7 @@ export default function TownApp({ project }: { project: MapProject }) {
       if (definition) setArrival({ id: newcomer.id, text: `${newcomer.name}從${definition.origin}搬來了！` })
     }
     populationRef.current = simulation.residents.length
-  }, [simulation, mindActions])
+  }, [simulation, mindActions, halted])
 
   // 玩家的悄悄話：只告訴這位居民；之後聊天時會一個傳一個。
   const [whisper, setWhisper] = useState({ text: '', sceneId: '', hour: '' })

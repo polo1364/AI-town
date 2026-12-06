@@ -28,6 +28,8 @@ export interface ResidentInteraction {
 export interface ImpulseStop extends RoutineStop {
   /** 想去找的朋友；到了以後即使對方在工作也會停下來聊幾句。 */
   friendId?: string
+  /** 這一站是去處理哪一件事件（事件的編號）。 */
+  incidentId?: number
 }
 
 /** 日誌的種類，給日誌畫面分類與加圖示用。 */

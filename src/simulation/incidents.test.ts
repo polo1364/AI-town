@@ -64,4 +64,27 @@ describe('villains', () => {
     for (const incident of guilty) expect(['schemer', 'twofaced', 'trickster', 'sticky']).toContain(villains[incident.culpritId as keyof typeof villains])
     expect(state.journal.some(({ kind, text }) => kind === 'incident' && /查(到|出)是/.test(text))).toBe(true)
   }, 60000)
+
+  it('still gets handled after the town is saved and loaded in the middle of it', () => {
+    for (let seed = 1; seed < 40; seed += 1) {
+      let state = createTownSimulation(project, { seed, incidents: true, weather: true })
+      for (let step = 0; step < 1440 * 3 / 30 && !activeIncidents(state).some(({ status }) => status === 'reported'); step += 1) state = tickTownSimulation(state, project, 15)
+      const incident = activeIncidents(state).find(({ status }) => status === 'reported')
+      if (!incident) continue
+      // 存檔再讀回來：物件都是新的，只剩內容一樣。
+      let loaded = JSON.parse(JSON.stringify(state)) as typeof state
+      for (let step = 0; step < 12; step += 1) {
+        state = tickTownSimulation(state, project, 15)
+        loaded = tickTownSimulation(loaded, project, 15)
+      }
+      expect(loaded).toEqual(state)
+      const after = loaded.incidents!.find(({ id }) => id === incident.id)!
+      if (after.status !== 'resolved') continue
+      const entries = loaded.journal.filter(({ ref }) => ref === `incident-${incident.id}`).map(({ text }) => text)
+      if (!entries.some((text) => text.startsWith('✅'))) continue
+      expect(entries.some((text) => text.includes('趕到了'))).toBe(true)
+      return
+    }
+    throw new Error('no incident was handled across a save')
+  })
 })
