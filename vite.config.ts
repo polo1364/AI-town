@@ -17,6 +17,8 @@ function townTalk(mode: string): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
+  // GitHub Pages 的網址在 /AI-town/ 底下；本機與 Render 都是根目錄。
+  base: process.env.TOWN_BASE || '/',
   plugins: [react(), townTalk(mode)],
   // Generated source art and browser captures are evidence, not hot-reload inputs.
   server: { watch: { ignored: ['**/artifacts/**'] } },

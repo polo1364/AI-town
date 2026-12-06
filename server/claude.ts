@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import type { z } from 'zod/v4'
-import type { AiSettingsStore } from './aiSettings.ts'
+import type { AiSettingsStore } from './aiPricing.ts'
 
 /** 共用的 Claude 呼叫器：金鑰、速率上限、拒答與錯誤處理、用量統計都在這裡。 */
 
@@ -57,6 +57,8 @@ export function createClaudeCaller(options: ClaudeCallerOptions) {
       const apiKey = store ? store.apiKey : options.apiKey
       const authToken = store ? store.authToken : options.authToken
       const client = new Anthropic({
+        // 網頁版（GitHub Pages）由玩家的瀏覽器直接連 Anthropic，用的是玩家自己的金鑰。
+        ...('window' in globalThis ? { dangerouslyAllowBrowser: true } : {}),
         ...(apiKey ? { apiKey } : {}),
         ...(authToken ? { authToken } : {}),
       })

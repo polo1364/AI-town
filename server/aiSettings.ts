@@ -13,44 +13,9 @@ import { readBody, sendJson } from './townTalk.ts'
  * - 線上版（hosted）：金鑰只從主機的環境變數來，網頁不能貼或清除；改模型、上限要先輸入管理密碼。
  */
 
-export interface ModelChoice { id: string; name: string; note: string; input: number; output: number }
+import { costOf, DEFAULT_MODEL, KEY_PATTERN, maskKey, MODEL_CHOICES, parseSettingsUpdate, priceOf, spentOf, type AiSettingsStore, type ModelUsage } from './aiPricing.ts'
 
-/** 每百萬 token 的美金定價（輸入／輸出）。 */
-export const MODEL_CHOICES: readonly ModelChoice[] = [
-  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', note: '最省、最快（預設）', input: 0.1, output: 0.5 },
-  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', note: '對話更自然、更會思考', input: 2, output: 10 },
-  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: '更聰明，價格較高', input: 4, output: 20 },
-  { id: 'claude-fable-5-2', name: 'Claude Fable 5.2', note: '最強、最貴', input: 8, output: 40 },
-]
-export const DEFAULT_MODEL = MODEL_CHOICES[0].id
-
-export type KeySource = 'file' | 'env' | 'login' | 'none'
-interface ModelUsage { input: number; output: number; requests: number }
-
-/** 和 Claude 呼叫器共用的設定：呼叫器每次呼叫時讀這裡的金鑰與模型，並把用量記回來。 */
-export interface AiSettingsStore {
-  enabled: boolean
-  apiKey?: string
-  authToken?: string
-  /** 金鑰從哪裡來：網頁貼上的（.env.local）、環境變數、ant 登入檔，或沒有。 */
-  keySource: KeySource
-  model: string
-  budgetUsd: number | null
-  usage: Record<string, ModelUsage>
-  usageSince: string
-  /** 金鑰換了就加一，呼叫器據此重建連線。 */
-  version: number
-  hasCredentials(): boolean
-  spentUsd(): number
-  overBudget(): boolean
-  record(model: string, usage: { input: number; output: number }): void
-}
-
-export const priceOf = (model: string) => MODEL_CHOICES.find(({ id }) => id === model) ?? MODEL_CHOICES[0]
-export const costOf = (model: string, usage: { input: number; output: number }) => {
-  const price = priceOf(model)
-  return (usage.input * price.input + usage.output * price.output) / 1_000_000
-}
+export { costOf, DEFAULT_MODEL, KEY_PATTERN, maskKey, MODEL_CHOICES, priceOf, type AiSettingsStore, type KeySource, type ModelChoice } from './aiPricing.ts'
 
 export interface AiSettingsOptions {
   root: string
@@ -74,15 +39,9 @@ const ADMIN_FAILURE_LIMIT = 20
 const ENV_FILE = '.env.local'
 const SETTINGS_FILE = '.town-ai.local.json'
 const KEY_LINE = /^\s*ANTHROPIC_API_KEY\s*=\s*(.*)$/m
-export const KEY_PATTERN = /^sk-ant-[A-Za-z0-9_-]{20,}$/
 
 const readText = (path: string) => existsSync(path) ? readFileSync(path, 'utf8') : ''
 const unquote = (value: string) => value.trim().replace(/^(['"])(.*)\1$/, '$2')
-
-export function maskKey(key: string | undefined) {
-  if (!key) return ''
-  return `${key.slice(0, 10)}…${key.slice(-4)}`
-}
 
 export function createAiSettings(options: AiSettingsOptions) {
   const envPath = join(options.root, ENV_FILE)
@@ -105,7 +64,7 @@ export function createAiSettings(options: AiSettingsOptions) {
     usageSince: saved.usageSince ?? now().toISOString(),
     version: 0,
     hasCredentials() { return this.keySource !== 'none' },
-    spentUsd() { return Object.entries(this.usage).reduce((sum, [model, usage]) => sum + costOf(model, usage), 0) },
+    spentUsd() { return spentOf(this.usage) },
     overBudget() { return this.budgetUsd !== null && this.spentUsd() >= this.budgetUsd },
     record(model, usage) {
       const current = this.usage[model] ?? { input: 0, output: 0, requests: 0 }
@@ -203,15 +162,10 @@ export function createAiSettings(options: AiSettingsOptions) {
   }
 
   function update(input: { model?: unknown; budgetUsd?: unknown }) {
-    if (typeof input.model === 'string') {
-      if (!MODEL_CHOICES.some(({ id }) => id === input.model)) return false
-      store.model = input.model
-    }
-    if (input.budgetUsd !== undefined) {
-      if (input.budgetUsd === null || input.budgetUsd === '' || input.budgetUsd === 0) store.budgetUsd = null
-      else if (typeof input.budgetUsd === 'number' && Number.isFinite(input.budgetUsd) && input.budgetUsd > 0 && input.budgetUsd <= 10_000) store.budgetUsd = Math.round(input.budgetUsd * 100) / 100
-      else return false
-    }
+    const next = parseSettingsUpdate(input)
+    if (!next) return false
+    if (next.model) store.model = next.model
+    if (next.budgetUsd !== undefined) store.budgetUsd = next.budgetUsd
     persist(true)
     return true
   }

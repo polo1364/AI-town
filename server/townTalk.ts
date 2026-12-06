@@ -1,4 +1,3 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod/v4'
 import { createClaudeCaller, type CallFailure, type ClaudeCallerOptions } from './claude.ts'
 
@@ -103,17 +102,21 @@ export function createTalkService(options: TalkServiceOptions) {
 
 export type TalkService = ReturnType<typeof createTalkService>
 
-export function sendJson(response: ServerResponse, status: number, body: unknown) {
+/** 只用到的 HTTP 介面（不直接依賴 node:http，網頁版也能載入這個檔案）。 */
+export interface HttpRequest extends AsyncIterable<unknown> { url?: string; method?: string; headers: Record<string, string | string[] | undefined> }
+export interface HttpResponse { statusCode: number; setHeader(name: string, value: string): unknown; end(chunk?: string): unknown }
+
+export function sendJson(response: HttpResponse, status: number, body: unknown) {
   response.statusCode = status
   response.setHeader('Content-Type', 'application/json; charset=utf-8')
   response.setHeader('Cache-Control', 'no-store')
   response.end(JSON.stringify(body))
 }
 
-export async function readBody(request: IncomingMessage): Promise<string> {
+export async function readBody(request: HttpRequest): Promise<string> {
   let body = ''
   for await (const chunk of request) {
-    body += chunk
+    body += String(chunk)
     if (body.length > 8_000) throw new Error('body too large')
   }
   return body
@@ -121,7 +124,7 @@ export async function readBody(request: IncomingMessage): Promise<string> {
 
 /** Connect 風格的中介層，掛在 Vite 開發伺服器與預覽伺服器上。 */
 export function createTalkMiddleware(service: TalkService) {
-  return async (request: IncomingMessage, response: ServerResponse, next: () => void) => {
+  return async (request: HttpRequest, response: HttpResponse, next: () => void) => {
     const url = request.url?.split('?')[0]
     if (url === '/api/talk/status' && request.method === 'GET') return sendJson(response, 200, service.status())
     if (url !== '/api/talk') return next()

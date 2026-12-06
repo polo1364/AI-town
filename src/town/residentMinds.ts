@@ -5,6 +5,7 @@ import { allResidentDefinitions, definitionOf } from '../simulation/residents'
 import { activePlan, type TownSimulationState } from '../simulation/townSimulation'
 import type { AiLine } from './aiDialogue'
 import { personas, placeNames, placeUses, workDescriptions } from './personas'
+import { townFetch } from './townFetch'
 
 /**
  * 居民會思考：記得自己做過、看到、聽到的事；每晚 21:00 後回想一天寫成心得與目標；
@@ -88,7 +89,7 @@ export class ResidentMinds {
   generation = 0
 
   constructor(options: { fetch?: Fetch; now?: () => number; storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null; enabled?: () => boolean } = {}) {
-    this.fetcher = options.fetch ?? ((input, init) => fetch(input, init))
+    this.fetcher = options.fetch ?? townFetch
     this.now = options.now ?? (() => performance.now())
     this.storage = options.storage === undefined ? (typeof localStorage === 'undefined' ? null : localStorage) : options.storage
     this.enabled = options.enabled ?? (() => true)

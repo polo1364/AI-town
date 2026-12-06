@@ -1,6 +1,7 @@
 import { friendshipLabel, friendshipOf, pairKey } from '../simulation/interactions'
 import type { TownSimulationState } from '../simulation/townSimulation'
 import { personas, placeNames } from './personas'
+import { townFetch } from './townFetch'
 
 /**
  * 居民閒聊的 AI 台詞。模擬本身仍然決定誰、何時、在哪裡聊天（可重現）；
@@ -52,7 +53,7 @@ export class AiDialogueDirector {
   onLines: ((lines: AiLine[]) => void) | null = null
 
   constructor(options: { fetch?: Fetch; now?: () => number; storage?: Pick<Storage, 'getItem' | 'setItem'> | null } = {}) {
-    this.fetcher = options.fetch ?? ((input, init) => fetch(input, init))
+    this.fetcher = options.fetch ?? townFetch
     this.now = options.now ?? (() => performance.now())
     this.storage = options.storage === undefined ? (typeof localStorage === 'undefined' ? null : localStorage) : options.storage
     this.enabledByUser = this.storage?.getItem(STORAGE_KEY) !== 'off'

@@ -1,7 +1,6 @@
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod/v4'
 import { createClaudeCaller, type CallFailure, type ClaudeCallerOptions } from './claude.ts'
-import { readBody, sendJson, TALK_MODEL } from './townTalk.ts'
+import { readBody, sendJson, TALK_MODEL, type HttpRequest, type HttpResponse } from './townTalk.ts'
 
 /**
  * 居民的「腦」：每晚回想當天寫成心得與目標，每天早上依個性、心得與記憶替自己排行程。
@@ -246,7 +245,7 @@ export function createMindService(options: MindServiceOptions) {
 export type MindService = ReturnType<typeof createMindService>
 
 export function createMindMiddleware(service: MindService) {
-  return async (request: IncomingMessage, response: ServerResponse, next: () => void) => {
+  return async (request: HttpRequest, response: HttpResponse, next: () => void) => {
     const url = request.url?.split('?')[0]
     if (url === '/api/mind/status' && request.method === 'GET') return sendJson(response, 200, service.status())
     if (url !== '/api/mind/plan' && url !== '/api/mind/reflect' && url !== '/api/mind/decide') return next()

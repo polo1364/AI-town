@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { townFetch } from './townFetch'
 
 /** 和 server/aiSettings.ts 的 snapshot() 對應。 */
 export interface AiModelChoice { id: string; name: string; note: string; input: number; output: number }
@@ -9,7 +10,9 @@ export interface AiSettingsSnapshot {
   adminAvailable?: boolean
   locked?: boolean
   configured: boolean
-  keySource: 'file' | 'env' | 'login' | 'none'
+  keySource: 'file' | 'env' | 'login' | 'browser' | 'none'
+  /** 網頁版（GitHub Pages）：金鑰存在玩家自己的瀏覽器裡。 */
+  browser?: boolean
   keyPreview: string
   model: string
   models: AiModelChoice[]
@@ -48,7 +51,9 @@ const setAdminPassword = (value: string | null) => {
 
 function keyStatus(settings: AiSettingsSnapshot) {
   if (!settings.enabled) return '伺服器以 TOWN_AI=off 啟動，AI 已整個關閉。'
+  if (settings.browser && !settings.configured) return '還沒貼金鑰：居民先用內建台詞與固定作息。貼上自己的金鑰就能讓居民用 AI。'
   if (settings.hosted) return settings.configured ? '主機已經設定好金鑰，居民會用 AI 思考與聊天。' : '主機還沒設定金鑰：居民先用內建台詞與固定作息。'
+  if (settings.keySource === 'browser') return `金鑰存在這個瀏覽器裡 ${settings.keyPreview}`
   if (settings.keySource === 'file') return `已設定金鑰 ${settings.keyPreview}`
   if (settings.keySource === 'env') return `使用系統環境變數的金鑰 ${settings.keyPreview}`
   if (settings.keySource === 'login') return '使用 ant 登入的帳號（沒有另外貼金鑰）'
@@ -59,7 +64,7 @@ async function request(path: string, init?: { method: string; body?: unknown }, 
   const headers: Record<string, string> = {}
   if (init?.body !== undefined) headers['Content-Type'] = 'application/json'
   if (password) headers['X-Town-Admin'] = password
-  const response = await fetch(path, {
+  const response = await townFetch(path, {
     method: init?.method ?? 'GET',
     headers,
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
@@ -134,7 +139,7 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
   const clearKey = () => {
     if (!confirmClear) { setConfirmClear(true); return }
     setConfirmClear(false)
-    void run('clear', () => request('/api/settings/key', { method: 'DELETE' }), () => '已從 .env.local 移除金鑰。')
+    void run('clear', () => request('/api/settings/key', { method: 'DELETE' }), (next) => next.browser ? '已從這個瀏覽器移除金鑰。' : '已從 .env.local 移除金鑰。')
   }
 
   const chooseModel = (model: string) => {
@@ -178,14 +183,16 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
         <h3>金鑰</h3>
         <p className="ai-settings-status" data-configured={settings.configured && settings.enabled}>{keyStatus(settings)}</p>
         {!settings.hosted && <><form onSubmit={saveKey}>
-          <label htmlFor="ai-settings-key">{settings.keySource === 'file' ? '換一把金鑰' : '貼上 Claude API 金鑰'}</label>
+          <label htmlFor="ai-settings-key">{settings.keySource === 'file' || settings.keySource === 'browser' ? '換一把金鑰' : '貼上 Claude API 金鑰'}</label>
           <div className="ai-settings-row">
             <input id="ai-settings-key" type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={keyInput} onChange={(event) => setKeyInput(event.target.value)} />
             <button type="submit" disabled={!keyInput.trim() || busy !== null}>{busy === 'key' ? '測試中…' : '儲存並測試'}</button>
           </div>
         </form>
-        <small className="ai-settings-hint">金鑰只會送到這台電腦上的小鎮伺服器，存在專案的 .env.local（不會被 commit），網頁上只顯示頭尾幾個字。</small></>}
-        {settings.keySource === 'file' && <button type="button" className="ai-settings-link" onClick={clearKey} onBlur={() => setConfirmClear(false)} disabled={busy !== null}>{confirmClear ? '再按一次確定清除' : '清除金鑰'}</button>}
+        <small className="ai-settings-hint">{settings.browser
+          ? '金鑰只存在你這台裝置的瀏覽器裡，由瀏覽器直接連到 Anthropic；別人打開這個網址看不到你的金鑰，也不會花到你的額度。建議用專門給小鎮、在 Console 設好花費上限的金鑰。'
+          : '金鑰只會送到這台電腦上的小鎮伺服器，存在專案的 .env.local（不會被 commit），網頁上只顯示頭尾幾個字。'}</small></>}
+        {(settings.keySource === 'file' || settings.keySource === 'browser') && <button type="button" className="ai-settings-link" onClick={clearKey} onBlur={() => setConfirmClear(false)} disabled={busy !== null}>{confirmClear ? '再按一次確定清除' : '清除金鑰'}</button>}
       </div>
 
       {settings.hosted && <div className="ai-settings-block">
