@@ -205,7 +205,10 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
     const fitScale = Math.min((size.width - 24) / (scene.width * 24), (size.height - 34) / (focusHeight * 24), maxFitScale)
     const phoneOutdoor = initial && scene.kind === 'outdoor' && window.innerWidth <= 600
     const scale = Math.max(0.15, fitScale) * (phoneOutdoor ? 1.05 : 1)
-    setView({ scale, x: (size.width - scene.width * 24 * scale) / 2, y: (size.height - focusHeight * 24 * scale) / 2 })
+    // 整張地圖放得下就整張置中；放不下時先看北邊的小鎮，但上方最多只留樹梢的空間，不讓畫面上面空一大塊、下面被切掉。
+    const fullHeight = scene.height * 24 * scale
+    const y = fullHeight <= size.height ? (size.height - fullHeight) / 2 : Math.min((size.height - focusHeight * 24 * scale) / 2, 48 * scale + 8)
+    setView({ scale, x: (size.width - scene.width * 24 * scale) / 2, y })
   }, [scene.width, scene.height, scene.kind, size.width, size.height])
   // 換場景（或第一次量到畫面大小）時重新置中。scene.id 也要算：四間店面同為 14×11、兩間住家同為 13×9。
   // 之後視窗大小改變只把畫面中心留在原處，不會把使用者調好的縮放與位置重置。

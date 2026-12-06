@@ -128,29 +128,31 @@ function WaterOverlay({ gridSize, tiles, bounds }: {
     const [x, y] = key.split(',').map(Number)
     return [x, y] as [number, number]
   }), [keys])
-  // 流水的虛線只畫在窄窄的溪流上（一列不超過 5 格水），不會劃過湖面。
-  const stream = useMemo(() => {
-    const perRow = new Map<number, number>()
-    for (const [, y] of points) perRow.set(y, (perRow.get(y) ?? 0) + 1)
-    const narrow = points.filter(([, y]) => (perRow.get(y) ?? 0) <= 5)
-    return narrow.length ? narrow : points
-  }, [points])
+  // 水面的波光：零星幾道短短的亮紋，只畫在不靠岸的水格裡，順著水流慢慢往下漂、淡入淡出。
+  // （以前是沿著河心畫一條白色虛線，看起來像馬路的分隔線，而且不跟著河道彎。）
+  const ripples = useMemo(() => {
+    const water = new Set(keys)
+    const noise = (x: number, y: number, salt: number) => { const n = Math.sin(x * 12.9898 + y * 78.233 + salt * 37.719) * 43758.5453; return n - Math.floor(n) }
+    return points
+      .filter(([x, y]) => water.has(`${x - 1},${y}`) && water.has(`${x + 1},${y}`) && water.has(`${x},${y + 1}`) && noise(x, y, 0) < 0.11)
+      .map(([x, y]) => ({ x: (x + 0.2 + noise(x, y, 1) * 0.3) * gridSize, y: y * gridSize, width: (0.3 + noise(x, y, 2) * 0.25) * gridSize, phase: noise(x, y, 3) }))
+  }, [keys, points, gridSize])
   if (!points.length) return null
-  const centerX = stream.reduce((sum, [x]) => sum + x, 0) / stream.length * gridSize
-  const minY = Math.min(...stream.map(([, y]) => y)) * gridSize
-  const maxY = (Math.max(...stream.map(([, y]) => y)) + 1) * gridSize
   return <>
     <SmoothTerrainRegion assetId="town-water" gridSize={gridSize} keys={keys} bounds={bounds} />
       <Shape listening={false} sceneFunc={(context) => {
-        context.beginPath()
-        context.moveTo(centerX, minY)
-        context.bezierCurveTo(centerX - gridSize * 1.5, minY + (maxY - minY) / 3, centerX + gridSize * 1.5, minY + 2 * (maxY - minY) / 3, centerX, maxY)
         context.setAttr('strokeStyle', '#e9f3db')
-        context.setAttr('lineWidth', 1.5)
+        context.setAttr('lineWidth', 1.2)
         context.setAttr('lineCap', 'round')
-        context.setLineDash([18, 64])
-        context.setAttr('lineDashOffset', -flow)
-        context.stroke()
+        for (const ripple of ripples) {
+          const drift = (flow / 64 + ripple.phase) % 1
+          context.setAttr('globalAlpha', Math.sin(drift * Math.PI) * 0.55)
+          context.beginPath()
+          context.moveTo(ripple.x, ripple.y + drift * gridSize)
+          context.lineTo(ripple.x + ripple.width, ripple.y + drift * gridSize)
+          context.stroke()
+        }
+        context.setAttr('globalAlpha', 1)
       }} />
   </>
 }
