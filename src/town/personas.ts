@@ -22,6 +22,9 @@ let ais: Record<string, AiProvider> = {}
 export function setAiChoices(choices: Record<string, AiProvider> | undefined) { ais = { ...choices } }
 /** 這位居民由哪一家 AI 負責（沒設定就是 Claude）。 */
 export const aiOf = (residentId: string): AiProvider => ais[residentId] ?? 'claude'
+/** 人物身上的小標籤：[C] 是 Claude 在思考，[D] 是 DeepSeek。 */
+export const AI_TAGS: Record<AiProvider, string> = { claude: '[C]', deepseek: '[D]' }
+export const AI_TAG_COLORS: Record<AiProvider, string> = { claude: '#c8692f', deepseek: '#3f6db5' }
 
 /** 新遊戲挑好的性格：之後送給 AI 的個性描述會跟著換。 */
 export function setPersonaChoices(personalities: Record<string, string> | undefined) { chosen = { ...personalities } }

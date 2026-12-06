@@ -436,7 +436,8 @@ test('the top-right AI settings take a pasted key, pick a model and show the est
     { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', note: '更聰明，價格較高', input: 4, output: 20 },
     { id: 'claude-fable-5-2', name: 'Claude Fable 5.2', note: '最強、最貴', input: 8, output: 40 },
   ]
-  const state = { enabled: true, configured: false, keySource: 'none', keyPreview: '', model: 'claude-haiku-5-5', models, budgetUsd: null as number | null, spentUsd: 0, overBudget: false, usageSince: '2026-12-04T00:00:00.000Z', usage: [] as unknown[] }
+  const state = { enabled: true, configured: false, keySource: 'none', keyPreview: '', model: 'claude-haiku-5-5', models, budgetUsd: null as number | null, spentUsd: 0, overBudget: false, usageSince: '2026-12-04T00:00:00.000Z', usage: [] as unknown[],
+    deepseek: { configured: true, keySource: 'file', keyPreview: 'sk-0123456…cdef', model: 'deepseek-flash', models: [{ id: 'deepseek-flash', name: 'DeepSeek Flash', note: '便宜又快（預設）', input: 0.3, output: 1.2 }] } }
   const sent: unknown[] = []
   // 居民真的開口或思考時回「忙碌」（不是 503，503 代表沒有金鑰或超過上限，小鎮會把 AI 標回不可用）。
   await page.route('**/api/talk', (route) => route.fulfill({ status: 429, json: { error: 'busy' } }))
@@ -450,7 +451,10 @@ test('the top-right AI settings take a pasted key, pick a model and show the est
     if (body) sent.push(body)
     if (path === '/api/settings/key' && request.method() === 'POST') {
       if (!String(body.apiKey).startsWith('sk-ant-')) return route.fulfill({ status: 400, json: { error: 'format' } })
-      Object.assign(state, { configured: true, keySource: 'file', keyPreview: 'sk-ant-api…7890', spentUsd: 0.0123, usage: [{ model: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', input: 52000, output: 9000, requests: 31, usd: 0.0123 }] })
+      Object.assign(state, { configured: true, keySource: 'file', keyPreview: 'sk-ant-api…7890', spentUsd: 0.0357, usage: [
+        { model: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', provider: 'claude', input: 52000, output: 9000, requests: 31, usd: 0.0123 },
+        { model: 'deepseek-flash', name: 'DeepSeek Flash', provider: 'deepseek', input: 60000, output: 4500, requests: 12, usd: 0.0234 },
+      ] })
     }
     if (path === '/api/settings' && request.method() === 'POST') Object.assign(state, body)
     return route.fulfill({ json: state })
@@ -478,13 +482,18 @@ test('the top-right AI settings take a pasted key, pick a model and show the est
   await dialog.getByRole('radio', { name: /Claude Sonnet 5\.5/ }).click()
   await expect(dialog.getByRole('radio', { name: /Claude Sonnet 5\.5/ })).toBeChecked()
   await expect(dialog.getByRole('status')).toContainText('之後改用 Claude Sonnet 5.5')
-  await expect(dialog.getByTestId('ai-spent')).toHaveText('US$0.01')
+  await expect(dialog.getByTestId('ai-spent')).toHaveText('US$0.04')
+  // 兩家的花費分開列：Claude 和 DeepSeek 各花多少、各幾次。
+  await expect(dialog.getByTestId('ai-spent-claude')).toHaveText('US$0.01')
+  await expect(dialog.getByTestId('ai-spent-deepseek')).toHaveText('US$0.02')
+  await expect(dialog.locator('.ai-settings-providers li[data-provider="deepseek"]')).toContainText('12 次')
   await expect(dialog).toContainText('31 次')
   await dialog.getByLabel('花費上限（美金，留空＝不設）').fill('5')
   await dialog.getByRole('button', { name: '設定上限' }).click()
   await expect(dialog.getByRole('status')).toContainText('花到 US$5.00 就會自動停用 AI')
   expect(sent).toEqual(expect.arrayContaining([{ model: 'claude-sonnet-5-5' }, { budgetUsd: 5 }]))
   await expect(dialog.getByRole('link', { name: /Anthropic Console/ })).toHaveAttribute('href', /console\.anthropic\.com/)
+  await expect(dialog.getByRole('link', { name: /DeepSeek/ })).toHaveAttribute('href', /platform\.deepseek\.com/)
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   // 400 是故意貼錯的金鑰、429 是測試裡讓居民的 AI 請求回「忙碌」，都是預期中的網路紀錄。
@@ -516,6 +525,13 @@ test('a new game lets every resident get a personality and ends with a town endi
   expect(saved.personalities.chen).toBe('hothead')
 
   await page.getByRole('tab', { name: '居民簿', exact: false }).click()
+  // 每個人標著由哪一家 AI 思考：[C] 是 Claude、[D] 是 DeepSeek，跟新遊戲的分配一致。
+  expect(['claude', 'deepseek']).toContain(saved.ais.chen)
+  await expect(page.getByRole('button', { name: '觀看阿辰', exact: true }).locator('.resident-ai-tag')).toHaveText(saved.ais.chen === 'deepseek' ? '[D]' : '[C]')
+  await expect.poll(() => page.evaluate(() => {
+    const konva = (window as unknown as { Konva: { stages: Array<{ find(selector: string): Array<{ getAttr(name: string): unknown }> }> } }).Konva
+    return konva.stages.flatMap((stage) => stage.find('.resident-ai-tag')).filter((node) => ['[C]', '[D]'].includes(String(node.getAttr('aiTag')))).length
+  })).toBeGreaterThan(0)
   await page.getByRole('button', { name: '觀看阿辰', exact: true }).click()
   await expect(page.locator('.resident-personality')).toContainText('急性子')
 

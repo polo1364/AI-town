@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import {
-  costOf, DEEPSEEK_KEY_PATTERN, DEEPSEEK_MODELS, deepseekSnapshot, DEFAULT_DEEPSEEK_MODEL, DEFAULT_MODEL, KEY_PATTERN, maskKey, MODEL_CHOICES,
-  parseSettingsUpdate, priceOf, spentOf, type AiSettingsStore, type ModelUsage,
+  DEEPSEEK_KEY_PATTERN, DEEPSEEK_MODELS, deepseekSnapshot, DEFAULT_DEEPSEEK_MODEL, DEFAULT_MODEL, KEY_PATTERN, maskKey, MODEL_CHOICES,
+  parseSettingsUpdate, spentOf, usageRows, type AiSettingsStore, type ModelUsage,
 } from '../../server/aiPricing.ts'
 import { verifyDeepSeekKey, type FetchLike } from '../../server/deepseek.ts'
 import { createMindService, decideRequestSchema, planRequestSchema, reflectRequestSchema } from '../../server/townMind.ts'
@@ -93,7 +93,7 @@ export function createBrowserTownApi(options: { storage?: Storage | null; verify
     spentUsd: store.spentUsd(),
     overBudget: store.overBudget(),
     usageSince: store.usageSince,
-    usage: Object.entries(store.usage).map(([model, usage]) => ({ model, name: priceOf(model).name, ...usage, usd: costOf(model, usage) })),
+    usage: usageRows(store.usage),
   })
 
   const reply = (status: number, body: unknown): ApiReply => ({ status, body })

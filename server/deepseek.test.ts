@@ -57,6 +57,21 @@ describe('DeepSeek', () => {
     expect(settings.snapshot().spentUsd).toBeGreaterThan(0)
   })
 
+  it('lists the spend of each AI separately so the settings panel can show both', () => {
+    const settings = settingsFor()
+    settings.store.record('claude-haiku-5-5', { input: 1_000_000, output: 0 })
+    settings.store.record('deepseek-flash', { input: 300, output: 40 })
+    settings.store.record('deepseek-flash', { input: 300, output: 40 })
+    const rows = settings.snapshot().usage
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ model: 'claude-haiku-5-5', provider: 'claude', requests: 1, usd: 0.1 }),
+      expect.objectContaining({ model: 'deepseek-flash', provider: 'deepseek', requests: 2 }),
+    ]))
+    // DeepSeek Flash 尖峰：輸入每百萬 $0.30、輸出 $1.20。
+    expect(rows.find((row) => row.provider === 'deepseek')?.usd).toBeCloseTo((600 * 0.3 + 80 * 1.2) / 1_000_000, 10)
+    expect(settings.snapshot().spentUsd).toBeCloseTo(0.1 + (600 * 0.3 + 80 * 1.2) / 1_000_000, 10)
+  })
+
   it('stops using a key DeepSeek rejects, and treats broken JSON as invalid', async () => {
     const settings = settingsFor()
     await settings.saveKey(DEEPSEEK_KEY, 'deepseek')

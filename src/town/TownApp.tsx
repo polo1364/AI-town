@@ -19,7 +19,7 @@ import { MOTION_SAMPLE_INTERVAL_MS } from './residentMotion'
 import { MAYOR_ID, newcomerOf } from '../simulation/residents'
 import { endingDue } from '../simulation/endings'
 import { personalityFor, traitTags, uniquePersonalities } from '../simulation/personalities'
-import { aiOf, setAiChoices, setPersonaChoices } from './personas'
+import { AI_TAGS, aiOf, setAiChoices, setPersonaChoices } from './personas'
 import { residentColor, roleLabels } from './residentLabels'
 import { DigestLine, TownToday } from './TownToday'
 import { createMarker, LANDMARKS } from './textMarks'
@@ -421,10 +421,10 @@ export default function TownApp() {
         <p className="town-panel-intro">每個人，都有自己的日常。<small>點選居民，跟著他看看小鎮。</small></p>
         <div className="resident-list">{simulation.residents.map((resident) => <button key={resident.id} aria-label={`觀看${resident.name}`} aria-pressed={selectedId === resident.id} onClick={() => selectResident(resident.id)} className="resident-card" style={{ '--resident-color': residentColor(resident.id) } as CSSProperties} data-resident-id={resident.id} data-scene-id={resident.sceneId} data-position={`${resident.position.x},${resident.position.y}`} data-activity={resident.activity}>
           <span className="resident-portrait"><img src={getTownSprite(resident.spriteId)} alt="" /></span>
-          <span className="resident-copy"><strong>{resident.name}<small>{roleLabels[resident.role]}</small>{resident.arrivedAt !== undefined && simulation.timeMinutes - resident.arrivedAt < NEW_BADGE_MINUTES && <em className="resident-new-badge">新搬來</em>}{resident.id === MAYOR_ID && <em className="resident-you-badge">你</em>}</strong><span>{resident.currentAction}</span><small>{project.scenes.find(({ id }) => id === resident.sceneId)?.name ?? '小鎮'}</small></span>
+          <span className="resident-copy"><strong>{resident.name}<em className="resident-ai-tag" data-ai={aiOf(resident.id)} title={aiOf(resident.id) === 'claude' ? '由 Claude 思考' : '由 DeepSeek 思考'}>{AI_TAGS[aiOf(resident.id)]}</em><small>{roleLabels[resident.role]}</small>{resident.arrivedAt !== undefined && simulation.timeMinutes - resident.arrivedAt < NEW_BADGE_MINUTES && <em className="resident-new-badge">新搬來</em>}{resident.id === MAYOR_ID && <em className="resident-you-badge">你</em>}</strong><span>{resident.currentAction}</span><small>{project.scenes.find(({ id }) => id === resident.sceneId)?.name ?? '小鎮'}</small></span>
           <span className={`resident-state-dot ${resident.activity}`} aria-hidden="true" />
         </button>)}</div>
-        {selected && <div className="resident-story"><span>認識 {selected.name}{<em className="resident-ai-badge" data-ai={aiOf(selected.id)} title="這位居民的想法和說的話由這一家 AI 寫（有設定金鑰時）">{aiOf(selected.id) === 'claude' ? '🟠 Claude' : '🐋 DeepSeek'}</em>}</span>
+        {selected && <div className="resident-story"><span>認識 {selected.name}{<em className="resident-ai-badge" data-ai={aiOf(selected.id)} title="這位居民的想法和說的話由這一家 AI 寫（有設定金鑰時）">{aiOf(selected.id) === 'claude' ? '[C] Claude' : '[D] DeepSeek'}</em>}</span>
           {selectedPersonality && <p className="resident-personality"><b>{selectedPersonality.emoji} {selectedPersonality.name}</b>{selectedPersonality.summary}{traitTags(selectedPersonality.traits).map((tag) => <i key={tag}>{tag}</i>)}</p>}
           <p>{dailyLives[selected.id]}</p><small>家在 {project.scenes.find(({ id }) => id === selected.homeSceneId)?.name ?? '小鎮'}{selected.arrivedAt !== undefined && ` · 第 ${Math.floor(selected.arrivedAt / 1440) + 1} 天從${newcomerOf(selected.id)?.origin ?? '外地'}搬來`}</small>
           <div className="resident-friends" aria-label={`${selected.name}的鄰里關係`}><b>最要好的鄰居</b>{simulation.residents.filter(({ id }) => id !== selected.id)

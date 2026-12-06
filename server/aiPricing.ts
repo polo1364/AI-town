@@ -79,6 +79,13 @@ export function maskKey(key: string | undefined) {
 
 export const spentOf = (usage: Record<string, ModelUsage>) => Object.entries(usage).reduce((sum, [model, value]) => sum + costOf(model, value), 0)
 
+/** 這個模型是哪一家的。 */
+export const providerOfModel = (model: string): AiProvider => DEEPSEEK_MODELS.some(({ id }) => id === model) ? 'deepseek' : 'claude'
+
+/** 設定面板的花費明細：每個模型一列，標出是哪一家。 */
+export const usageRows = (usage: Record<string, ModelUsage>) => Object.entries(usage)
+  .map(([model, value]) => ({ model, name: priceOf(model).name, provider: providerOfModel(model), ...value, usd: costOf(model, value) }))
+
 /** 驗證網頁送來的模型與花費上限；不合法回 null。 */
 export function parseSettingsUpdate(input: { model?: unknown; deepseekModel?: unknown; budgetUsd?: unknown }): { model?: string; deepseekModel?: string; budgetUsd?: number | null } | null {
   const next: { model?: string; deepseekModel?: string; budgetUsd?: number | null } = {}

@@ -372,6 +372,12 @@
 .ai-settings-meter span { display: block; height: 100%; background: #8aa565; }
 .ai-settings-meter span[data-over='true'] { background: #c8693f; }
 .ai-settings-warning { margin: 0; padding: 7px 9px; border-left: 3px solid #c8693f; background: #fbe7da; color: #8a4a2b; font-size: 12px; }
+.ai-settings-providers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ai-settings-providers li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 6px; padding: 6px 8px; border: 1px solid #e3d9b8; border-left-width: 3px; background: #fbf7e8; font-size: 12px; }
+.ai-settings-providers li[data-provider='claude'] { border-left-color: #d98a4e; }
+.ai-settings-providers li[data-provider='deepseek'] { border-left-color: #4d7bc4; }
+.ai-settings-providers small { grid-row: 2; color: #948a68; font-size: 11px; }
+.ai-settings-providers strong { grid-row: 1 / 3; grid-column: 2; align-self: center; color: #4b5036; font-size: 14px; font-family: ui-monospace, monospace; }
 .ai-settings-usage { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .ai-settings-usage li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; font-size: 12px; }
 .ai-settings-usage small { grid-row: 2; color: #948a68; font-size: 11px; }
@@ -662,5 +668,7 @@
 .new-game-ai:hover { filter: brightness(0.97); }
 .resident-ai-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #fff1d6; color: #8a5a1e; font-size: 11px; font-weight: 600; }
 .resident-ai-badge[data-ai="deepseek"] { background: #e6edff; color: #3554a5; }
+.resident-ai-tag { margin-left: 4px; padding: 0 3px; border-radius: 3px; background: #c8692f; color: #fff; font: 700 10px/1.4 ui-monospace, Consolas, monospace; font-style: normal; vertical-align: 1px; }
+.resident-ai-tag[data-ai="deepseek"] { background: #3f6db5; }
 .ai-settings-provider { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
 .ai-settings-provider b { font-size: 13px; }

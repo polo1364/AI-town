@@ -12,8 +12,8 @@ import { readBody, sendJson } from './townTalk.ts'
  */
 
 import {
-  costOf, DEEPSEEK_KEY_PATTERN, DEEPSEEK_MODELS, deepseekSnapshot, DEFAULT_DEEPSEEK_MODEL, DEFAULT_MODEL, KEY_PATTERN, maskKey, MODEL_CHOICES,
-  parseSettingsUpdate, priceOf, spentOf, type AiProvider, type AiSettingsStore, type KeySource, type ModelUsage,
+  DEEPSEEK_KEY_PATTERN, DEEPSEEK_MODELS, deepseekSnapshot, DEFAULT_DEEPSEEK_MODEL, DEFAULT_MODEL, KEY_PATTERN, maskKey, MODEL_CHOICES,
+  parseSettingsUpdate, spentOf, usageRows, type AiProvider, type AiSettingsStore, type KeySource, type ModelUsage,
 } from './aiPricing.ts'
 import { verifyDeepSeekKey } from './deepseek.ts'
 
@@ -141,7 +141,7 @@ export function createAiSettings(options: AiSettingsOptions) {
       spentUsd: store.spentUsd(),
       overBudget: store.overBudget(),
       usageSince: store.usageSince,
-      usage: Object.entries(store.usage).map(([model, usage]) => ({ model, name: priceOf(model).name, ...usage, usd: costOf(model, usage) })),
+      usage: usageRows(store.usage),
     }
   }
 

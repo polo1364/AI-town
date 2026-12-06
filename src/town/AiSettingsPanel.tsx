@@ -16,7 +16,7 @@ export interface AiSettingsSnapshot {
   spentUsd: number
   overBudget: boolean
   usageSince: string
-  usage: Array<{ model: string; name: string; input: number; output: number; requests: number; usd: number }>
+  usage: Array<{ model: string; name: string; provider?: 'claude' | 'deepseek'; input: number; output: number; requests: number; usd: number }>
   warning?: string
   /** DeepSeek 那一家（舊版伺服器沒有）。 */
   deepseek?: { configured: boolean; keySource: 'file' | 'env' | 'browser' | 'none'; keyPreview: string; model: string; models: AiModelChoice[] }
@@ -28,6 +28,17 @@ const tokens = (value: number) => value >= 1_000_000 ? `${(value / 1_000_000).to
 const dateLabel = (iso: string) => {
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? '' : `${date.getMonth() + 1}/${date.getDate()}`
+}
+
+type UsageRow = AiSettingsSnapshot['usage'][number]
+const PROVIDER_LABELS = { claude: '🟠 Claude', deepseek: '🐋 DeepSeek' } as const
+/** 這一列是哪一家（舊版伺服器沒有 provider 欄位，就看模型名稱）。 */
+const providerOfRow = (row: UsageRow) => row.provider ?? (row.model.startsWith('deepseek') ? 'deepseek' : 'claude')
+/** 兩家各自的花費與次數。 */
+function spentByProvider(rows: readonly UsageRow[]) {
+  const total = { claude: { usd: 0, requests: 0 }, deepseek: { usd: 0, requests: 0 } }
+  for (const row of rows) { const part = total[providerOfRow(row)]; part.usd += row.usd; part.requests += row.requests }
+  return total
 }
 
 const DEEPSEEK_ERRORS: Record<string, string> = {
@@ -223,7 +234,7 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
             <em>{price(model.input)} / {price(model.output)}</em>
           </label>)}
         </div>
-        <small className="ai-settings-hint">開新遊戲時可以替每位居民選 Claude 或 DeepSeek：他的想法和說的話都由那一家寫，兩家互不干涉；不同家的兩人聊天時，各自只寫自己那一句。只設一把金鑰時，全部居民都用那一家。DeepSeek 價格以尖峰時段估算（離峰半價），花費和上限跟 Claude 合在一起算。</small>
+        <small className="ai-settings-hint">開新遊戲時可以替每位居民選 Claude 或 DeepSeek：他的想法和說的話都由那一家寫，兩家互不干涉；不同家的兩人聊天時，各自只寫自己那一句。只設一把金鑰時，全部居民都用那一家。DeepSeek 價格以尖峰時段估算（離峰半價）；下面「花費」會分開列出兩家各花多少，上限則是兩家合計。</small>
       </div>}
 
       <div className="ai-settings-block">
@@ -231,7 +242,11 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
         <p className="ai-settings-spent"><span>{dateLabel(settings.usageSince)} 起估計花了</span><strong data-testid="ai-spent">{usd(settings.spentUsd)}</strong>{settings.budgetUsd !== null && <small>／上限 {usd(settings.budgetUsd)}</small>}</p>
         {settings.budgetUsd !== null && <div className="ai-settings-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, settings.spentUsd / settings.budgetUsd * 100)}%` }} data-over={settings.overBudget} /></div>}
         {settings.overBudget && <p className="ai-settings-warning" role="status">已經花到上限，AI 先停用了：居民改用內建台詞。提高上限或歸零後就會恢復。</p>}
-        {settings.usage.length > 0 && <ul className="ai-settings-usage">{settings.usage.map((row) => <li key={row.model}><span>{row.name}</span><small>{row.requests} 次 · 輸入 {tokens(row.input)} · 輸出 {tokens(row.output)}</small><em>{usd(row.usd)}</em></li>)}</ul>}
+        {settings.deepseek && <ul className="ai-settings-providers" aria-label="兩家 AI 各花了多少">{(['claude', 'deepseek'] as const).map((provider) => {
+          const part = spentByProvider(settings.usage)[provider]
+          return <li key={provider} data-provider={provider}><span>{PROVIDER_LABELS[provider]}</span><small>{part.requests} 次</small><strong data-testid={`ai-spent-${provider}`}>{usd(part.usd)}</strong></li>
+        })}</ul>}
+        {settings.usage.length > 0 && <ul className="ai-settings-usage">{[...settings.usage].sort((a, b) => providerOfRow(a).localeCompare(providerOfRow(b))).map((row) => <li key={row.model} data-provider={providerOfRow(row)}><span>{settings.deepseek ? `${PROVIDER_LABELS[providerOfRow(row)].split(' ')[0]} ` : ''}{row.name}</span><small>{row.requests} 次 · 輸入 {tokens(row.input)} · 輸出 {tokens(row.output)}</small><em>{usd(row.usd)}</em></li>)}</ul>}
         <form onSubmit={saveBudget}>
           <label htmlFor="ai-settings-budget">花費上限（美金，留空＝不設）</label>
           <div className="ai-settings-row">
@@ -240,7 +255,7 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
           </div>
         </form>
         <button type="button" className="ai-settings-link" onClick={resetUsage} disabled={busy !== null}>花費統計歸零</button>
-        <small className="ai-settings-hint">這是小鎮依每次回應的 token 用量和官方定價自己算的估計值。帳戶實際剩多少額度，一般金鑰查不到，請到 <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer">Anthropic Console 的 Billing</a> 查看。</small>
+        <small className="ai-settings-hint">這是小鎮依每次回應的 token 用量和官方定價自己算的估計值。帳戶實際剩多少額度，一般金鑰查不到，請到 <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noreferrer">Anthropic Console 的 Billing</a>{settings.deepseek && <>、<a href="https://platform.deepseek.com/usage" target="_blank" rel="noreferrer">DeepSeek 開放平台的用量資訊</a></>}查看。</small>
       </div>
       {message && <p className={`ai-settings-message ai-settings-message-${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>{message.text}</p>}
     </>}
