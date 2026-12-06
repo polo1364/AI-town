@@ -1,9 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { WorkshopIcon } from '../app/WorkshopIcon'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { WorkshopIcon } from './WorkshopIcon'
 import { getTownSprite } from '../assets/manifest'
 import { apartmentFloors, apartmentUnits, homeCapacity, isTowerScene, towerLevelOf, townBuildings } from '../domain/townProject'
-import { useEditorStore } from '../editor/editorStore'
-import type { AutosaveState } from '../persistence/autosaveCoordinator'
 import { activeSpeech, friendshipLabel, friendshipOf } from '../simulation/interactions'
 import { aiDialogue, chatKey } from './aiDialogue'
 import { residentMinds, type MindActions } from './residentMinds'
@@ -29,9 +27,6 @@ import { JournalPanel } from './JournalPanel'
 import { EVENT_LIMIT, todayDigest, type DigestItem, type TownEvent } from './townEvents'
 import type { MapProject } from '../domain/mapProject'
 import './town.css'
-
-// 地圖編輯器只在按下「佈置小鎮」後才需要：另外打包，用到時才下載。
-const App = lazy(() => import('../app/App'))
 
 const clockLabel = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(Math.floor(minutes) % 60).padStart(2, '0')}`
 /** 居民簿上「平常的一天」。 */
@@ -73,19 +68,15 @@ function startTown(project: MapProject, setup: GameSetup) {
   return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities, gameDays: setup.gameDays })
 }
 
-export default function TownApp() {
-  const project = useEditorStore((state) => state.project)
-  const activeSceneId = useEditorStore((state) => state.activeSceneId)
-  const setActiveScene = useEditorStore((state) => state.setActiveScene)
+export default function TownApp({ project }: { project: MapProject }) {
+  // 現在正在看的場景（小鎮廣場或某一間屋子）。
+  const [activeSceneId, setActiveScene] = useState(() => project.scenes[0]?.id ?? '')
   const [setup, setSetup] = useState<GameSetup>(loadSetup)
   const [simulation, setSimulation] = useState<TownSimulationState>(() => startTown(project, setup))
   const [newGameOpen, setNewGameOpen] = useState(false)
   const [endingOpen, setEndingOpen] = useState(false)
   const endingDoneRef = useRef(false)
   const [simulationGeneration, setSimulationGeneration] = useState(0)
-  const [editing, setEditing] = useState(false)
-  const [editorMounted, setEditorMounted] = useState(false)
-  const [saveState, setSaveState] = useState<AutosaveState>({ status: 'idle', error: null })
   // 進遊戲先暫停：看清楚小鎮、按「▶ 繼續」才開始過日子。
   const [paused, setPaused] = useState(true)
   const [speed, setSpeed] = useState(1)
@@ -186,7 +177,7 @@ export default function TownApp() {
     setPaused(true)
   }
 
-  const halted = paused || editing || endingOpen || newGameOpen
+  const halted = paused || endingOpen || newGameOpen
   useEffect(() => {
     if (halted) return
     let previous = performance.now()
@@ -506,8 +497,7 @@ export default function TownApp() {
   </>
 
   return <>
-    <div className="town-editor-mode" hidden={!editing}>{editorMounted && <><div className="town-editor-return"><button onClick={() => setEditing(false)}>← 返回小鎮生活</button><span>佈置期間，小鎮時間暫停。</span></div><Suspense fallback={null}><App active={editing} onSaveStateChange={setSaveState} /></Suspense></>}</div>
-    <div className="town-experience" data-testid="town-experience" hidden={editing}>
+    <div className="town-experience" data-testid="town-experience">
     <div className="town-page" inert={mobilePanelOpen ? true : undefined} aria-hidden={mobilePanelOpen || undefined}>
       <header className="town-header">
         <div className="town-brand"><span><WorkshopIcon name="town" /></span><div><small>A LITTLE LIFE OF ITS OWN</small><h1>{project.name}</h1></div></div>
@@ -515,11 +505,9 @@ export default function TownApp() {
         <div className="town-time-controls" aria-label="小鎮時間"><button onClick={() => setPaused((value) => !value)} aria-label={paused ? '繼續小鎮時間' : '暫停小鎮時間'}>{paused ? '▶ 繼續' : 'Ⅱ 暫停'}</button><button aria-label="調整小鎮速度" onClick={() => setSpeed((value) => value === 1 ? 2 : value === 2 ? 4 : 1)}>{speed}×</button><button className="town-ai-toggle" data-ai-mode={aiMode} disabled={aiMode === 'unavailable' || aiMode === 'checking'} aria-pressed={aiMode === 'on'} onClick={() => aiDialogue.setEnabled(aiMode !== 'on')} title={aiMode === 'unavailable' ? '尚未設定 Claude API 金鑰（或已達花費上限）：點右上角「AI 設定」。居民先用內建台詞與固定作息' : '居民的閒聊、反思與每日計畫由 Claude 即時生成；模型與花費在右上角「AI 設定」'}>AI<span className="town-ai-long"> 對話</span> {aiMode === 'on' ? '開' : aiMode === 'off' ? '關' : aiMode === 'checking' ? '…' : '未設定'}</button></div>
         <button className="town-order-button" aria-expanded={boardOpen} onClick={() => boardOpen ? setBoardOpen(false) : openBoard()}><span aria-hidden="true">✎</span>給鎮長下指令</button>
         <button className="town-new-game-button" aria-label="開新遊戲" aria-haspopup="dialog" onClick={() => setNewGameOpen(true)} title="替居民挑性格，開始新的一場"><span aria-hidden="true">🎲</span><span className="town-new-game-label">開新遊戲</span></button>
-        <button className="town-edit-button" onClick={() => { setFollowing(false); setEditorMounted(true); setEditing(true) }}><WorkshopIcon name="tools" /><span>佈置小鎮</span></button>
         <button className="town-settings-button" aria-expanded={settingsOpen} aria-haspopup="dialog" data-ai-mode={aiMode} onClick={() => setSettingsOpen((open) => !open)} title="AI 設定：金鑰、模型與花費"><span aria-hidden="true">⚙</span><span className="town-settings-label">AI 設定</span></button>
         {settingsOpen && <AiSettingsPanel onClose={closeSettings} onChanged={refreshAi} />}
       </header>
-      {saveState.status === 'error' && <div className="town-save-warning" role="alert"><span>佈置變更尚未儲存，請返回編輯器重試。</span><button onClick={() => setEditing(true)}>返回重試</button></div>}
       <div className="town-content" data-wide={wide || undefined}>
         {wide && <TownToday events={events} day={today} weather={simulation.weather} incidents={activeIncidents(simulation)} residents={simulation.residents} mark={mark} onSelect={selectDigest} onOpenJournal={() => setPanel('journal')} />}
         <main className="town-world" ref={worldRef} tabIndex={-1}>

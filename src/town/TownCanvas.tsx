@@ -171,8 +171,8 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Konva.Stage>(null)
-  // The hidden editor temporarily unmounts the zero-size Stage. Keep fractional
-  // feet positions and gait phases so returning does not rewind a paused stride.
+  // Keep fractional feet positions and gait phases across scene changes, so
+  // re-rendering the sprites does not rewind a paused stride.
   const residentPoses = useRef(new Map<string, ResidentPose>())
   const ambientSnapshot = useRef<AmbientSnapshot>({ residents, timeMinutes: motionClock.timeMinutes, running: motionClock.running, board })
   useEffect(() => { ambientSnapshot.current = { residents, timeMinutes: motionClock.timeMinutes, running: motionClock.running, board, incidents } })

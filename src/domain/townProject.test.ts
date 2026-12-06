@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { assets } from '../assets/manifest'
 import { buildWalkGrid, findPath } from '../preview/navigation'
-import { exportProject, importProject } from '../persistence/projectFiles'
+import { mapProjectSchema } from './mapProjectSchema'
 import { validateProject } from '../validation/projectValidation'
 import { apartmentFloors, apartmentUnits, createTownProject, leisureSpots, OLD_TOWN_HEIGHT, TOWN_GATE_SPAWN, TOWN_HEIGHT, townBuildings } from './townProject'
 
@@ -122,8 +122,8 @@ describe('independent morning town', () => {
     expect(outside.tileLayers[0].tiles['46,55']).toBe('town-water')
   })
 
-  it('round trips all independent rooms without adding fields to version 1', async () => {
+  it('keeps every room within the version 1 map format, with nothing lost when written out as JSON', () => {
     const project = createTownProject('test-town')
-    expect(await importProject(exportProject(project))).toEqual(project)
+    expect(mapProjectSchema.parse(JSON.parse(JSON.stringify(project)))).toEqual(project)
   })
 })

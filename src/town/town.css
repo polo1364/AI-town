@@ -15,8 +15,6 @@
   font-family: "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
 }
 .town-page { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.town-save-warning { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 6px 12px; color: #8e402b; background: #f3ddc4; font-size: 12px; }
-.town-save-warning button { flex: none; min-height: 44px; padding: 8px 12px; border: 1px solid #b77c58; background: #fff5e5; }
 .town-experience button { color: inherit; font-family: inherit; transition: background-color 120ms, box-shadow 120ms, border-color 120ms, transform 120ms; }
 .town-experience button:focus-visible { outline: 3px solid #b9874e; outline-offset: 3px; }
 .town-experience button:not(:disabled):active { transform: translateY(1px); }
@@ -25,6 +23,7 @@
 .town-header { flex: none; min-height: 82px; display: flex; align-items: center; gap: 22px; padding: 13px 27px; border-bottom: 1px solid #cabd97; background: linear-gradient(180deg, #fbf5df, #f0e7cc); box-shadow: inset 0 3px 0 #fffdf0, 0 2px 0 #e4dec4; position: relative; z-index: 1; }
 .town-brand { display: flex; align-items: center; gap: 13px; min-width: 0; margin-right: auto; }
 .town-brand > span { display: grid; place-items: center; flex: none; width: 44px; height: 44px; background: #ad8752; color: #fff5d4; border: 2px solid #92713e; box-shadow: 3px 3px 0 #ded0ad, inset 0 0 0 2px #c6aa76, inset 0 -5px 0 #9c7947; }
+.workshop-icon { display: block; width: 18px; height: 18px; flex: none; shape-rendering: crispEdges; }
 .town-brand .workshop-icon { width: 26px; height: 26px; }
 .town-brand > div { min-width: 0; }
 .town-brand small { display: block; margin-bottom: 4px; font-size: 9px; color: #a28d67; letter-spacing: .14em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -47,9 +46,6 @@
 .town-time-controls .town-ai-toggle[aria-pressed="true"] { border-color: #809264; background: #e1e9cf; color: #627747; box-shadow: 0 2px 0 #c6d2b2; }
 .town-time-controls .town-ai-toggle:disabled { cursor: default; opacity: .62; background: #fffbef; }
 .town-time-controls button:hover { background: #ece4cd; }
-.town-edit-button { display: flex; align-items: center; justify-content: center; flex: none; gap: 9px; min-height: 42px; padding: 9px 15px; border: 1px solid #809264; background: #e1e9cf; color: #627747 !important; font-size: 12px; box-shadow: 0 2px 0 #c6d2b2; }
-.town-edit-button:hover { background: #d5e1c0; }
-.town-edit-button .workshop-icon { width: 16px; height: 16px; }
 .town-content { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
 .town-world { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; padding: 17px 18px 13px; background: #eef0d9; background-image: radial-gradient(#a8b18a2b .65px, transparent .65px); background-size: 8px 8px; }
 .town-location { display: flex; align-items: center; justify-content: space-between; gap: 15px; min-height: 42px; }
@@ -159,10 +155,6 @@
 .town-footer i { display: inline-block; width: 5px; height: 5px; background: #9cab72; }
 .town-footer i.paused { background: #bea579; }
 .town-mobile-nav, .town-sheet-backdrop { display: none; }
-.town-editor-mode { height: 100svh; min-height: 0; display: flex; flex-direction: column; }
-.town-editor-return { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 44px; height: 44px; padding: 0 18px; color: #98815e; background: #ede3c9; border-bottom: 1px solid #cfbb92; font-size: 11px; }
-.town-editor-return > button { min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: #73603e; font-size: 12px; }
-.town-editor-mode .editor-shell { height: calc(100svh - 44px); flex: 1; min-height: 0; }
 
 @media (min-width: 901px) and (max-width: 1100px) {
   .town-header { gap: 12px; padding-inline: 19px; }
@@ -181,9 +173,7 @@
   .town-brand > span { width: 40px; height: 40px; }
   .town-clock { gap: 7px; padding-right: 12px; }
   .town-clock time { font-size: 19px; }
-  .town-time-controls button, .town-edit-button { min-height: 44px; padding-inline: 12px; }
   .town-time-controls button { height: 44px; }
-  .town-edit-button { gap: 7px; }
   .town-content { grid-template-columns: minmax(0, 1fr); }
   .town-notebook { display: none; }
   .town-world { gap: 12px; padding: 15px 15px 12px; }
@@ -218,7 +208,6 @@
   .town-mobile-sheet .town-journal > .town-kicker { margin-bottom: 2px; }
   .town-mobile-sheet .town-journal > button { min-height: 44px; align-items: center; padding: 7px 0; }
   .town-mobile-sheet .town-journal button > span { font-size: 12px; }
-  .town-editor-return { padding-inline: 12px; }
 }
 @media (max-width: 600px) {
   .town-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 46px 44px; gap: 7px 11px; padding: 9px 13px 10px; min-height: 117px; }
@@ -236,7 +225,6 @@
   .town-time-controls button[aria-label="調整小鎮速度"] { min-width: 48px; }
   .town-time-controls .town-ai-toggle { padding-inline: 10px; }
   .town-ai-long { display: none; }
-  .town-edit-button { grid-column: 2; grid-row: 2; padding-inline: 12px; min-height: 44px; font-size: 12px; }
   .town-order-button { display: none; }
   .mayor-orders { top: 58px; right: 8px; width: calc(100% - 16px); max-height: calc(100% - 70px); }
   .town-world { padding: 13px 11px 11px; gap: 11px; }
@@ -262,7 +250,6 @@
   .town-mobile-sheet .town-notebook-content { padding-inline: 14px; }
   .town-mobile-sheet .town-journal { padding-inline: 15px; }
   .town-mobile-sheet .house-card { gap: 11px; padding-inline: 9px; }
-  .town-editor-return > span { font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .town-experience *, .town-experience *::before, .town-experience *::after { transition: none !important; scroll-behavior: auto !important; }
@@ -297,7 +284,6 @@
 .town-order-button { display: flex; align-items: center; flex: none; gap: 7px; min-height: 42px; margin-left: auto; padding: 9px 15px; border: 1px solid #c49a63; background: linear-gradient(180deg, #fff5dc, #f6e2b8); color: #8a5a2b; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; box-shadow: 0 2px 0 #dcc196; }
 .town-order-button:hover, .town-order-button[aria-expanded='true'] { background: #f3dcae; }
 .town-order-button > span { font-size: 15px; }
-.town-order-button + .town-edit-button { margin-left: 0; }
 .resident-you-badge { margin-left: 6px; padding: 1px 6px; color: #fff9ea; background: #8a5a2b; font-size: 10px; font-style: normal; font-weight: 600; letter-spacing: .05em; vertical-align: 2px; }
 .mayor-order-open { width: 100%; min-height: 40px; margin-top: 6px; border: 1px solid #c49a63; background: #fbeccb; color: #8a5a2b; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; box-shadow: 0 2px 0 #dcc196; }
 .mayor-orders { position: absolute; z-index: 7; top: 74px; right: 24px; width: min(390px, calc(100% - 48px)); max-height: calc(100% - 96px); overflow: auto; display: grid; gap: 10px; padding: 12px 14px 14px; border: 1px solid #c9a970; background: linear-gradient(160deg, #fffaf0, #f7ead0); box-shadow: 0 4px 0 #e2cfa6, 0 14px 28px #6a55302a; color: #6f5d3c; animation: town-arrival-in-right .35s ease-out; }
@@ -391,7 +377,6 @@
   .town-header { grid-template-columns: minmax(0, 1fr) auto 44px; }
   .town-clock { grid-column: 2; }
   .town-settings-button { grid-column: 3; grid-row: 1; align-self: center; }
-  .town-edit-button { grid-column: 2 / 4; }
   /* 手機改用底部的「指令」按鈕；這條要寫在 .town-order-button 的基本樣式之後才蓋得過。 */
   .town-order-button { display: none; }
   .ai-settings { right: 8px; top: calc(100% + 4px); width: calc(100vw - 16px); max-height: calc(100svh - 140px); }
@@ -405,7 +390,6 @@
 @media (max-width: 900px) { .town-new-game-label { display: none; } .town-new-game-button { min-height: 44px; min-width: 44px; padding-inline: 10px; } }
 @media (max-width: 600px) {
   .town-new-game-button { grid-column: 3; grid-row: 2; }
-  .town-edit-button { grid-column: 2; }
   .town-mobile-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
   .town-mobile-nav button { gap: 5px; padding-inline: 3px; }
 }
@@ -554,8 +538,6 @@
 .town-order-button:hover, .town-order-button[aria-expanded='true'] { background: #ffd56e; }
 .town-new-game-button { border-color: #a9502c; background: #fbd9c6; color: #8a3a1a; box-shadow: 0 2px 0 #7d3a1e; }
 .town-new-game-button:hover { background: #f8c6aa; }
-.town-edit-button { border-color: #2f4727; background: #8cc063; color: #fff !important; box-shadow: 0 2px 0 #2f4727; text-shadow: 0 1px 0 #3f6a2a; }
-.town-edit-button:hover { background: #7cb252; }
 .town-settings-button { border-color: #2f4727; background: #dce9f6; color: #2f5583; box-shadow: 0 2px 0 #2f4727; }
 .town-settings-button:hover, .town-settings-button[aria-expanded='true'] { background: #c8dcf1; }
 .town-settings-button[data-ai-mode='unavailable']::after { box-shadow: 0 0 0 2px #dce9f6; }

@@ -22,7 +22,7 @@ function Show-LauncherMessage {
     }
 
     $shell = New-Object -ComObject WScript.Shell
-    [void]$shell.Popup($Message, 0, 'AI Town Map Editor', $Icon)
+    [void]$shell.Popup($Message, 0, 'AI Town', $Icon)
 }
 
 function Get-RecordedProcess {
@@ -99,11 +99,11 @@ function Start-Editor {
             }
             Start-Sleep -Milliseconds 300
         }
-        throw "The editor process exists, but $url is not responding. Stop it and try again."
+        throw "The town process exists, but $url is not responding. Stop it and try again."
     }
 
     if (Test-EditorReady) {
-        throw 'Port 5173 is already used by another process. The editor was not started.'
+        throw 'Port 5173 is already used by another process. The town was not started.'
     }
 
     if (-not (Test-Path -LiteralPath (Join-Path $project 'node_modules'))) {
@@ -136,13 +136,13 @@ function Start-Editor {
     }
 
     Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
-    throw "The map editor did not start. Check $logFile and $errorLogFile."
+    throw "The town did not start. Check $logFile and $errorLogFile."
 }
 
 function Stop-Editor {
     $process = Get-RecordedProcess
     if ($null -eq $process) {
-        Show-LauncherMessage 'The map editor is not running.' 64
+        Show-LauncherMessage 'The town is not running.' 64
         return
     }
 

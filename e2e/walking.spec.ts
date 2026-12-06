@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { captureUnhandledErrors, exportProjectJson, openTown } from './helpers'
+import { captureUnhandledErrors, openTown } from './helpers'
 
 type MotionSample = { x: number; y: number; frame: number; facing: string; walking: boolean; ready: boolean; idleReady: boolean; pose: string; scene: string }
 
@@ -100,41 +100,7 @@ test('4× travel enters a room and settles into a stable facing pose', async ({ 
   expect(errors).toEqual([])
 })
 
-test('importing a new town while paused resets the visible resident to the new spawn', async ({ page }) => {
-  const errors = captureUnhandledErrors(page)
-  await openTown(page)
-  await expect.poll(async () => (await residentMotion(page))?.walking).toBe(true)
-  await page.waitForTimeout(500)
-  await page.getByRole('button', { name: '暫停小鎮時間', exact: true }).click()
-  const previous = await residentMotion(page)
-  await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
-  const project = await exportProjectJson(page)
-  project.projectId = 'walking-import-regression'
-  project.name = '匯入後的小鎮'
-  page.once('dialog', (dialog) => dialog.accept())
-  await page.getByLabel('匯入專案').setInputFiles({
-    name: 'new-town.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)),
-  })
-  await expect(page.getByText(project.name, { exact: true }).first()).toBeVisible()
-  await page.getByRole('button', { name: '返回小鎮生活', exact: false }).click()
-  await expect(page.getByRole('heading', { name: project.name, level: 1 })).toBeVisible()
-  const lin = page.locator('.town-notebook [data-resident-id="lin"]')
-  await expect(lin).toHaveAttribute('data-position', '65,55')
-  await expect.poll(async () => {
-    const motion = await residentMotion(page)
-    return motion && { x: motion.x, y: motion.y, pose: motion.pose }
-  }).toEqual({ x: 786, y: 672, pose: 'idle' })
-  expect(previous?.y).not.toBe(672)
-  const reset = await residentMotion(page)
-  await page.waitForTimeout(300)
-  expect(await residentMotion(page)).toEqual(reset)
-  await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
-  await page.getByRole('button', { name: '返回小鎮生活', exact: false }).click()
-  await expect.poll(() => residentMotion(page)).toEqual(reset)
-  expect(errors).toEqual([])
-})
-
-test('moving to a denser display updates town and editor backing canvases', async ({ page, context }) => {
+test('moving to a denser display updates the town backing canvases', async ({ page, context }) => {
   const errors = captureUnhandledErrors(page)
   await openTown(page)
   await page.getByRole('button', { name: '暫停小鎮時間', exact: true }).click()
@@ -146,12 +112,7 @@ test('moving to a denser display updates town and editor backing canvases', asyn
   const session = await context.newCDPSession(page)
   await session.send('Emulation.setDeviceMetricsOverride', { width: 1439, height: 900, deviceScaleFactor: 3, mobile: false })
   await expect.poll(() => canvasRatios('.town-canvas canvas')).toEqual([3, 3, 3, 3, 3])
-  await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
-  await expect(page.locator('.editor-canvas canvas').first()).toBeVisible()
-  const editorRatios = await canvasRatios('.editor-canvas canvas')
-  expect(editorRatios.length).toBeGreaterThan(0)
-  expect(editorRatios.every(ratio => ratio === 3)).toBe(true)
   await session.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
-  await expect.poll(() => canvasRatios('.editor-canvas canvas')).toEqual(editorRatios.map(() => 2))
+  await expect.poll(() => canvasRatios('.town-canvas canvas')).toEqual([2, 2, 2, 2, 2])
   expect(errors).toEqual([])
 })

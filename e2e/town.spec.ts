@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { writeFile } from 'node:fs/promises'
-import { captureUnhandledErrors, exportProjectJson, openTown, selectAndAdd } from './helpers'
+import { captureUnhandledErrors, openTown } from './helpers'
 
 const captureDirectory = process.env.TOWN_CAPTURE_DIR ?? 'artifacts/town/after'
 
@@ -46,19 +45,13 @@ for (const [device, width, height] of [['desktop', 1440, 900], ['tablet', 768, 1
       await page.keyboard.press('Escape')
       await expect(opener).toBeFocused()
     }
-    await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
-    const json = await exportProjectJson(page)
-    if (device === 'desktop') await writeFile(`${captureDirectory}/project.json`, JSON.stringify(json, null, 2))
-    expect(json.scenes).toHaveLength(23)
-    expect(json.scenes.slice(1).every((scene: { objects: unknown[] }) => scene.objects.length >= 7)).toBe(true)
-    await page.getByRole('button', { name: '返回小鎮生活', exact: false }).click()
     await expect(page.getByTestId('town-experience')).toBeVisible()
     await expect(canvas.locator('canvas').first()).toBeVisible()
     expect(errors).toEqual([])
   })
 }
 
-test('residents act autonomously, enter rooms, can be followed, and pause without changing the project', async ({ page }) => {
+test('residents act autonomously, enter rooms, can be followed, and pause', async ({ page }) => {
   const errors = captureUnhandledErrors(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await openTown(page)
@@ -78,11 +71,6 @@ test('residents act autonomously, enter rooms, can be followed, and pause withou
   expect(await page.getByTestId('town-clock').textContent()).toBe(pausedClock)
   expect(await lin.getAttribute('data-position')).toBe(pausedPosition)
   await page.screenshot({ path: `${captureDirectory}/follow-resident.png` })
-  await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
-  const json = await exportProjectJson(page)
-  await expect(page.getByRole('button', { name: '復原', exact: true })).toBeDisabled()
-  expect(JSON.stringify(json)).not.toContain('currentAction')
-  await page.getByRole('button', { name: '返回小鎮生活', exact: false }).click()
   await page.getByRole('button', { name: '繼續小鎮時間', exact: true }).click()
   await expect(page.getByTestId('town-clock')).not.toHaveText(pausedClock!)
   expect(errors).toEqual([])
@@ -133,42 +121,6 @@ for (const width of [1440, 390]) {
     await expect(page.getByTestId('town-observation')).toContainText(/正在跟隨 · (小琳|阿雨|阿辰|小安|小沐|小夏)/)
   })
 }
-
-test('editing a populated town preserves the clock and failed saves survive returning to observation', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await openTown(page)
-  await expect(page.getByTestId('town-clock')).not.toHaveText('08:00')
-  await page.getByRole('button', { name: '暫停小鎮時間', exact: true }).click()
-  const clock = await page.getByTestId('town-clock').textContent()
-  const positions = await page.locator('.town-notebook .resident-card').evaluateAll((cards) => cards.map((card) => card.getAttribute('data-position')))
-  await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
-  const before = await exportProjectJson(page)
-  await page.evaluate(() => {
-    const open = IDBFactory.prototype.open
-    IDBFactory.prototype.open = function (...args) {
-      if (document.documentElement.dataset.failSaves === 'yes') throw new DOMException('test storage unavailable', 'UnknownError')
-      return open.apply(this, args)
-    }
-    document.documentElement.dataset.failSaves = 'yes'
-  })
-  await selectAndAdd(page, 'town-stool')
-  const after = await exportProjectJson(page)
-  expect(after.scenes[0].objects.length).toBe(before.scenes[0].objects.length + 1)
-  const stool = after.scenes[0].objects.at(-1)
-  expect(stool.position.x + 4).toBeLessThanOrEqual(after.scenes[0].width * 2)
-  await expect(page.getByRole('button', { name: '重試儲存', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '返回小鎮生活', exact: false }).click()
-  await expect(page.getByTestId('town-clock')).toHaveText(clock!)
-  expect(await page.locator('.town-notebook .resident-card').evaluateAll((cards) => cards.map((card) => card.getAttribute('data-position')))).toEqual(positions)
-  await expect(page.getByRole('alert')).toContainText('尚未儲存')
-  expect(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(false)
-  await page.getByRole('button', { name: '返回重試', exact: true }).click()
-  await expect(page.getByRole('button', { name: '重試儲存', exact: true })).toBeVisible()
-  await page.evaluate(() => { delete document.documentElement.dataset.failSaves })
-  await page.getByRole('button', { name: '重試儲存', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: '已自動儲存' })).toBeVisible()
-  expect(await exportProjectJson(page)).toEqual(after)
-})
 
 test('residents meet each other: friendships are listed and chats show what they talk about', async ({ page }) => {
   test.setTimeout(120000)
@@ -555,29 +507,4 @@ test('a new game lets every resident get a personality and ends with a town endi
   await expect(journal.locator('.journal-person')).toContainText('急性子')
   await page.screenshot({ path: `${captureDirectory}/journal.png` })
   expect(errors).toEqual([])
-})
-
-test('a town arrangement is still there after reloading, and the default map can be restored', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await openTown(page)
-  await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
-  const original = await exportProjectJson(page)
-  await selectAndAdd(page, 'town-stool')
-  await expect(page.getByRole('status').filter({ hasText: '已自動儲存' })).toBeVisible()
-  const edited = await exportProjectJson(page)
-  expect(edited.scenes[0].objects.length).toBe(original.scenes[0].objects.length + 1)
-
-  // 重新整理：以前會回到預設小鎮，佈置全部不見。
-  await openTown(page)
-  await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
-  expect(await exportProjectJson(page)).toEqual(edited)
-
-  page.once('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: '還原預設', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: '已自動儲存' })).toBeVisible()
-  const restored = await exportProjectJson(page)
-  expect(restored.scenes[0].objects.length).toBe(original.scenes[0].objects.length)
-  await openTown(page)
-  await page.getByRole('button', { name: '佈置小鎮', exact: true }).click()
-  expect(await exportProjectJson(page)).toEqual(restored)
 })
