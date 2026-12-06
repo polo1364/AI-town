@@ -14,16 +14,22 @@ import { parseTownCommand, runTownCommand } from './townCommands'
 import { TownCanvas } from './TownCanvas'
 import { AiSettingsPanel } from './AiSettingsPanel'
 import { MOTION_SAMPLE_INTERVAL_MS } from './residentMotion'
-import { MAYOR_ID, newcomerOf, type ResidentRole } from '../simulation/residents'
+import { MAYOR_ID, newcomerOf } from '../simulation/residents'
+import { endingDue } from '../simulation/endings'
+import { personalityFor, traitTags } from '../simulation/personalities'
+import { setPersonaChoices } from './personas'
+import { roleLabels } from './residentLabels'
+import { loadSetup, saveSetup, type GameSetup } from './gameSetup'
+import { NewGamePanel } from './NewGamePanel'
+import { EndingPanel } from './EndingPanel'
+import { JournalPanel } from './JournalPanel'
+import { EVENT_LIMIT, kindIcons, type TownEvent } from './townEvents'
+import type { MapProject } from '../domain/mapProject'
 import './town.css'
 
 const clockLabel = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(Math.floor(minutes) % 60).padStart(2, '0')}`
-const roleLabels: Record<ResidentRole, string> = {
-  coffee: '咖啡師', florist: '花藝師', market: '店主', librarian: '圖書員', artist: '畫家', resident: '居民',
-  baker: '麵包師', postal: '郵差', caretaker: '大樓管理員', teacher: '退休老師', musician: '音樂家', fisher: '漁夫',
-  mayor: '鎮長',
-}
-const personalities: Record<string, string> = {
+/** 居民簿上「平常的一天」。 */
+const dailyLives: Record<string, string> = {
   lin: '喜歡替熟客準備咖啡，也會找個角落安靜讀書。',
   yu: '習慣先照顧花草，再到小鎮裡採買與散步。',
   chen: '每天整理雜貨與招呼客人，閒下來會去廣場坐坐。',
@@ -44,24 +50,32 @@ const ORDER_EXAMPLES = ['去咖啡館看看', '小琳去書屋看書', '大家�
 const NEW_BADGE_MINUTES = 1440
 
 const randomSeed = () => Math.floor(Math.random() * 0x100000000)
+/** 照新遊戲設定開一座小鎮：每次種子不同，居民的偶遇與臨時行程每次都不同。 */
+function startTown(project: MapProject, setup: GameSetup) {
+  setPersonaChoices(setup.personalities)
+  return createTownSimulation(project, { seed: randomSeed(), newcomers: true, personalities: setup.personalities, gameDays: setup.gameDays })
+}
 
 export default function TownApp() {
   const project = useEditorStore((state) => state.project)
   const activeSceneId = useEditorStore((state) => state.activeSceneId)
   const setActiveScene = useEditorStore((state) => state.setActiveScene)
-  // 每次開啟小鎮都換一個種子，居民的偶遇與臨時行程每次都不同。
-  const [simulation, setSimulation] = useState<TownSimulationState>(() => createTownSimulation(project, { seed: randomSeed(), newcomers: true }))
+  const [setup, setSetup] = useState<GameSetup>(loadSetup)
+  const [simulation, setSimulation] = useState<TownSimulationState>(() => startTown(project, setup))
+  const [newGameOpen, setNewGameOpen] = useState(false)
+  const [endingOpen, setEndingOpen] = useState(false)
+  const endingDoneRef = useRef(false)
   const [simulationGeneration, setSimulationGeneration] = useState(0)
   const [editing, setEditing] = useState(false)
   const [editorMounted, setEditorMounted] = useState(false)
   const [saveState, setSaveState] = useState<AutosaveState>({ status: 'idle', error: null })
   const [paused, setPaused] = useState(false)
   const [speed, setSpeed] = useState(1)
-  const [panel, setPanel] = useState<'residents' | 'buildings'>('residents')
+  const [panel, setPanel] = useState<'residents' | 'buildings' | 'journal'>('residents')
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [following, setFollowing] = useState(false)
-  const [events, setEvents] = useState<{ id: number; residentId: string; text: string; time: string; chatKey?: string }[]>([])
+  const [events, setEvents] = useState<TownEvent[]>([])
   const [aiMode, setAiMode] = useState(aiDialogue.mode)
   const [aiVersion, setAiVersion] = useState(0)
   const [arrival, setArrival] = useState<{ id: string; text: string } | null>(null)
@@ -113,19 +127,15 @@ export default function TownApp() {
   const worldRef = useRef<HTMLElement>(null)
   const sheetOpenerRef = useRef<HTMLButtonElement | null>(null)
 
-  useEffect(() => {
-    if (projectRef.current === project) return
-    const sameTown = projectRef.current.projectId === project.projectId
-    projectRef.current = project
-    if (sameTown) return
+  // 換一座小鎮或開新遊戲：小鎮從第 1 天重新開始。
+  const resetTown = useCallback((fresh: TownSimulationState) => {
     sampledAtRef.current = performance.now()
-    const fresh = createTownSimulation(project, { seed: randomSeed(), newcomers: true })
     setSimulation(fresh)
     populationRef.current = fresh.residents.length
     setArrival(null)
     journalSeqRef.current = 0
     aiDialogue.reset()
-    residentMinds.load(project.projectId)
+    residentMinds.load(projectRef.current.projectId)
     // Reset the pose cache in the same render as the new simulation. Keying on
     // projectId alone mounts it one render early with the old paused residents.
     setSimulationGeneration((generation) => generation + 1)
@@ -133,10 +143,33 @@ export default function TownApp() {
     boardReadersRef.current.clear()
     setBoardReply(null)
     setEvents([])
-  }, [project])
+    endingDoneRef.current = false
+    setEndingOpen(false)
+  }, [])
 
   useEffect(() => {
-    if (paused || editing) return
+    if (projectRef.current === project) return
+    const sameTown = projectRef.current.projectId === project.projectId
+    projectRef.current = project
+    if (sameTown) return
+    resetTown(startTown(project, setup))
+  }, [project, setup, resetTown])
+
+  function startNewGame(next: GameSetup) {
+    saveSetup(next)
+    setSetup(next)
+    resetTown(startTown(projectRef.current, next))
+    // 新的一場遊戲：居民重新認識彼此，AI 的記憶也清空。
+    residentMinds.forget()
+    setSelectedId(null)
+    setFollowing(false)
+    setNewGameOpen(false)
+    setPaused(false)
+  }
+
+  const halted = paused || editing || endingOpen || newGameOpen
+  useEffect(() => {
+    if (halted) return
     let previous = performance.now()
     const timer = window.setInterval(() => {
       const now = performance.now()
@@ -148,7 +181,19 @@ export default function TownApp() {
     // sprite sample avoids rebuilding the React map at the animation rate.
     }, MOTION_SAMPLE_INTERVAL_MS * 2)
     return () => clearInterval(timer)
-  }, [project, paused, editing, speed])
+  }, [project, halted, speed])
+
+  // 只在開發模式：給瀏覽器測試快轉小鎮時間（連續跑模擬、不畫畫面）。正式版沒有。
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    const target = window as unknown as { __townFastForward?: (minutes: number) => void }
+    target.__townFastForward = (minutes) => setSimulation((current) => {
+      let next = current
+      for (let step = 0; step < minutes / next.minutesPerSecond; step += 1) next = tickTownSimulation(next, projectRef.current, 1)
+      return next
+    })
+    return () => { delete target.__townFastForward }
+  }, [])
 
   // 居民閒聊的 AI 台詞：開啟小鎮時確認本機伺服器是否設定好金鑰。
   useEffect(() => {
@@ -180,16 +225,20 @@ export default function TownApp() {
       journalSeqRef.current = entry.seq
       const [first, second] = entry.residentIds
       const key = second ? chatKey(first, second, entry.time) : undefined
-      updates.push({ id: ++eventId.current, residentId: first ?? '', text: entry.text, time: clockLabel(entry.time), chatKey: key && aiDialogue.has(key) ? key : undefined })
+      updates.push({ id: ++eventId.current, residentId: first ?? '', residentIds: entry.residentIds, kind: entry.kind ?? 'event', text: entry.text, time: clockLabel(entry.time), day: Math.floor(entry.time / 1440) + 1, chatKey: key && aiDialogue.has(key) ? key : undefined })
     }
     for (const resident of simulation.residents) {
       // 聊天已由互動紀錄寫入；聊完回到原本的事也不重複記一次。
       if (resident.interaction) continue
       if (actionsRef.current.get(resident.id) === resident.currentAction) continue
       actionsRef.current.set(resident.id, resident.currentAction)
-      updates.push({ id: ++eventId.current, residentId: resident.id, text: `${resident.name} · ${resident.currentAction}`, time: clockLabel(simulation.timeMinutes) })
+      updates.push({ id: ++eventId.current, residentId: resident.id, residentIds: [resident.id], kind: 'action', text: `${resident.name} · ${resident.currentAction}`, time: clockLabel(simulation.timeMinutes), day: Math.floor(simulation.timeMinutes / 1440) + 1 })
     }
-    if (updates.length) setEvents((previous) => [...updates.reverse(), ...previous].slice(0, 10))
+    // 新的在前；先排好再交給 setEvents（開發模式下更新函式會跑兩次，不能在裡面改陣列）。
+    const newest = [...updates].reverse()
+    if (newest.length) setEvents((previous) => [...newest, ...previous].slice(0, EVENT_LIMIT))
+    // 最後一天晚上：揭曉小鎮的結局（只揭曉一次）。
+    if (!endingDoneRef.current && endingDue(simulation)) { endingDoneRef.current = true; setEndingOpen(true) }
     // 有新居民搬來：在地圖上方提示一下，可以點去看看。
     if (simulation.residents.length > populationRef.current) {
       const newcomer = simulation.residents.at(-1)!
@@ -260,6 +309,7 @@ export default function TownApp() {
   const mayor = simulation.residents.find(({ id }) => id === MAYOR_ID)
   const posts = boardPosts(simulation)
   const selectedMind = selected ? residentMinds.mindOf(selected.id) : undefined
+  const selectedPersonality = selected && simulation.personalities ? personalityFor(selected.id, simulation.personalities[selected.id]) : null
   const selectedNews = selected ? newsKnownBy(simulation, selected.id, simulation.timeMinutes) : []
   const currentHour = Math.floor((simulation.timeMinutes % 1440) / 60)
   const whisperHours = Array.from({ length: Math.max(0, 21 - (currentHour + 1)) }, (_, index) => currentHour + 1 + index)
@@ -309,6 +359,7 @@ export default function TownApp() {
     <div className="town-notebook-tabs" role="tablist" aria-label="小鎮手冊">
       <button role="tab" aria-selected={panel === 'residents'} onClick={() => setPanel('residents')}>居民簿 <span>{simulation.residents.length}</span></button>
       <button role="tab" aria-selected={panel === 'buildings'} onClick={() => setPanel('buildings')}>房屋簿 <span>{houseCount}</span></button>
+      <button role="tab" aria-selected={panel === 'journal'} onClick={() => setPanel('journal')}>日誌</button>
     </div>
     <div className="town-notebook-content">
       {panel === 'residents' ? <>
@@ -318,7 +369,9 @@ export default function TownApp() {
           <span className="resident-copy"><strong>{resident.name}<small>{roleLabels[resident.role]}</small>{resident.arrivedAt !== undefined && simulation.timeMinutes - resident.arrivedAt < NEW_BADGE_MINUTES && <em className="resident-new-badge">新搬來</em>}{resident.id === MAYOR_ID && <em className="resident-you-badge">你</em>}</strong><span>{resident.currentAction}</span><small>{project.scenes.find(({ id }) => id === resident.sceneId)?.name ?? '小鎮'}</small></span>
           <span className={`resident-state-dot ${resident.activity}`} aria-hidden="true" />
         </button>)}</div>
-        {selected && <div className="resident-story"><span>認識 {selected.name}</span><p>{personalities[selected.id]}</p><small>家在 {project.scenes.find(({ id }) => id === selected.homeSceneId)?.name ?? '小鎮'}{selected.arrivedAt !== undefined && ` · 第 ${Math.floor(selected.arrivedAt / 1440) + 1} 天從${newcomerOf(selected.id)?.origin ?? '外地'}搬來`}</small>
+        {selected && <div className="resident-story"><span>認識 {selected.name}</span>
+          {selectedPersonality && <p className="resident-personality"><b>{selectedPersonality.emoji} {selectedPersonality.name}</b>{selectedPersonality.summary}{traitTags(selectedPersonality.traits).map((tag) => <i key={tag}>{tag}</i>)}</p>}
+          <p>{dailyLives[selected.id]}</p><small>家在 {project.scenes.find(({ id }) => id === selected.homeSceneId)?.name ?? '小鎮'}{selected.arrivedAt !== undefined && ` · 第 ${Math.floor(selected.arrivedAt / 1440) + 1} 天從${newcomerOf(selected.id)?.origin ?? '外地'}搬來`}</small>
           <div className="resident-friends" aria-label={`${selected.name}的鄰里關係`}><b>最要好的鄰居</b>{simulation.residents.filter(({ id }) => id !== selected.id)
             .map((other) => ({ other, value: friendshipOf(simulation, selected.id, other.id) }))
             .sort((left, right) => right.value - left.value).slice(0, 3)
@@ -362,6 +415,9 @@ export default function TownApp() {
             </form>}
           </div>
         </div>}
+      </> : panel === 'journal' ? <>
+        <p className="town-panel-intro">每個人做了什麼、心裡在想什麼。<small>點上面的名字只看那個人；點一則可以跟著他。</small></p>
+        <JournalPanel events={events} residents={simulation.residents} personalities={simulation.personalities} mindOf={(id) => residentMinds.mindOf(id)} lifeDay={residentMinds.lifeDayAt(simulation.timeMinutes)} onSelectResident={selectResident} />
       </> : <>
         <p className="town-panel-intro">推開門，是另一段生活。<small>每棟房屋都有獨立空間與家具。</small></p>
         <div className="house-list">{houses.map((room) => {
@@ -387,7 +443,7 @@ export default function TownApp() {
         })}</div>
       </>}
     </div>
-    <div className="town-journal"><span className="town-kicker">小鎮正在發生</span>{events.slice(0, 3).map((event) => <button key={event.id} onClick={() => event.residentId ? selectResident(event.residentId) : openBoard()}><time>{event.time}</time><span>{event.text}</span></button>)}</div>
+    {panel !== 'journal' && <div className="town-journal"><span className="town-kicker">小鎮正在發生<button className="town-journal-more" onClick={() => setPanel('journal')}>看完整日誌 ›</button></span>{events.slice(0, 3).map((event) => <button key={event.id} data-kind={event.kind} onClick={() => event.residentId ? selectResident(event.residentId) : openBoard()}><time>{event.time}</time><span><i aria-hidden="true">{kindIcons[event.kind]}</i>{event.text}</span></button>)}</div>}
   </>
 
   return <>
@@ -396,9 +452,10 @@ export default function TownApp() {
     <div className="town-page" inert={mobilePanelOpen ? true : undefined} aria-hidden={mobilePanelOpen || undefined}>
       <header className="town-header">
         <div className="town-brand"><span><WorkshopIcon name="town" /></span><div><small>A LITTLE LIFE OF ITS OWN</small><h1>{project.name}</h1></div></div>
-        <div className="town-clock"><span aria-hidden="true">{simulation.timeMinutes % 1440 >= 420 && simulation.timeMinutes % 1440 < 1080 ? '☀' : '☾'}</span><div><small>第 {Math.floor(simulation.timeMinutes / 1440) + 1} 天</small><time data-testid="town-clock">{clockLabel(simulation.timeMinutes)}</time></div></div>
+        <div className="town-clock"><span aria-hidden="true">{simulation.timeMinutes % 1440 >= 420 && simulation.timeMinutes % 1440 < 1080 ? '☀' : '☾'}</span><div><small>第 {Math.floor(simulation.timeMinutes / 1440) + 1} 天{simulation.gameDays ? (Math.floor(simulation.timeMinutes / 1440) < simulation.gameDays ? ` / ${simulation.gameDays}` : ' · 結局後') : ''}</small><time data-testid="town-clock">{clockLabel(simulation.timeMinutes)}</time></div></div>
         <div className="town-time-controls" aria-label="小鎮時間"><button onClick={() => setPaused((value) => !value)} aria-label={paused ? '繼續小鎮時間' : '暫停小鎮時間'}>{paused ? '▶ 繼續' : 'Ⅱ 暫停'}</button><button aria-label="調整小鎮速度" onClick={() => setSpeed((value) => value === 1 ? 2 : value === 2 ? 4 : 1)}>{speed}×</button><button className="town-ai-toggle" data-ai-mode={aiMode} disabled={aiMode === 'unavailable' || aiMode === 'checking'} aria-pressed={aiMode === 'on'} onClick={() => aiDialogue.setEnabled(aiMode !== 'on')} title={aiMode === 'unavailable' ? '尚未設定 Claude API 金鑰（或已達花費上限）：點右上角「AI 設定」。居民先用內建台詞與固定作息' : '居民的閒聊、反思與每日計畫由 Claude 即時生成；模型與花費在右上角「AI 設定」'}>AI<span className="town-ai-long"> 對話</span> {aiMode === 'on' ? '開' : aiMode === 'off' ? '關' : aiMode === 'checking' ? '…' : '未設定'}</button></div>
         <button className="town-order-button" aria-expanded={boardOpen} onClick={() => boardOpen ? setBoardOpen(false) : openBoard()}><span aria-hidden="true">✎</span>給鎮長下指令</button>
+        <button className="town-new-game-button" aria-label="開新遊戲" aria-haspopup="dialog" onClick={() => setNewGameOpen(true)} title="替居民挑性格，開始新的一場"><span aria-hidden="true">🎲</span><span className="town-new-game-label">開新遊戲</span></button>
         <button className="town-edit-button" onClick={() => { setFollowing(false); setEditorMounted(true); setEditing(true) }}><WorkshopIcon name="tools" /><span>佈置小鎮</span></button>
         <button className="town-settings-button" aria-expanded={settingsOpen} aria-haspopup="dialog" data-ai-mode={aiMode} onClick={() => setSettingsOpen((open) => !open)} title="AI 設定：金鑰、模型與花費"><span aria-hidden="true">⚙</span><span className="town-settings-label">AI 設定</span></button>
         {settingsOpen && <AiSettingsPanel onClose={closeSettings} onChanged={refreshAi} />}
@@ -440,7 +497,7 @@ export default function TownApp() {
         <aside className="town-notebook" aria-label="居民與房屋">{sideContent}</aside>
       </div>
       <footer className="town-footer"><span>晨光、鄰里，還有每一天的小事。</span><span>{paused ? '時間已暫停' : '居民自主生活中'}<i className={paused ? 'paused' : ''} /></span></footer>
-      <nav className="town-mobile-nav" aria-label="小鎮導覽"><button onClick={() => enterScene(outdoor.id)}><WorkshopIcon name="town" />小鎮</button><button onClick={(event) => { sheetOpenerRef.current = event.currentTarget; setPanel('residents'); setMobilePanelOpen(true) }}><WorkshopIcon name="object" />居民</button><button onClick={(event) => { sheetOpenerRef.current = event.currentTarget; setPanel('buildings'); setMobilePanelOpen(true) }}><WorkshopIcon name="layers" />房屋</button><button onClick={openBoard}><WorkshopIcon name="tools" />指令</button></nav>
+      <nav className="town-mobile-nav" aria-label="小鎮導覽"><button onClick={() => enterScene(outdoor.id)}><WorkshopIcon name="town" />小鎮</button><button onClick={(event) => { sheetOpenerRef.current = event.currentTarget; setPanel('residents'); setMobilePanelOpen(true) }}><WorkshopIcon name="object" />居民</button><button onClick={(event) => { sheetOpenerRef.current = event.currentTarget; setPanel('buildings'); setMobilePanelOpen(true) }}><WorkshopIcon name="layers" />房屋</button><button onClick={(event) => { sheetOpenerRef.current = event.currentTarget; setPanel('journal'); setMobilePanelOpen(true) }}><WorkshopIcon name="assets" />日誌</button><button onClick={openBoard}><WorkshopIcon name="tools" />指令</button></nav>
     </div>
     {mobilePanelOpen && <div className="town-sheet-backdrop" onMouseDown={() => setMobilePanelOpen(false)}><section ref={sheetRef} className="town-mobile-sheet" role="dialog" aria-modal="true" aria-label="小鎮手冊" onMouseDown={(event) => event.stopPropagation()} onKeyDown={(event) => {
       if (event.key === 'Escape') { event.preventDefault(); setMobilePanelOpen(false) }
@@ -450,5 +507,7 @@ export default function TownApp() {
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
     }}><button className="town-sheet-close" aria-label="關閉小鎮手冊" onClick={() => setMobilePanelOpen(false)}>關閉 ×</button>{sideContent}</section></div>}
+    {newGameOpen && <NewGamePanel initial={setup} onStart={startNewGame} onClose={() => setNewGameOpen(false)} />}
+    {endingOpen && <EndingPanel simulation={simulation} onContinue={() => setEndingOpen(false)} onNewGame={() => { setEndingOpen(false); setNewGameOpen(true) }} />}
   </div></>
 }

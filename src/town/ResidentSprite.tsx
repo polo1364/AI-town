@@ -7,7 +7,7 @@ import type { WalkGrid } from '../preview/navigation'
 import { activeSpeech } from '../simulation/interactions'
 import { aiDialogue } from './aiDialogue'
 import type { ResidentState } from '../simulation/townSimulation'
-import { advanceResidentPose, idleFrameCrop, sampleResidentMotion, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
+import { advanceResidentPose, HALF_GRID_STEPS_PER_MINUTE, idleFrameCrop, sampleResidentMotion, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 
 const walkAtlases = import.meta.glob('../assets/town-walk/npc-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const idleAtlases = import.meta.glob('../assets/town-walk/idle-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
@@ -49,8 +49,11 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       // AI 台詞優先；沒有 AI 對話時（undefined）才用模擬的內建台詞。
       const aiSpeech = aiDialogue.speechFor(currentResident.id)
       const bubbleChanged = updateBubble(aiSpeech !== undefined ? aiSpeech : activeSpeech(currentResident.speech, currentClock.timeMinutes))
-      const sample = sampleResidentMotion(currentResident, currentClock, performance.now(), grid)
-      const pose = advanceResidentPose(poseRef.current, sample, currentResident.sceneId, currentClock.running, width)
+      const now = performance.now()
+      const sample = sampleResidentMotion(currentResident, currentClock, now, grid)
+      // 走一個半格要幾秒：平滑追隨的快慢跟著小鎮速度走。
+      const stepSeconds = 1 / Math.max(0.01, HALF_GRID_STEPS_PER_MINUTE * currentClock.minutesPerSecond * currentClock.speed)
+      const pose = advanceResidentPose(poseRef.current, sample, currentResident.sceneId, currentClock.running, width, { now, stepSeconds })
       const previous = poseRef.current
       poseRef.current = pose
       poseCache.set(currentResident.id, pose)

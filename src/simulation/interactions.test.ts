@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
-import { activeSpeech, friendshipLabel, friendshipOf, initialFriendships, pairKey } from './interactions'
+import { activeSpeech, friendshipLabel, friendshipOf, initialFriendships, JOURNAL_LIMIT, pairKey } from './interactions'
 import { residentDefinitions } from './residents'
 import { createTownSimulation, tickTownSimulation, type TownSimulationState } from './townSimulation'
 
@@ -35,7 +35,7 @@ describe('resident random interactions', () => {
     expect(allTexts.some((text) => /在.+(點了|買了|借了|挑了|還了|帶了)/.test(text))).toBe(true)
     expect(allTexts.some((text) => text.includes('打招呼'))).toBe(true)
     expect(allTexts.some((text) => text.includes('突然想去') || text.includes('臨時起意'))).toBe(true)
-    expect(texts.length).toBeLessThanOrEqual(30)
+    expect(texts.length).toBeLessThanOrEqual(JOURNAL_LIMIT)
     const grew = Object.entries(state.friendships).filter(([key, value]) => value > (initialFriendships(residentDefinitions)[key] ?? 0))
     expect(grew.length).toBeGreaterThan(3)
   })

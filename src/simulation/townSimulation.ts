@@ -3,9 +3,10 @@ import { elevatorMinutes, homeCapacity, NOTICE_BOARD_ID, TOWN_GATE_SPAWN, towerL
 import type { HalfGridPoint, MapObject, MapProject, MapScene } from '../domain/mapProject'
 import { buildWalkGrid, findPath, type WalkGrid } from '../preview/navigation'
 import {
-  DEFAULT_SEED, finishInteractions, initialFriendships, logJournal, pairKey, random, rollImpulse, startInteractions,
-  type ImpulseStop, type JournalEntry, type ResidentInteraction, type Speech,
+  DEFAULT_SEED, finishInteractions, initialFriendships, logJournal, pairKey, random, rollImpulse, startInteractions, traitsOf,
+  type ImpulseStop, type JournalEntry, type ResidentInteraction, type ResidentStats, type Speech,
 } from './interactions'
+import { personalityFor, traitsFrom, type Traits } from './personalities'
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, type NewsItem } from './news'
 import {
   cleanThought, dayOf, validatePlan, validateStop,
@@ -102,6 +103,13 @@ export interface TownSimulationState {
   boardSeq: number
   /** 鎮長手上還沒貼出去的公告：走到布告欄才貼。 */
   pendingNotices: Array<{ input: WhisperInput; queuedAt: number }>
+  /** 這場遊戲每位居民（含之後搬來的）挑的性格 id；沒有就是一般特質。 */
+  personalities?: Record<string, string>
+  traits?: Record<string, Traits>
+  /** 每位居民這場遊戲做過的事，結局用。 */
+  stats?: Record<string, ResidentStats>
+  /** 這場遊戲玩幾天；null 是不結束。 */
+  gameDays?: number | null
 }
 
 /** 布告欄上的一張公告；看過的人記在對應消息的 heard 裡。 */
@@ -129,6 +137,10 @@ export interface SimulationOptions {
   interactions?: boolean
   /** 開啟後，每天早上可能有新居民從外地搬來（小鎮畫面會開啟；測試預設關閉）。 */
   newcomers?: boolean
+  /** 每位居民的性格 id（見 personalities.ts）；給了就會影響行為並記錄結局用的數據。 */
+  personalities?: Record<string, string>
+  /** 這場遊戲玩幾天（到最後一天晚上 22:00 結算結局）；不給就是不結束。 */
+  gameDays?: number | null
 }
 
 /** 每天幾點看有沒有人搬來（一天中的分鐘數）。 */
@@ -219,7 +231,46 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
     moveInDay: timeMinutes % 1440 < MOVE_IN_MINUTE ? dayOf(timeMinutes) - 1 : dayOf(timeMinutes),
     moveInMisses: 0,
     board: [], boardSeq: 0, pendingNotices: [],
+    ...(options.personalities ? personalityState(options.personalities) : {}),
+    gameDays: options.gameDays ?? null,
   }
+}
+
+/** 性格相關的狀態：每位居民（含之後搬來的）的性格、特質與空白的數據。 */
+function personalityState(chosen: Record<string, string>) {
+  const ids = [...residentDefinitions, ...newcomerDefinitions].map(({ id }) => id)
+  const personalities = Object.fromEntries(ids.map((id) => [id, chosen[id] ?? 'original']))
+  return {
+    personalities,
+    traits: traitsFrom(ids, personalities),
+    stats: Object.fromEntries(ids.map((id) => [id, { chats: 0, quarrels: 0, told: 0, greetings: 0, impulses: 0 }])) as Record<string, ResidentStats>,
+  }
+}
+
+/** 勤奮的人工作待得久、戀家的人在家待得久、出門拜訪比較短。 */
+export function stayMinutes(town: Pick<TownSimulationState, 'traits'>, residentId: string, stop: Pick<RoutineStop, 'activity' | 'durationMinutes'>): number {
+  if (!town.traits) return stop.durationMinutes
+  const traits = traitsOf(town, residentId)
+  const factor = stop.activity === 'working' ? 1 + 0.18 * traits.diligence
+    : stop.activity === 'resting' ? 1 + 0.15 * traits.homebody
+      : 1 - 0.12 * traits.homebody + 0.05 * traits.energy
+  return Math.max(10, Math.round(stop.durationMinutes * factor))
+}
+
+const hashOf = (text: string) => { let hash = 2166136261; for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619); return hash >>> 0 }
+
+/** 沒有 AI 時的內心獨白：到了新地方偶爾想點什麼（不用亂數，不影響小鎮其他事情）。 */
+function personalThought(town: TownSimulationState, resident: ResidentState, now: number) {
+  if (!town.personalities) return
+  const roll = hashOf(`${resident.id}:${now}`)
+  if (roll % 3 !== 0) return
+  const thoughts = personalityFor(resident.id, town.personalities[resident.id]).thoughts
+  if (!thoughts.length) return
+  const thought = thoughts[(roll >>> 3) % thoughts.length]
+  const saved = town.timeMinutes
+  town.timeMinutes = now
+  logJournal(town, [resident.id], `${resident.name}心想：「${thought}」`, 'thought')
+  town.timeMinutes = saved
 }
 
 /**
@@ -260,7 +311,7 @@ export function applyResidentPlan(state: TownSimulationState, project: MapProjec
     residents: state.residents.map((current, position) => position === index ? resident : current),
     decisionLog: [...state.decisionLog, { kind: 'plan' as const, time: state.timeMinutes, residentId, input }].slice(-DECISION_LOG_LIMIT),
   }
-  if (plan.thought) logJournal(next, [residentId], `${resident.name}${today ? '想了想今天要做的事' : '想好了明天的計畫'}：${plan.thought}`)
+  if (plan.thought) logJournal(next, [residentId], `${resident.name}${today ? '想了想今天要做的事' : '想好了明天的計畫'}：${plan.thought}`, 'thought')
   return { state: next, plan }
 }
 
@@ -300,8 +351,8 @@ export function applyResidentDecision(state: TownSimulationState, project: MapPr
   }
   const thought = cleanThought(input.thought)
   const later = resident.nextUp === stop ? '（做完手上的事就去）' : ''
-  if (input.requestedBy === 'player') logJournal(next, [residentId], residentId === MAYOR_ID ? `${resident.name}決定${stop.action}${later}` : `${resident.name}答應了鎮長的請託：${stop.action}${later}`)
-  else logJournal(next, [residentId], `${resident.name}改變主意，想${stop.action}${thought ? `：${thought}` : ''}`)
+  if (input.requestedBy === 'player') logJournal(next, [residentId], residentId === MAYOR_ID ? `${resident.name}決定${stop.action}${later}` : `${resident.name}答應了鎮長的請託：${stop.action}${later}`, 'decision')
+  else logJournal(next, [residentId], `${resident.name}改變主意，想${stop.action}${thought ? `：${thought}` : ''}`, 'decision')
   return { state: next, stop }
 }
 
@@ -320,7 +371,7 @@ export function tellResident(state: TownSimulationState, project: MapProject, re
   }
   const news = createNews(next, { text: input.text, sceneId, at, origin: kind === 'whisper' ? 'player' : residentId, tellIds: [residentId] })
   if (!news) return { state, news: null }
-  logJournal(next, [residentId], kind === 'whisper' ? `你悄悄告訴${resident.name}：「${news.text}」` : `${resident.name}想讓大家知道：「${news.text}」`)
+  logJournal(next, [residentId], kind === 'whisper' ? `你悄悄告訴${resident.name}：「${news.text}」` : `${resident.name}想讓大家知道：「${news.text}」`, 'news')
   return { state: next, news }
 }
 
@@ -357,7 +408,7 @@ export function postNotice(state: TownSimulationState, project: MapProject, inpu
   next.boardSeq += 1
   const post: BoardPost = { id: next.boardSeq, text: news.text, postedAt: next.timeMinutes, newsId: news.id, ...(poster ? { by: poster.id } : {}) }
   next.board = [...boardPosts(next), post].slice(-BOARD_LIMIT)
-  logJournal(next, poster ? [poster.id] : [], `${poster ? `${poster.name}在布告欄貼上` : '布告欄貼出'}新公告：「${news.text}」`)
+  logJournal(next, poster ? [poster.id] : [], `${poster ? `${poster.name}在布告欄貼上` : '布告欄貼出'}新公告：「${news.text}」`, 'board')
   // 附近閒著的人（最多兩位）注意到有新紙條，走過去看看。
   const curious = next.residents
     .filter((resident) => resident.id !== poster?.id && resident.sceneId === board.sceneId && resident.phase === 'day' && !resident.interaction && !resident.impulse
@@ -373,7 +424,7 @@ export function postNotice(state: TownSimulationState, project: MapProject, inpu
     resident.path = []
     resident.activity = 'waiting'
     resident.retryAtMinutes = next.timeMinutes
-    logJournal(next, [resident.id], `${resident.name}注意到布告欄貼了新公告，走過去看看`)
+    logJournal(next, [resident.id], `${resident.name}注意到布告欄貼了新公告，走過去看看`, 'board')
   }
   return { state: next, post, news }
 }
@@ -446,7 +497,7 @@ function serviceBoard(state: TownSimulationState, project: MapProject) {
       if (current.heard[resident.id]) continue
       const updated: NewsItem = { ...current, heard: { ...current.heard, [resident.id]: { from: BOARD_ORIGIN, at: state.timeMinutes } } }
       state.news = state.news.map((item) => item.id === updated.id ? updated : item)
-      logJournal(state, [resident.id], `${resident.name}在布告欄看到：「${updated.text}」`)
+      logJournal(state, [resident.id], `${resident.name}在布告欄看到：「${updated.text}」`, 'board')
     }
   }
 }
@@ -495,12 +546,12 @@ function moveInto(state: TownSimulationState, project: MapProject, residentId: s
       - Math.abs(right.position.x - position.x) - Math.abs(right.position.y - position.y))
   const witness = witnesses[0] ?? state.residents.find(({ homeSceneId }) => homeSceneId === home.id) ?? state.residents[0]
   state.residents = [...state.residents, resident]
-  logJournal(state, [resident.id], `${resident.name}從${definition.origin}搬來了，住進${homeName}`)
+  logJournal(state, [resident.id], `${resident.name}從${definition.origin}搬來了，住進${homeName}`, 'move')
   createNews(state, {
     text: `${resident.name}從${definition.origin}搬來，住進了${homeName}`, sceneId: home.id, origin: resident.id,
     tellIds: witness ? [resident.id, witness.id] : [resident.id], aboutId: resident.id,
   })
-  if (witness) logJournal(state, [witness.id, resident.id], `${witness.name}看到${resident.name}提著行李走進小鎮`)
+  if (witness) logJournal(state, [witness.id, resident.id], `${witness.name}看到${resident.name}提著行李走進小鎮`, 'move')
   return resident
 }
 
@@ -633,7 +684,7 @@ function destinationValid(project: MapProject, scene: MapScene, destination: Des
     && object.interaction.action === destination.action
 }
 
-function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop & { planned?: boolean }, now: number) {
+function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop & { planned?: boolean }, now: number, town: TownSimulationState) {
   const destination = resident.destination
   if (!destination) return
   resident.path = []
@@ -662,7 +713,8 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
     resident.activity = stop.activity
     resident.currentAction = stop.planned || stop.keepAction ? stop.action : destination.action
     resident.facing = destination.facing
-    resident.activityUntil = now + stop.durationMinutes
+    resident.activityUntil = now + stayMinutes(town, resident.id, stop)
+    if (resident.id !== MAYOR_ID) personalThought(town, resident, now)
   }
 }
 
@@ -742,7 +794,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     if (resident.path.length > 0) return
   }
   if (resident.path.length === 0) {
-    arrive(resident, project, stop, now)
+    arrive(resident, project, stop, now, town)
     return
   }
   const next = resident.path[0]
@@ -756,7 +808,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   resident.facing = next.x < resident.position.x ? 'left' : next.x > resident.position.x ? 'right' : next.y < resident.position.y ? 'up' : 'down'
   resident.position = { ...next }
   resident.path = resident.path.slice(1)
-  if (resident.path.length === 0) arrive(resident, project, stop, now)
+  if (resident.path.length === 0) arrive(resident, project, stop, now, town)
 }
 
 /** Pure state transition. Passing zero seconds pauses clock, travel and activities. */

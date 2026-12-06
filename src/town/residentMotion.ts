@@ -17,23 +17,43 @@ export interface ResidentRouteSample {
   facing: ResidentFacing
   walking: boolean
   sampleMinutes?: number
+  /** 接下來幾段路的方向（從目前這段開始），平滑模式用來決定面向。 */
+  upcoming?: ResidentFacing[]
 }
 
 export interface ResidentPose extends ResidentRouteSample {
   sceneId: string
   distance: number
   frame: number
+  /** 平滑模式：這一幀想走到的路線位置（畫面位置會柔順地追上它）。 */
+  target?: HalfGridPoint
+  /** 平滑模式：上一次畫的時間（performance.now）。 */
+  paintedAt?: number
 }
+
+/** 平滑模式的參數：每一幀的時間，和現在走一個半格要幾秒。 */
+export interface PoseSmoothing { now: number; stepSeconds: number }
 
 export const WALK_FRAME_ROWS: Readonly<Record<ResidentFacing, number>> = { down: 0, left: 1, right: 2, up: 3 }
 export const IDLE_WALK_FRAME = 1
 // Match the existing simulation's two half-grid steps per simulation minute.
-const HALF_GRID_STEPS_PER_MINUTE = 2
+export const HALF_GRID_STEPS_PER_MINUTE = 2
 export const MOTION_SAMPLE_INTERVAL_MS = 50
+/**
+ * 模擬每 100 ms 才更新一次，畫面要能一路往前補到下一次更新，否則會「走一下停一下」。
+ * 留一點餘裕給計時器延遲；背景分頁或卡住的幀仍不會一口氣跳太遠。
+ */
+export const MOTION_SPECULATION_CAP_MS = MOTION_SAMPLE_INTERVAL_MS * 5
+/** 平滑時一次最多算這麼久，切回分頁不會突然滑一大段。 */
+const MAX_SMOOTHING_DT = 0.1
+/** 一下子差太遠（傳送、換場景、重新開局）就直接跳過去，不要滑過整張地圖。 */
+const SNAP_DISTANCE = 4
 
 function direction(from: HalfGridPoint, to: HalfGridPoint): ResidentFacing {
   return to.x < from.x ? 'left' : to.x > from.x ? 'right' : to.y < from.y ? 'up' : 'down'
 }
+
+const LOOKAHEAD_EDGES = 6
 
 /** Sample only actual, orthogonally adjacent route edges, including at 4× speed. */
 export function sampleResidentRoute(
@@ -42,28 +62,32 @@ export function sampleResidentRoute(
   additionalMinutes = 0,
   grid?: WalkGrid,
 ): ResidentRouteSample {
-  let position = { ...resident.position }
-  let facing = resident.facing
-  if (resident.activity !== 'walking' || !resident.path.length) return { position, facing, walking: false }
+  const start = { ...resident.position }
+  if (resident.activity !== 'walking' || !resident.path.length) return { position: start, facing: resident.facing, walking: false }
   const standable = (point: HalfGridPoint) => !grid || grid.walkable[point.y]?.[point.x] === true
-  if (!standable(position)) return { position, facing, walking: false }
-  let remaining = Math.max(0, resident.movementCredit + (remainderMinutes + additionalMinutes) * HALF_GRID_STEPS_PER_MINUTE)
+  if (!standable(start)) return { position: start, facing: resident.facing, walking: false }
+  const points = [start]
   for (const next of resident.path) {
-    if (Math.abs(next.x - position.x) + Math.abs(next.y - position.y) !== 1 || !standable(next)) break
-    facing = direction(position, next)
-    if (remaining < 1) {
-      position = { x: position.x + (next.x - position.x) * remaining, y: position.y + (next.y - position.y) * remaining }
-      return { position, facing, walking: true }
-    }
-    position = { ...next }
-    remaining -= 1
+    const last = points[points.length - 1]
+    if (Math.abs(next.x - last.x) + Math.abs(next.y - last.y) !== 1 || !standable(next)) break
+    points.push(next)
   }
-  return { position, facing, walking: false }
+  const edges = points.length - 1
+  if (!edges) return { position: start, facing: resident.facing, walking: false }
+  const remaining = Math.max(0, resident.movementCredit + (remainderMinutes + additionalMinutes) * HALF_GRID_STEPS_PER_MINUTE)
+  if (remaining >= edges) return { position: { ...points[edges] }, facing: direction(points[edges - 1], points[edges]), walking: false }
+  const edge = Math.floor(remaining)
+  const fraction = remaining - edge
+  const from = points[edge], to = points[edge + 1]
+  const position = fraction === 0 ? { ...from } : { x: from.x + (to.x - from.x) * fraction, y: from.y + (to.y - from.y) * fraction }
+  const upcoming: ResidentFacing[] = []
+  for (let index = edge; index < Math.min(edges, edge + LOOKAHEAD_EDGES); index += 1) upcoming.push(direction(points[index], points[index + 1]))
+  return { position, facing: direction(from, to), walking: true, upcoming }
 }
 
 export function sampleResidentMotion(resident: ResidentState, clock: ResidentMotionClock, now: number, grid?: WalkGrid): ResidentRouteSample {
-  // A late/background frame never speculates past one normal sample interval.
-  const elapsed = clock.running ? Math.min(MOTION_SAMPLE_INTERVAL_MS, Math.max(0, now - clock.sampledAt)) / 1000 : 0
+  // A late/background frame never speculates past a few sample intervals.
+  const elapsed = clock.running ? Math.min(MOTION_SPECULATION_CAP_MS, Math.max(0, now - clock.sampledAt)) / 1000 : 0
   const additionalMinutes = elapsed * clock.minutesPerSecond * clock.speed
   return {
     ...sampleResidentRoute(resident, clock.remainderMinutes, additionalMinutes, grid),
@@ -78,7 +102,9 @@ export function advanceResidentPose(
   sceneId: string,
   running: boolean,
   stridePixels: number,
+  smoothing?: PoseSmoothing,
 ): ResidentPose {
+  if (smoothing) return advanceSmoothPose(previous, sample, sceneId, running, stridePixels, smoothing)
   if (!previous || previous.sceneId !== sceneId) return { ...sample, sceneId, distance: 0, frame: IDLE_WALK_FRAME }
   // Pausing freezes the actual pose, including a raised foot during a stride.
   // The caller reports motionWalking=false separately while the clock is paused.
@@ -91,6 +117,58 @@ export function advanceResidentPose(
   const distance = previous.distance + traveled
   const frame = sample.walking ? Math.floor(distance / Math.max(1, stridePixels / 4)) % 4 : IDLE_WALK_FRAME
   return { ...sample, sceneId, distance, frame }
+}
+
+/**
+ * 走路時的面向：直直走就面向前進方向；路線是一格橫一格直的鋸齒（斜著走）時，
+ * 維持原本的面向，不會左右上下一直閃。
+ */
+export function steadyFacing(previous: ResidentFacing, upcoming: readonly ResidentFacing[] | undefined, fallback: ResidentFacing): ResidentFacing {
+  if (!upcoming?.length) return fallback
+  const [current, next] = upcoming
+  if (next === undefined || current === next) return current
+  if (previous === current || previous === next) return previous
+  const counts = new Map<ResidentFacing, number>()
+  for (const facing of upcoming) counts.set(facing, (counts.get(facing) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
+}
+
+/**
+ * 平滑走路：畫面位置用指數追隨路線上的位置。
+ * 轉角自然變圓、斜向的鋸齒路線變成斜線，模擬的時間誤差也不會變成一頓一頓。
+ */
+function advanceSmoothPose(
+  previous: ResidentPose | null,
+  sample: ResidentRouteSample,
+  sceneId: string,
+  running: boolean,
+  stridePixels: number,
+  { now, stepSeconds }: PoseSmoothing,
+): ResidentPose {
+  const fresh = (): ResidentPose => ({ ...sample, sceneId, distance: 0, frame: IDLE_WALK_FRAME, target: sample.position, paintedAt: now })
+  if (!previous || previous.sceneId !== sceneId) return fresh()
+  if (!running) return previous
+  // 模擬時鐘比畫面慢（剛恢復、剛換速度）：目標先停在原地，不往回走。
+  const behind = sample.sampleMinutes !== undefined && previous.sampleMinutes !== undefined && sample.sampleMinutes < previous.sampleMinutes
+  const target = behind ? previous.target ?? previous.position : sample.position
+  const sampleMinutes = behind ? previous.sampleMinutes : sample.sampleMinutes
+  const gap = Math.hypot(target.x - previous.position.x, target.y - previous.position.y)
+  if (gap > SNAP_DISTANCE) return { ...fresh(), facing: sample.facing }
+  const dt = Math.min(MAX_SMOOTHING_DT, Math.max(0, (now - (previous.paintedAt ?? now)) / 1000))
+  const tau = Math.max(0.05, stepSeconds * 0.8)
+  const follow = 1 - Math.exp(-dt / tau)
+  let position = {
+    x: previous.position.x + (target.x - previous.position.x) * follow,
+    y: previous.position.y + (target.y - previous.position.y) * follow,
+  }
+  const remaining = Math.hypot(target.x - position.x, target.y - position.y)
+  const walking = (sample.walking && !behind) || remaining > 0.04
+  if (!walking) position = { ...target }
+  const facing = walking ? steadyFacing(previous.facing, behind ? undefined : sample.upcoming, behind ? previous.facing : sample.facing) : sample.facing
+  const traveled = Math.hypot(position.x - previous.position.x, position.y - previous.position.y) * 12
+  const distance = previous.distance + traveled
+  const frame = walking ? Math.floor(distance / Math.max(1, stridePixels / 4)) % 4 : IDLE_WALK_FRAME
+  return { position, facing, walking, sampleMinutes, sceneId, distance, frame, target, paintedAt: now }
 }
 
 export function walkFrameCrop(facing: ResidentFacing, frame: number, imageWidth: number, imageHeight: number) {

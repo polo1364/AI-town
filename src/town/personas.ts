@@ -1,5 +1,6 @@
 /** 給 AI 看的居民個性、工作與各地點的用途。 */
 import { apartmentFloors, apartmentUnits } from '../domain/townProject'
+import { ORIGINAL_PERSONALITY_ID, personalityFor } from '../simulation/personalities'
 import { newcomerDefinitions } from '../simulation/residents'
 
 export const personas: Record<string, string> = {
@@ -11,6 +12,20 @@ export const personas: Record<string, string> = {
   xia: '住在溪畔的居民，喜歡散步和下廚，好奇心旺盛',
   mayor: '晨光小鎮的鎮長，五十歲上下，戴圓框眼鏡、打酒紅色領結，親切穩重，記得每位居民的名字，常在布告欄貼公告',
   ...Object.fromEntries(newcomerDefinitions.map(({ id, persona }) => [id, persona])),
+}
+
+let chosen: Record<string, string> = {}
+
+/** 新遊戲挑好的性格：之後送給 AI 的個性描述會跟著換。 */
+export function setPersonaChoices(personalities: Record<string, string> | undefined) { chosen = { ...personalities } }
+
+/** 給 AI 的個性描述：身分（第一句）＋這場遊戲挑的性格；原本的個性就照原本的描述。最多 80 字。 */
+export function personaOf(residentId: string): string {
+  const base = personas[residentId] ?? '小鎮的居民'
+  const choice = chosen[residentId]
+  if (!choice || choice === ORIGINAL_PERSONALITY_ID) return base.slice(0, 80)
+  const identity = base.split('，')[0]
+  return `${identity}，${personalityFor(residentId, choice).persona}`.slice(0, 80)
 }
 
 export const workDescriptions: Record<string, string> = {

@@ -72,7 +72,7 @@
 .town-observation div > span { color: #88916a; font-size: 12px; line-height: 1.5; }
 .town-observation > button { min-height: 40px; flex: none; padding: 8px 12px; border: 1px solid #c2c7a2; background: #e7ebd1; color: #778454; font-size: 11px; }
 .town-notebook { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #faf7e9; border-left: 1px solid #c8c5a5; box-shadow: inset 4px 0 0 #ece7d2; }
-.town-notebook-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; flex: none; min-height: 70px; padding: 16px 15px 0; border-bottom: 2px solid #b7bc90; background: linear-gradient(#f3eed8, #ece4c9); }
+.town-notebook-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; flex: none; min-height: 70px; padding: 16px 15px 0; border-bottom: 2px solid #b7bc90; background: linear-gradient(#f3eed8, #ece4c9); }
 .town-notebook-tabs > button { min-height: 48px; display: flex; gap: 9px; align-items: center; justify-content: center; padding: 10px 7px; border: 1px solid #dbd2b0; border-bottom: 0; background: #ebe5cd; color: #948567; font-size: 13px; }
 .town-notebook-tabs > button[aria-selected="true"] { background: #faf7e9; color: #607643; border-color: #b7bc90; box-shadow: inset 0 3px 0 #839c60; font-weight: 600; }
 .town-notebook-tabs > button > span { display: grid; place-items: center; width: 20px; height: 20px; background: #e2e7ce; color: #879460; font-family: ui-monospace, monospace; font-size: 11px; font-weight: 500; }
@@ -383,3 +383,126 @@
   .town-order-button { display: none; }
   .ai-settings { right: 8px; top: calc(100% + 4px); width: calc(100vw - 16px); max-height: calc(100svh - 140px); }
 }
+
+/* ── 開新遊戲、結局、日誌 ───────────────────────────── */
+.town-new-game-button { display: flex; align-items: center; justify-content: center; flex: none; gap: 7px; min-height: 42px; min-width: 42px; padding: 9px 13px; border: 1px solid #c9a36c; background: #fff3da; color: #8a5f2e; font-size: 12px; box-shadow: 0 2px 0 #e2cca4; }
+.town-new-game-button > span[aria-hidden] { font-size: 15px; line-height: 1; }
+.town-new-game-button:hover { background: #f6e3bd; }
+.town-order-button + .town-new-game-button { margin-left: 0; }
+@media (max-width: 900px) { .town-new-game-label { display: none; } .town-new-game-button { min-height: 44px; min-width: 44px; padding-inline: 10px; } }
+@media (max-width: 600px) {
+  .town-new-game-button { grid-column: 3; grid-row: 2; }
+  .town-edit-button { grid-column: 2; }
+  .town-mobile-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .town-mobile-nav button { gap: 5px; padding-inline: 3px; }
+}
+@media (min-width: 601px) and (max-width: 900px) { .town-mobile-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+.town-modal-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 18px; background: #3b3a2a8c; animation: town-fade-in 160ms ease-out; }
+@keyframes town-fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .town-modal-backdrop { animation: none; } }
+.town-modal-close { flex: none; width: 40px; height: 40px; border: 1px solid #d0c5a3; background: #fffbef; color: #8b7952; font-size: 20px; line-height: 1; }
+
+.new-game-panel { display: flex; flex-direction: column; width: min(760px, 100%); max-height: min(860px, calc(100svh - 36px)); border: 2px solid #b79a64; background: #faf6e6; box-shadow: 6px 7px 0 #00000026; color: var(--town-ink); }
+.new-game-panel > header { display: flex; align-items: flex-start; gap: 14px; padding: 18px 20px 12px; border-bottom: 1px solid #ddd2b0; }
+.new-game-panel > header > div { flex: 1; min-width: 0; }
+.new-game-panel h2 { margin: 0 0 6px; color: #5d6b3e; font-size: 21px; letter-spacing: .08em; }
+.new-game-panel header small { display: block; color: #8c8363; font-size: 12.5px; line-height: 1.6; }
+.new-game-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-bottom: 1px solid #e5dcbd; background: #f3ecd6; }
+.new-game-tools > button { min-height: 40px; padding: 8px 14px; border: 1px solid #d0c5a3; background: #fffbef; color: #7d6a45; font-size: 13px; box-shadow: 0 2px 0 #e2d7ba; }
+.new-game-tools > .new-game-random-all { border-color: #c49a63; background: linear-gradient(180deg, #fff5dc, #f6e2b8); color: #8a5a2b; font-weight: 600; }
+.new-game-length { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-left: auto; }
+.new-game-length > span { margin-right: 4px; color: #8c8363; font-size: 12px; }
+.new-game-length button { min-height: 36px; padding: 6px 10px; border: 1px solid #d0c5a3; background: #fffbef; color: #8b7952; font-size: 12px; }
+.new-game-length button[aria-checked='true'] { border-color: #809264; background: #e1e9cf; color: #56693c; font-weight: 600; }
+.new-game-list { flex: 1; min-height: 0; overflow: auto; padding: 6px 20px 14px; }
+.new-game-list h3 { margin: 14px 0 8px; color: #a19169; font-size: 11px; font-weight: 600; letter-spacing: .14em; }
+.new-game-list ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.new-game-resident { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid #e0d6b6; background: #fffdf4; }
+.new-game-portrait { display: grid; place-items: end center; flex: none; width: 44px; height: 52px; overflow: hidden; background: #eef0d9; border: 1px solid #d5d9bb; }
+.new-game-portrait img { width: 40px; height: auto; image-rendering: auto; }
+.new-game-who { flex: 1; min-width: 0; }
+.new-game-who strong { display: flex; align-items: baseline; gap: 6px; color: #55603a; font-size: 14px; }
+.new-game-who strong small { color: #a09574; font-size: 11px; font-weight: 400; }
+.new-game-who select { width: 100%; min-height: 36px; margin: 6px 0 4px; padding: 4px 6px; border: 1px solid #cfc39e; background: #fffbef; color: #5b5537; font: inherit; font-size: 13px; }
+.new-game-who p { margin: 0; color: #857c5d; font-size: 12px; line-height: 1.5; }
+.new-game-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.new-game-tags i, .resident-personality i { padding: 1px 6px; border-radius: 9px; background: #ece6cf; color: #7d7351; font-size: 10.5px; font-style: normal; }
+.new-game-dice { flex: none; width: 40px; height: 40px; border: 1px solid #d0c5a3; background: #fffbef; font-size: 18px; box-shadow: 0 2px 0 #e2d7ba; }
+.new-game-dice:hover { background: #f6e9c8; }
+.new-game-panel > footer { display: flex; align-items: center; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid #ddd2b0; }
+.new-game-panel > footer small { flex: 1; color: #948a68; font-size: 11.5px; line-height: 1.5; }
+.new-game-panel > footer button, .ending-panel footer button { min-height: 44px; padding: 9px 18px; border: 1px solid #d0c5a3; background: #fffbef; color: #7d6a45; font-size: 13px; box-shadow: 0 2px 0 #e2d7ba; }
+.new-game-panel > footer .new-game-start, .ending-panel footer .ending-new-game { border-color: #6f914e; background: #6f914e; color: #fffbea !important; font-weight: 600; box-shadow: 0 2px 0 #4f6e37; }
+.new-game-panel > footer .new-game-start:hover, .ending-panel footer .ending-new-game:hover { background: #62834a; }
+@media (max-width: 640px) {
+  .town-modal-backdrop { padding: 8px; }
+  .new-game-panel { max-height: calc(100svh - 16px); }
+  .new-game-panel > header, .new-game-tools, .new-game-list, .new-game-panel > footer { padding-inline: 13px; }
+  .new-game-list ul { grid-template-columns: minmax(0, 1fr); }
+  .new-game-length { margin-left: 0; }
+  .new-game-panel > footer { flex-wrap: wrap; }
+  .new-game-panel > footer small { flex-basis: 100%; }
+  .new-game-panel > footer button { flex: 1; }
+}
+
+.ending-panel { width: min(600px, 100%); max-height: calc(100svh - 36px); overflow: auto; padding: 26px 26px 20px; border: 2px solid #b79a64; background: radial-gradient(circle at 50% 0, #fff8de, #f7f0da 60%); box-shadow: 6px 7px 0 #00000026; text-align: center; color: var(--town-ink); }
+.ending-emoji { display: block; font-size: 46px; line-height: 1.2; }
+.ending-panel .town-kicker { margin-top: 6px; color: #a19169; }
+.ending-panel h2 { margin: 6px 0 10px; color: #5d6b3e; font-size: 25px; letter-spacing: .1em; }
+.ending-text { margin: 0 auto 16px; max-width: 470px; color: #6f6849; font-size: 14px; line-height: 1.8; }
+.ending-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; }
+.ending-stats div { padding: 8px 4px; border: 1px solid #e0d6b6; background: #fffdf4; }
+.ending-stats dt { color: #a09574; font-size: 11px; }
+.ending-stats dd { margin: 2px 0 0; color: #5d6b3e; font-family: ui-monospace, monospace; font-size: 19px; font-weight: 600; }
+.ending-highlights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; text-align: left; }
+.ending-highlights li { display: grid; padding: 8px 10px; border-left: 3px solid #c9a36c; background: #fffaf0; }
+.ending-highlights small { color: #a09574; font-size: 11px; }
+.ending-highlights strong { color: #55603a; font-size: 14px; }
+.ending-highlights span { color: #948a68; font-size: 11.5px; }
+.ending-cast { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 16px; }
+.ending-cast > span { display: grid; justify-items: center; width: 74px; padding: 5px 2px; border: 1px solid #e5dcbd; background: #fffdf4; }
+.ending-cast img { width: 30px; height: auto; }
+.ending-cast b { color: #5d6b3e; font-size: 12px; }
+.ending-cast small { color: #948a68; font-size: 10px; line-height: 1.3; }
+.ending-panel footer { display: flex; justify-content: center; gap: 10px; }
+@media (max-width: 600px) {
+  .ending-panel { padding: 20px 14px 14px; }
+  .ending-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ending-highlights { grid-template-columns: minmax(0, 1fr); }
+}
+
+.resident-personality { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+.resident-personality b { color: #8a5f2e; font-size: 13px; }
+.town-journal > .town-kicker { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.town-journal-more { min-height: 28px; padding: 3px 8px; border: 1px solid #d6cba7; background: #fffbef; color: #7d6a45; font-size: 11px; letter-spacing: 0; }
+.town-journal-more:hover { background: #ece4cd; }
+.town-journal button > span > i { margin-right: 5px; font-style: normal; }
+
+.journal-panel { display: grid; gap: 10px; }
+.journal-people, .journal-kinds { display: flex; flex-wrap: wrap; gap: 5px; }
+.journal-people button, .journal-kinds button { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 3px 9px; border: 1px solid #d6cba7; border-radius: 16px; background: #fffbef; color: #7d6a45; font-size: 12px; }
+.journal-people button img { width: 16px; height: 20px; object-fit: contain; object-position: top; }
+.journal-people button[aria-pressed='true'], .journal-kinds button[aria-pressed='true'] { border-color: #809264; background: #e1e9cf; color: #56693c; font-weight: 600; }
+.journal-person { display: flex; gap: 10px; padding: 10px; border: 1px solid #e0d6b6; background: #fffdf4; }
+.journal-person > img { flex: none; width: 34px; height: auto; align-self: flex-start; }
+.journal-person > div { min-width: 0; display: grid; gap: 5px; }
+.journal-person strong { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: #55603a; font-size: 14px; }
+.journal-person strong small { color: #8a5f2e; font-size: 12px; font-weight: 400; }
+.journal-person p { margin: 0; color: #7d7556; font-size: 12px; line-height: 1.55; }
+.journal-person p small { display: block; color: #a8996f; font-size: 10.5px; }
+.journal-person .journal-mind { padding-left: 8px; border-left: 2px solid #c9a36c; }
+.journal-person button { justify-self: start; min-height: 32px; padding: 4px 10px; border: 1px solid #b7c09a; background: #f7f8e8; color: #768355; font-size: 12px; }
+.journal-empty { margin: 8px 0; color: #a09574; font-size: 12.5px; }
+.journal-day h4 { position: sticky; top: -1px; z-index: 1; margin: 2px 0 4px; padding: 4px 0; background: var(--town-paper); color: #a19169; font-size: 11px; letter-spacing: .14em; }
+.journal-day ol { margin: 0; padding: 0; list-style: none; }
+.journal-day li button { display: grid; grid-template-columns: 38px 20px minmax(0, 1fr); align-items: start; width: 100%; padding: 6px 0; border: 0; border-bottom: 1px dashed #e0d7ba; background: transparent; text-align: left; }
+.journal-day li button:hover .journal-text { color: #668248; }
+.journal-day time { padding-top: 2px; color: #b0a07c; font-family: ui-monospace, monospace; font-size: 10.5px; }
+.journal-icon { font-size: 13px; line-height: 1.4; }
+.journal-text { color: #6f6849; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.journal-day li[data-kind='action'] .journal-text { color: #9a9274; font-size: 12px; }
+.journal-day li[data-kind='thought'] .journal-text, .journal-day li[data-kind='decision'] .journal-text { color: #7a5f86; font-style: italic; }
+.journal-day li[data-kind='quarrel'] .journal-text { color: #a44f32; }
+/* 平板和手機的底部導覽已經有「指令」：頁首不再放，避免把小鎮名稱擠掉（寫在 .town-order-button 基本樣式之後）。 */
+@media (max-width: 900px) { .town-order-button { display: none; } .town-brand { min-width: 96px; } }

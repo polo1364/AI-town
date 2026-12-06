@@ -1,0 +1,72 @@
+import { useEffect, useRef, useState } from 'react'
+import { getTownSprite } from '../assets/manifest'
+import { GAME_LENGTHS } from '../simulation/endings'
+import { ORIGINAL_PERSONALITY_ID, PERSONALITIES, personalityFor, randomPersonalities, traitTags } from '../simulation/personalities'
+import { MAYOR_ID, newcomerDefinitions, residentDefinitions, type ResidentDefinition } from '../simulation/residents'
+import { SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
+import { roleLabels } from './residentLabels'
+
+/** 開新遊戲：替每位居民挑性格（或一鍵隨機），選要玩幾天。 */
+export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup; onStart: (setup: GameSetup) => void; onClose: () => void }) {
+  const [setup, setSetup] = useState<GameSetup>(initial)
+  const dialogRef = useRef<HTMLElement>(null)
+  useEffect(() => { dialogRef.current?.querySelector<HTMLButtonElement>('.new-game-random-all')?.focus() }, [])
+
+  const choose = (id: string, personality: string) => setSetup((current) => ({ ...current, personalities: { ...current.personalities, [id]: personality } }))
+  const randomOne = (id: string) => {
+    // 盡量挑一個還沒有人用的性格。
+    const taken = new Set(Object.entries(setup.personalities).filter(([other]) => other !== id).map(([, value]) => value))
+    const pool = PERSONALITIES.filter(({ id: option }) => !taken.has(option) && option !== setup.personalities[id])
+    const list = pool.length ? pool : PERSONALITIES
+    choose(id, list[Math.floor(Math.random() * list.length)].id)
+  }
+  const randomAll = () => setSetup((current) => ({ ...current, personalities: randomPersonalities(SETUP_RESIDENT_IDS) }))
+  const resetAll = () => setSetup((current) => ({ ...current, personalities: Object.fromEntries(SETUP_RESIDENT_IDS.map((id) => [id, ORIGINAL_PERSONALITY_ID])) }))
+
+  const row = (definition: ResidentDefinition, later: boolean) => {
+    const choice = setup.personalities[definition.id] ?? ORIGINAL_PERSONALITY_ID
+    const personality = personalityFor(definition.id, choice)
+    return <li key={definition.id} className="new-game-resident" data-resident-id={definition.id}>
+      <span className="new-game-portrait"><img src={getTownSprite(definition.spriteId)} alt="" /></span>
+      <div className="new-game-who">
+        <strong>{definition.name}<small>{roleLabels[definition.role]}{definition.id === MAYOR_ID ? '（你）' : ''}{later ? ' · 之後搬來' : ''}</small></strong>
+        <select aria-label={`${definition.name}的性格`} value={choice} onChange={(event) => choose(definition.id, event.target.value)}>
+          <option value={ORIGINAL_PERSONALITY_ID}>🏡 原本的個性</option>
+          {PERSONALITIES.map((option) => <option key={option.id} value={option.id}>{option.emoji} {option.name}</option>)}
+        </select>
+        <p>{personality.summary}</p>
+        <span className="new-game-tags">{traitTags(personality.traits).map((tag) => <i key={tag}>{tag}</i>)}</span>
+      </div>
+      <button type="button" className="new-game-dice" aria-label={`隨機挑${definition.name}的性格`} title="隨機挑一個" onClick={() => randomOne(definition.id)}>🎲</button>
+    </li>
+  }
+
+  return <div className="town-modal-backdrop" onMouseDown={onClose}>
+    <section ref={dialogRef} className="new-game-panel" role="dialog" aria-modal="true" aria-labelledby="new-game-title" onMouseDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }}>
+      <header>
+        <div><h2 id="new-game-title">開新遊戲</h2><small>替每位居民挑一種性格。性格會改變他們怎麼過日子：多常聊天、會不會吵架、愛不愛傳話⋯⋯小鎮最後的結局也會不一樣。</small></div>
+        <button type="button" className="town-modal-close" aria-label="關閉開新遊戲" onClick={onClose}>×</button>
+      </header>
+      <div className="new-game-tools">
+        <button type="button" className="new-game-random-all" onClick={randomAll}>🎲 全部隨機</button>
+        <button type="button" onClick={resetAll}>🏡 全部用原本的個性</button>
+        <div className="new-game-length" role="radiogroup" aria-label="要玩幾天">
+          <span>玩幾天</span>
+          {[...GAME_LENGTHS, null].map((days) => <button key={days ?? 'endless'} type="button" role="radio" aria-checked={setup.gameDays === days} onClick={() => setSetup((current) => ({ ...current, gameDays: days }))}>{days ? `${days} 天` : '不結束'}</button>)}
+        </div>
+      </div>
+      <div className="new-game-list">
+        <h3>一開始就住在鎮上</h3>
+        <ul>{residentDefinitions.map((definition) => row(definition, false))}</ul>
+        <h3>之後會陸續搬來</h3>
+        <ul>{newcomerDefinitions.map((definition) => row(definition, true))}</ul>
+      </div>
+      <footer>
+        <small>{setup.gameDays ? `第 ${setup.gameDays} 天晚上 10 點揭曉小鎮的結局。` : '不設結局，小鎮會一直過下去。'}開新遊戲會讓小鎮從第 1 天重新開始，居民的記憶也會清空。</small>
+        <button type="button" onClick={onClose}>取消</button>
+        <button type="button" className="new-game-start" onClick={() => onStart(setup)}>開始新遊戲</button>
+      </footer>
+    </section>
+  </div>
+}

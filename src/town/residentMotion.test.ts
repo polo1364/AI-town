@@ -3,7 +3,7 @@ import type { WalkGrid } from '../preview/navigation'
 import type { ResidentState } from '../simulation/townSimulation'
 import { createTownSimulation, tickTownSimulation } from '../simulation/townSimulation'
 import { createTownProject } from '../domain/townProject'
-import { advanceResidentPose, idleFrameCrop, IDLE_WALK_FRAME, sampleResidentMotion, sampleResidentRoute, walkFrameCrop, type ResidentMotionClock } from './residentMotion'
+import { advanceResidentPose, idleFrameCrop, IDLE_WALK_FRAME, sampleResidentMotion, sampleResidentRoute, steadyFacing, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 
 const resident = (overrides: Partial<ResidentState> = {}): ResidentState => ({
   id: 'lin', name: '小琳', role: 'coffee', spriteId: 'npc-lin', homeSceneId: 'home-river',
@@ -75,7 +75,14 @@ describe('resident route presentation', () => {
   it('scales walking speed and caps speculation after a background or delayed frame', () => {
     expect(sampleResidentMotion(resident(), clock, 1050).position.x).toBeCloseTo(2.2)
     expect(sampleResidentMotion(resident(), { ...clock, speed: 4 }, 1050).position.x).toBeCloseTo(2.8)
-    expect(sampleResidentMotion(resident(), clock, 90000)).toEqual(sampleResidentMotion(resident(), clock, 1050))
+    expect(sampleResidentMotion(resident(), clock, 90000)).toEqual(sampleResidentMotion(resident(), clock, 1250))
+  })
+
+  it('keeps moving through the whole gap between two simulation updates', () => {
+    // 模擬每 100 ms 更新一次：80 ms 時仍要比 50 ms 時更前面，不能停住。
+    const at50 = sampleResidentMotion(resident(), clock, 1050).position.x
+    const at80 = sampleResidentMotion(resident(), clock, 1080).position.x
+    expect(at80).toBeGreaterThan(at50)
   })
 
   it('preserves foot position and the exact animation frame when paused or editing', () => {
@@ -147,5 +154,67 @@ describe('resident route presentation', () => {
         expect(stopped).toEqual({ position: { x: 2, y: 2 }, facing, walking: false })
       }
     }
+  })
+})
+
+describe('smooth walking', () => {
+  const smooth = (previous: ResidentPose | null, sample: { position: { x: number; y: number }; walking?: boolean; facing?: ResidentPose['facing']; upcoming?: ResidentPose['facing'][] }, now: number) =>
+    advanceResidentPose(previous, { facing: 'right', walking: true, ...sample }, 'town-square', true, 24, { now, stepSeconds: 0.25 })
+
+  it('glides toward the route position every frame instead of moving in bursts', () => {
+    let pose = smooth(null, { position: { x: 2, y: 2 } }, 0)
+    const xs: number[] = []
+    // 路線位置一頓一頓地更新（每 4 幀才前進一次），畫面上仍每一幀都往前一點。
+    for (let frame = 1; frame <= 16; frame += 1) {
+      pose = smooth(pose, { position: { x: 2 + 0.25 * Math.ceil(frame / 4), y: 2 } }, frame * 16)
+      xs.push(pose.position.x)
+    }
+    for (let index = 1; index < xs.length; index += 1) {
+      expect(xs[index]).toBeGreaterThan(xs[index - 1])
+      expect(xs[index] - xs[index - 1]).toBeLessThan(0.25)
+    }
+  })
+
+  it('walks a diagonal staircase route along a smooth line with one steady facing', () => {
+    const path = Array.from({ length: 24 }, (_, index) => ({ x: Math.ceil((index + 1) / 2), y: Math.floor((index + 1) / 2) }))
+    const walker = resident({ position: { x: 0, y: 0 }, path, facing: 'down' })
+    let pose = smooth(null, sampleResidentRoute(walker, 0), 0)
+    const facings = new Set<string>()
+    const offsets: number[] = []
+    for (let frame = 1; frame <= 150; frame += 1) {
+      // 1× 速度：每秒 2 分鐘、每分鐘 2 個半格；一幀 16 ms。
+      pose = smooth(pose, sampleResidentRoute(walker, frame * 0.016 * 2), frame * 16)
+      if (frame > 20) { facings.add(pose.facing); offsets.push(Math.abs(pose.position.x - pose.position.y - 0.5)) }
+    }
+    expect(facings.size).toBe(1)
+    // 鋸齒路線離斜線最多半格，平滑後畫面位置離斜線更近。
+    expect(Math.max(...offsets)).toBeLessThan(0.45)
+  })
+
+  it('settles exactly on the final spot with the standing pose when the route ends', () => {
+    let pose = smooth(null, { position: { x: 2, y: 2 } }, 0)
+    pose = smooth(pose, { position: { x: 3, y: 2 } }, 16)
+    for (let frame = 2; frame < 80; frame += 1) pose = smooth(pose, { position: { x: 3, y: 2 }, walking: false, facing: 'up' }, frame * 16)
+    expect(pose.position).toEqual({ x: 3, y: 2 })
+    expect(pose.walking).toBe(false)
+    expect(pose.frame).toBe(IDLE_WALK_FRAME)
+    expect(pose.facing).toBe('up')
+  })
+
+  it('jumps straight to a far-away spot (portal or reset) and freezes while paused', () => {
+    const start = smooth(null, { position: { x: 2, y: 2 } }, 0)
+    const moved = smooth(start, { position: { x: 40, y: 30 } }, 16)
+    expect(moved.position).toEqual({ x: 40, y: 30 })
+    const paused = advanceResidentPose(moved, { position: { x: 41, y: 30 }, facing: 'right', walking: true }, 'town-square', false, 24, { now: 32, stepSeconds: 0.25 })
+    expect(paused).toBe(moved)
+  })
+
+  it('faces a straight run, keeps its facing on a zigzag, and turns at a real corner', () => {
+    expect(steadyFacing('down', ['right', 'right', 'down'], 'down')).toBe('right')
+    expect(steadyFacing('right', ['down', 'right', 'down', 'right'], 'down')).toBe('right')
+    expect(steadyFacing('up', ['down', 'right', 'down', 'right', 'down'], 'down')).toBe('down')
+    expect(steadyFacing('right', ['right', 'down', 'down'], 'right')).toBe('right')
+    expect(steadyFacing('right', ['down', 'down'], 'right')).toBe('down')
+    expect(steadyFacing('up', undefined, 'left')).toBe('left')
   })
 })
