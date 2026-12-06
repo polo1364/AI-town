@@ -4,6 +4,8 @@ import { personalityFor } from '../simulation/personalities'
 import type { ResidentState } from '../simulation/townSimulation'
 import type { ResidentMind } from './residentMinds'
 import { residentColor } from './residentLabels'
+import { RichText } from './RichText'
+import type { Marker } from './textMarks'
 import { digestEvents, KEY_KINDS, kindLabels, type DigestItem, type TownEvent } from './townEvents'
 
 const groups = [
@@ -17,13 +19,14 @@ const groups = [
 ] as const
 
 /** 完整日誌：可以只看某個人、某種事，一天一天往回看。 */
-export function JournalPanel({ events, residents, personalities, mindOf, lifeDay, onSelectResident }: {
+export function JournalPanel({ events, residents, personalities, mindOf, lifeDay, onSelectResident, mark }: {
   events: readonly TownEvent[]
   residents: readonly ResidentState[]
   personalities?: Record<string, string>
   mindOf: (id: string) => ResidentMind | undefined
   lifeDay: number
   onSelectResident: (id: string) => void
+  mark?: Marker
 }) {
   const [who, setWho] = useState<string | null>(null)
   const [group, setGroup] = useState<(typeof groups)[number]['id']>('key')
@@ -73,9 +76,9 @@ export function JournalPanel({ events, residents, personalities, mindOf, lifeDay
         <ol>{items.map((item) => <li key={item.id} data-kind={item.kind} data-status={item.status}>
           <button onClick={() => item.residentId && onSelectResident(item.residentId)}>
             <time>{item.time}</time><span className="journal-icon" aria-hidden="true">{item.icon}</span>
-            <span className="journal-text">{item.residentId && <b className="digest-dot" style={{ background: residentColor(item.residentId) }} aria-hidden="true" />}{item.text}
+            <span className="journal-text">{item.residentId && <b className="digest-dot" style={{ background: residentColor(item.residentId) }} aria-hidden="true" />}<RichText text={item.text} mark={mark} />
               {item.stages && <span className="digest-stages">{item.stages.map((stage) => <em key={stage.label} data-stage={stage.label}>{stage.label} {stage.time}</em>)}</span>}
-              {item.outcome && <small className="digest-outcome">{item.outcome}</small>}
+              {item.outcome && <small className="digest-outcome"><RichText text={item.outcome} mark={mark} /></small>}
               {item.spread !== undefined && <small className="digest-spread">之後又傳給 {item.spread} 人</small>}
             </span>
             <span className="digest-tag">{kindLabels[item.kind]}</span>

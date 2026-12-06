@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { readBody, sendJson } from './townTalk.ts'
@@ -24,6 +24,11 @@ export interface AiSettingsOptions {
   /** 有沒有 ant auth login 的登入檔或 ANTHROPIC_PROFILE。 */
   hasLogin?: boolean
   now?: () => Date
+  /**
+   * 金鑰另外再存一份的資料夾（使用者自己的資料夾，例如 ~/.ai-town）。
+   * 專案資料夾重新建立、.env.local 不見時，從這裡找回來，不用再貼一次。
+   */
+  keyBackupDir?: string
   /** 測試用：取代真正的金鑰檢查。 */
   verify?: (apiKey: string) => Promise<'ok' | 'auth' | 'network'>
 }
@@ -35,11 +40,24 @@ const KEY_LINE = /^\s*ANTHROPIC_API_KEY\s*=\s*(.*)$/m
 const readText = (path: string) => existsSync(path) ? readFileSync(path, 'utf8') : ''
 const unquote = (value: string) => value.trim().replace(/^(['"])(.*)\1$/, '$2')
 
+function writeKeyTo(path: string, apiKey: string | null) {
+  const text = readText(path)
+  const without = text.split(/\r?\n/).filter((line) => !KEY_LINE.test(line))
+  while (without.length && without.at(-1) === '') without.pop()
+  const lines = apiKey ? [...without, `ANTHROPIC_API_KEY=${apiKey}`] : without
+  writeFileSync(path, lines.length ? `${lines.join('\n')}\n` : '', 'utf8')
+}
+
 export function createAiSettings(options: AiSettingsOptions) {
   const envPath = join(options.root, ENV_FILE)
   const settingsPath = join(options.root, SETTINGS_FILE)
   const now = options.now ?? (() => new Date())
-  const fileKey = unquote(readText(envPath).match(KEY_LINE)?.[1] ?? '') || undefined
+  const backupPath = options.keyBackupDir ? join(options.keyBackupDir, ENV_FILE) : null
+  const keyIn = (path: string | null) => path ? unquote(readText(path).match(KEY_LINE)?.[1] ?? '') || undefined : undefined
+  const backupKey = keyIn(backupPath)
+  const fileKey = keyIn(envPath) ?? backupKey
+  // 專案裡的 .env.local 不見了、但備份還在：補回專案裡。
+  if (backupKey && !keyIn(envPath)) { try { writeKeyTo(envPath, backupKey) } catch { /* 寫不進去就只用備份 */ } }
   let saved: { model?: string; budgetUsd?: number | null; usage?: Record<string, ModelUsage>; usageSince?: string } = {}
   try { saved = JSON.parse(readText(settingsPath) || '{}') } catch { saved = {} }
 
@@ -105,11 +123,13 @@ export function createAiSettings(options: AiSettingsOptions) {
   }
 
   function writeKey(apiKey: string | null) {
-    const text = readText(envPath)
-    const without = text.split(/\r?\n/).filter((line) => !KEY_LINE.test(line))
-    while (without.length && without.at(-1) === '') without.pop()
-    const lines = apiKey ? [...without, `ANTHROPIC_API_KEY=${apiKey}`] : without
-    writeFileSync(envPath, lines.length ? `${lines.join('\n')}\n` : '', 'utf8')
+    writeKeyTo(envPath, apiKey)
+    if (backupPath) {
+      try {
+        mkdirSync(options.keyBackupDir!, { recursive: true })
+        writeKeyTo(backupPath, apiKey)
+      } catch { /* 備份寫不進去不影響專案裡的那份 */ }
+    }
   }
 
   async function saveKey(raw: unknown): Promise<{ ok: true; warning?: string } | { ok: false; reason: 'format' | 'auth' }> {

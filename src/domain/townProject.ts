@@ -305,12 +305,15 @@ function apartmentUnit(unit: (typeof apartmentUnits)[number]): MapScene {
   }
 }
 
+/** 鏡湖的中心與半徑（以格為單位）：地形和湖上划船的路線都用它。 */
+export const LAKE = { x: 46, y: 55, rx: 11.5, ry: 6.2 } as const
+
 /** 南邊新區域的地形與擺設：西南松風山、中間鏡湖、東南市集街。 */
 function buildSouth(outdoor: MapScene, tiles: Record<string, string>, riverCenter: (y: number) => number) {
   const top = OLD_TOWN_HEIGHT
   // 不用亂數也有自然的邊緣：用座標算出固定的雜訊。
   const noise = (x: number, y: number) => { const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return n - Math.floor(n) }
-  const lake = (x: number, y: number) => ((x - 46) / 11.5) ** 2 + ((y - 55) / 6.2) ** 2
+  const lake = (x: number, y: number) => ((x - LAKE.x) / LAKE.rx) ** 2 + ((y - LAKE.y) / LAKE.ry) ** 2
   // 溪流從北邊流下來，在 y=48 左右注入鏡湖。
   const streamAt = (x: number, y: number) => y < 50 && x >= riverCenter(y) - 2 && x <= riverCenter(y) + 1
   for (let y = top; y < TOWN_HEIGHT; y += 1) for (let x = 0; x < TOWN_WIDTH; x += 1) {
@@ -353,7 +356,11 @@ function buildSouth(outdoor: MapScene, tiles: Record<string, string>, riverCente
   // 鏡湖：北岸棧橋可以釣魚，西岸有野餐草地，湖上有小木船。
   add('lake-pier', 'town-pier', '鏡湖釣魚棧橋', 76, 96, '在鏡湖棧橋上釣魚', { x: 78, y: 103 }, 'down')
   add('lake-rock-fishing', 'town-boulder', '湖東的釣魚岩', 112, 108, '坐在湖邊岩石上釣魚', { x: 117, y: 110 }, 'left')
-  add('lake-rowboat', 'town-rowboat', '湖上的小木船', 86, 116)
+  add('lake-rowboat', 'town-rowboat', '湖上的小木船', 84, 118)
+  add('lake-rowboat-east', 'town-rowboat', '湖東的小木船', 108, 106)
+  // 西岸的租船處：兩艘綁在岸邊的小木船，居民可以划出去遊湖。
+  add('lake-boat-rental', 'town-rowboat', '西岸租船處的小木船', 70, 108, '划船遊鏡湖', { x: 67, y: 110 }, 'right')
+  add('lake-boat-rental-2', 'town-rowboat', '西岸租船處的小木船', 72, 113)
   add('picnic-a', 'town-picnic', '湖畔野餐墊', 46, 104, '在鏡湖邊野餐', { x: 50, y: 108 }, 'up')
   add('picnic-b', 'town-picnic', '湖畔野餐墊', 46, 116, '在湖畔草地野餐', { x: 50, y: 120 }, 'up')
   add('lake-bench-west', 'town-bench', '湖畔長椅', 52, 92, '在湖邊長椅看湖景', { x: 55, y: 97 }, 'up')
@@ -406,6 +413,7 @@ export const leisureSpots = [
   { id: 'shop', action: '去市集街逛逛', words: ['逛', '小吃'], minutes: [30, 50], outdoorOnly: true },
   { id: 'picnic', action: '在鏡湖邊野餐', words: ['野餐'], minutes: [40, 60], outdoorOnly: true },
   { id: 'stroll', action: '沿著鏡湖散步', words: ['湖邊'], minutes: [25, 40], outdoorOnly: true },
+  { id: 'row', action: '去鏡湖划船', words: ['划船'], minutes: [40, 70], outdoorOnly: true },
 ] as const
 
 export function createTownProject(projectId: string = crypto.randomUUID()): MapProject {

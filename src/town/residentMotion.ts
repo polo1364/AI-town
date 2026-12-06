@@ -180,3 +180,38 @@ export function idleFrameCrop(facing: ResidentFacing, imageWidth: number, imageH
   const width = imageWidth / 4
   return { x: WALK_FRAME_ROWS[facing] * width, y: 0, width, height: imageHeight }
 }
+
+/**
+ * 幾個人站在同一個位置（例如一起去看同一個攤位）時，畫面上左右排開，不會疊成一個人。
+ * 只排停下來的人；走路經過的不動。回傳往左右移幾個像素。
+ */
+export function crowdOffset(id: string, pose: ResidentPose, others: Iterable<[string, ResidentPose]>, visible: (id: string) => boolean, spacing: number) {
+  if (pose.walking) return 0
+  const crowd = [id]
+  for (const [otherId, other] of others) {
+    if (otherId === id || other.walking || other.sceneId !== pose.sceneId || !visible(otherId)) continue
+    if (Math.abs(other.position.x - pose.position.x) < 1.5 && Math.abs(other.position.y - pose.position.y) < 1.5) crowd.push(otherId)
+  }
+  if (crowd.length < 2) return 0
+  crowd.sort()
+  return (crowd.indexOf(id) - (crowd.length - 1) / 2) * spacing
+}
+
+export const isRowingAction = (action: string) => action.includes('划船')
+
+/**
+ * 划船的人在鏡湖上慢慢繞圈：回傳此刻船的位置（像素）和面向。
+ * 每個人從不同的地方出發，兩艘船不會疊在一起。
+ */
+export function rowingSpot(residentId: string, nowMs: number, lake: { x: number; y: number; rx: number; ry: number }, tile = 24) {
+  let seed = 0
+  for (const char of residentId) seed = (seed * 31 + char.charCodeAt(0)) % 997
+  const angle = (nowMs / 1000) * (Math.PI * 2 / 80) + (seed / 997) * Math.PI * 2
+  const centerX = (lake.x + 0.5) * tile
+  const centerY = (lake.y + 0.5) * tile
+  const x = centerX + Math.cos(angle) * lake.rx * tile * 0.5
+  // 船的底邊要在水裡：圓心往下一點、上下的幅度小一點。
+  const y = centerY + tile * 0.6 + Math.sin(angle) * lake.ry * tile * 0.35
+  const facing: ResidentFacing = -Math.sin(angle) < 0 ? 'left' : 'right'
+  return { x, y, facing }
+}

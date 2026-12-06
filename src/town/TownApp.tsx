@@ -22,6 +22,7 @@ import { personalityFor, traitTags } from '../simulation/personalities'
 import { setPersonaChoices } from './personas'
 import { residentColor, roleLabels } from './residentLabels'
 import { DigestLine, TownToday } from './TownToday'
+import { createMarker, LANDMARKS } from './textMarks'
 import { loadSetup, saveSetup, type GameSetup } from './gameSetup'
 import { NewGamePanel } from './NewGamePanel'
 import { EndingPanel } from './EndingPanel'
@@ -392,6 +393,11 @@ export default function TownApp() {
   const present = simulation.residents.filter(({ sceneId }) => sceneId === scene.id)
 
   const today = Math.floor(simulation.timeMinutes / 1440) + 1
+  const residentNames = simulation.residents.map(({ id, name }) => `${name}=${id}`).join('|')
+  const mark = useMemo(() => createMarker(
+    new Map(residentNames.split('|').map((pair) => pair.split('=') as [string, string]).map(([name, id]) => [name, id])),
+    [...project.scenes.map(({ name }) => name), ...LANDMARKS],
+  ), [residentNames, project.scenes])
   const selectDigest = (item: DigestItem) => { if (item.residentId) selectResident(item.residentId); else openBoard() }
   const sideContent = <>
     <div className="town-notebook-tabs" role="tablist" aria-label="小鎮手冊">
@@ -455,7 +461,7 @@ export default function TownApp() {
         </div>}
       </> : panel === 'journal' ? <>
         <p className="town-panel-intro">每個人做了什麼、心裡在想什麼。<small>點上面的名字只看那個人；點一則可以跟著他。</small></p>
-        <JournalPanel events={events} residents={simulation.residents} personalities={simulation.personalities} mindOf={(id) => residentMinds.mindOf(id)} lifeDay={residentMinds.lifeDayAt(simulation.timeMinutes)} onSelectResident={selectResident} />
+        <JournalPanel events={events} residents={simulation.residents} personalities={simulation.personalities} mindOf={(id) => residentMinds.mindOf(id)} lifeDay={residentMinds.lifeDayAt(simulation.timeMinutes)} onSelectResident={selectResident} mark={mark} />
       </> : <>
         <p className="town-panel-intro">推開門，是另一段生活。<small>每棟房屋都有獨立空間與家具。</small></p>
         <div className="house-list">{houses.map((room) => {
@@ -481,7 +487,7 @@ export default function TownApp() {
         })}</div>
       </>}
     </div>
-    {!wide && panel !== 'journal' && <div className="town-journal"><span className="town-kicker">小鎮正在發生<button className="town-journal-more" onClick={() => setPanel('journal')}>看完整日誌 ›</button></span>{todayDigest(events, today).slice(0, 3).map((item) => <DigestLine key={item.id} item={item} onSelect={selectDigest} />)}</div>}
+    {!wide && panel !== 'journal' && <div className="town-journal"><span className="town-kicker">小鎮正在發生<button className="town-journal-more" onClick={() => setPanel('journal')}>看完整日誌 ›</button></span>{todayDigest(events, today).slice(0, 3).map((item) => <DigestLine key={item.id} item={item} onSelect={selectDigest} mark={mark} />)}</div>}
   </>
 
   return <>
@@ -500,7 +506,7 @@ export default function TownApp() {
       </header>
       {saveState.status === 'error' && <div className="town-save-warning" role="alert"><span>佈置變更尚未儲存，請返回編輯器重試。</span><button onClick={() => setEditing(true)}>返回重試</button></div>}
       <div className="town-content" data-wide={wide || undefined}>
-        {wide && <TownToday events={events} day={today} weather={simulation.weather} incidents={activeIncidents(simulation)} residents={simulation.residents} onSelect={selectDigest} onOpenJournal={() => setPanel('journal')} />}
+        {wide && <TownToday events={events} day={today} weather={simulation.weather} incidents={activeIncidents(simulation)} residents={simulation.residents} mark={mark} onSelect={selectDigest} onOpenJournal={() => setPanel('journal')} />}
         <main className="town-world" ref={worldRef} tabIndex={-1}>
           {arrival && <div className="town-arrival" role="status"><span aria-hidden="true">✉</span><p><strong>新鄰居搬來了</strong>{arrival.text}</p><button onClick={() => { selectResident(arrival.id); setArrival(null) }}>去看看</button><button className="town-arrival-close" aria-label="關閉搬家通知" onClick={() => setArrival(null)}>×</button></div>}
           <div className="town-location"><div><span className="town-kicker">{scene.kind === 'outdoor' ? '街道上的日常' : '屋簷下的生活'}</span><h2>{scene.name}</h2></div>

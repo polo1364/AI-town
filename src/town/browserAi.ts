@@ -106,6 +106,8 @@ export function createBrowserTownApi(options: { storage?: Storage | null; verify
       store.keySource = 'browser'
       store.version += 1
       persist()
+      // 請瀏覽器把這個網站的資料當成要長期保存的，空間不夠時不要先清掉金鑰。
+      try { void globalThis.navigator?.storage?.persist?.().catch(() => false) } catch { /* 不支援就算了 */ }
       return reply(200, { ...snapshot(), warning: checked === 'ok' ? undefined : 'network' })
     }
     if (path === '/api/settings/key' && method === 'DELETE') {

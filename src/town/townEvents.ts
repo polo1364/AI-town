@@ -56,7 +56,7 @@ export function splitIcon(text: string, fallback: string): { icon: string; text:
   return match ? { icon: match[1], text: text.slice(match[0].length) } : { icon: fallback, text }
 }
 
-const leisureIcon = (text: string) => /山|風景/.test(text) ? '⛰️' : /釣魚/.test(text) ? '🎣' : /野餐/.test(text) ? '🧺' : /逛|小吃|市集/.test(text) ? '🛍️' : /散步|湖邊/.test(text) ? '🌊' : /躲雨/.test(text) ? '☂️' : '🌿'
+const leisureIcon = (text: string) => /划船/.test(text) ? '🚣' : /山|風景/.test(text) ? '⛰️' : /釣魚/.test(text) ? '🎣' : /野餐/.test(text) ? '🧺' : /逛|小吃|市集/.test(text) ? '🛍️' : /散步|湖邊/.test(text) ? '🌊' : /躲雨/.test(text) ? '☂️' : '🌿'
 const quoted = (text: string) => text.match(/：「(.+)」$/)?.[1]
 
 /**

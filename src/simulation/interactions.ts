@@ -484,15 +484,16 @@ function leisureImpulse(state: SocialState, resident: SocialResident, options: I
   if (!rainy) {
     for (const spot of leisureSpots) {
       // 起霧時看不到風景、也釣不到魚，只會在湖邊散步、逛市集。
-      if (weather === 'fog' && (spot.id === 'hike' || spot.id === 'fish' || spot.id === 'picnic')) continue
+      if (weather === 'fog' && (spot.id === 'hike' || spot.id === 'fish' || spot.id === 'picnic' || spot.id === 'row')) continue
       // 傍晚六點以後不會再上山、野餐或釣魚，只在湖邊散步、逛市集。
-      if (state.timeMinutes % 1440 >= 1080 && (spot.id === 'hike' || spot.id === 'fish' || spot.id === 'picnic')) continue
+      if (state.timeMinutes % 1440 >= 1080 && (spot.id === 'hike' || spot.id === 'fish' || spot.id === 'picnic' || spot.id === 'row')) continue
       const sunny = weather === 'sunny' ? 1.3 : 1
       const weight = spot.id === 'hike' ? (0.6 + 0.5 * traits.energy) * sunny
         : spot.id === 'fish' ? 0.9 - 0.2 * traits.energy
           : spot.id === 'shop' ? 0.8 + 0.4 * traits.social
             : spot.id === 'picnic' ? (0.6 + 0.3 * traits.social) * sunny
-              : 0.8
+              : spot.id === 'row' ? (0.5 + 0.4 * traits.energy) * sunny
+                : 0.8
       const [low, high] = spot.minutes
       weighted.push({
         stop: { sceneId: outdoorId, activity: 'visiting', action: spot.action, preferredActions: spot.words, durationMinutes: low + Math.floor(random(state) * (high - low + 1)) },

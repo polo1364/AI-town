@@ -7,12 +7,17 @@ import type { WalkGrid } from '../preview/navigation'
 import { activeSpeech } from '../simulation/interactions'
 import { aiDialogue } from './aiDialogue'
 import type { ResidentState } from '../simulation/townSimulation'
-import { advanceResidentPose, HALF_GRID_STEPS_PER_MINUTE, idleFrameCrop, sampleResidentMotion, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
+import { LAKE } from '../domain/townProject'
+import { advanceResidentPose, crowdOffset, isRowingAction, rowingSpot, HALF_GRID_STEPS_PER_MINUTE, IDLE_WALK_FRAME, idleFrameCrop, sampleResidentMotion, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 
 const walkAtlases = import.meta.glob('../assets/town-walk/npc-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const idleAtlases = import.meta.glob('../assets/town-walk/idle-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 
+/** 划船時露出來的上半身比例。 */
+const ROWING_BODY = 0.6
+
 type ResidentMotionSnapshot = { residents: ReadonlyMap<string, ResidentState>; clock: ResidentMotionClock }
+
 
 function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor, selected, scale, onSelect }: {
   resident: ResidentState; grid: WalkGrid; indoor: boolean
@@ -26,11 +31,16 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   const idleImage = useAssetImage(idleSource ?? getTownSprite(resident.spriteId))
   const groupRef = useRef<Konva.Group>(null)
   const spriteRef = useRef<Konva.Image>(null)
+  const boatRef = useRef<Konva.Image>(null)
+  const boatImage = useAssetImage(getTownSprite('town-rowboat'))
   const bubbleRef = useRef<Konva.Group>(null)
   const bubbleBoxRef = useRef<Konva.Rect>(null)
   const bubbleTailRef = useRef<Konva.Line>(null)
   const bubbleTextRef = useRef<Konva.Text>(null)
   const poseRef = useRef<ResidentPose | null>(poseCache.get(resident.id) ?? null)
+  const crowdRef = useRef(0)
+  // 划船的時鐘：小鎮暫停時船也停下來，加速時划得比較快。
+  const rowClock = useRef({ ms: 0, at: 0 })
   const initialFacing = useRef(resident.facing)
   const initialCrop = useMemo(() => image && atlasSource ? walkFrameCrop(initialFacing.current, 1, image.width, image.height) : undefined, [image, atlasSource])
   const initialPosition = useRef({ x: resident.position.x * 12 + 6, y: resident.position.y * 12 + 12 })
@@ -57,12 +67,42 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       const previous = poseRef.current
       poseRef.current = pose
       poseCache.set(currentResident.id, pose)
-      if (previous && previous.position.x === pose.position.x && previous.position.y === pose.position.y
+      // 在鏡湖划船：人坐在船上，繞著湖慢慢划。
+      const rowing = !indoor && !pose.walking && !currentResident.path.length && isRowingAction(currentResident.currentAction)
+      const stoppedRowing = !rowing && Boolean(group.getAttr('rowing'))
+      if (rowing || stoppedRowing) {
+        group.setAttr('rowing', rowing)
+        boatRef.current?.visible(rowing)
+        // 坐在船艙裡只看得到上半身。
+        spriteRef.current?.y(rowing ? -height * 0.42 : -height)
+        spriteRef.current?.height(rowing ? height * ROWING_BODY : height)
+      }
+      if (rowing) {
+        const clock = rowClock.current
+        if (clock.at && currentClock.running) clock.ms += Math.min(250, now - clock.at) * Math.max(1, currentClock.speed)
+        clock.at = now
+        const spot = rowingSpot(currentResident.id, clock.ms, LAKE)
+        group.position({ x: spot.x, y: spot.y })
+        boatRef.current?.scaleX(spot.facing === 'left' ? -1 : 1)
+        const crop = idleImage && idleSource ? idleFrameCrop(spot.facing, idleImage.width, idleImage.height)
+          : image && atlasSource ? walkFrameCrop(spot.facing, IDLE_WALK_FRAME, image.width, image.height) : null
+        if (crop) {
+          spriteRef.current?.image(idleImage && idleSource ? idleImage : image)
+          spriteRef.current?.crop({ ...crop, height: crop.height * ROWING_BODY })
+        }
+        group.setAttrs({ residentId: currentResident.id, motionSceneId: pose.sceneId, motionPose: 'rowing', motionWalking: false })
+        return true
+      }
+      // 和別人站在同一格時往旁邊挪一點（慢慢滑過去，不會突然跳）。
+      const crowdTarget = crowdOffset(currentResident.id, pose, poseCache, (id) => motionSnapshot.current.residents.has(id), width * 0.8)
+      const crowdBefore = crowdRef.current
+      crowdRef.current = Math.abs(crowdTarget - crowdBefore) < 0.3 ? crowdTarget : crowdBefore + (crowdTarget - crowdBefore) * 0.18
+      if (previous && crowdRef.current === crowdBefore && !stoppedRowing && previous.position.x === pose.position.x && previous.position.y === pose.position.y
         && previous.frame === pose.frame && previous.facing === pose.facing && previous.walking === pose.walking
         && group.getAttr('motionPaused') === !currentClock.running
         && group.getAttr('motionAtlasReady') === Boolean(image && atlasSource)
         && group.getAttr('motionIdleReady') === Boolean(idleImage && idleSource)) return bubbleChanged
-      group.position({ x: pose.position.x * 12 + 6, y: pose.position.y * 12 + 12 })
+      group.position({ x: pose.position.x * 12 + 6 + crowdRef.current, y: pose.position.y * 12 + 12 })
       group.setAttrs({
         residentId: currentResident.id, motionSceneId: pose.sceneId,
         motionFacing: pose.facing, motionFrame: pose.frame,
@@ -113,7 +153,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     const animation = new Konva.Animation(paint, group.getLayer())
     animation.start()
     return () => { animation.stop() }
-  }, [image, atlasSource, idleImage, idleSource, width, height, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift])
+  }, [image, atlasSource, idleImage, idleSource, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift])
 
   const hit = Math.max(width, 44 / scale)
   const labelFontSize = Math.max(12, 11 / scale)
@@ -123,6 +163,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     <Circle radius={height * 0.2} scaleY={0.3} fill="#4d593a" opacity={0.2} listening={false} />
     {selected && <Circle radius={height * 0.28} scaleY={0.35} stroke="#fff1b8" strokeWidth={3} listening={false} />}
     <Rect x={-hit / 2} y={-Math.max(height, hit)} width={hit} height={Math.max(height, hit)} fill="#ffffff" opacity={0.001} />
+    {boatImage && <KonvaImage ref={boatRef} visible={false} x={0} y={-height * 0.45} offsetX={width * 0.85} width={width * 1.7} height={width * 1.7 * boatImage.height / boatImage.width} image={boatImage} listening={false} name="resident-boat" />}
     {image && <KonvaImage ref={spriteRef} x={-width / 2} y={-height} width={width} height={height} image={image} crop={initialCrop} listening={false} />}
     <Group ref={bubbleRef} visible={false} listening={false} name="resident-speech">
       <Line ref={bubbleTailRef} closed fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} lineJoin="round" />

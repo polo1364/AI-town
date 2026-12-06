@@ -41,6 +41,21 @@ describe('AI settings (top-right panel)', () => {
     expect(settings.snapshot().keySource).toBe('none')
   })
 
+  it('keeps a backup of the key outside the project, so a rebuilt project folder still has it', async () => {
+    const backup = join(root, 'home-backup')
+    await settingsFor({ keyBackupDir: backup }).saveKey(KEY)
+    expect(readFileSync(join(backup, '.env.local'), 'utf8')).toContain(`ANTHROPIC_API_KEY=${KEY}`)
+    // 專案資料夾重建：.env.local 不見了，下次開啟時從備份找回來，也補回專案裡。
+    rmSync(join(root, '.env.local'))
+    const reopened = settingsFor({ keyBackupDir: backup })
+    expect(reopened.snapshot()).toMatchObject({ configured: true, keySource: 'file' })
+    expect(readFileSync(join(root, '.env.local'), 'utf8')).toContain(`ANTHROPIC_API_KEY=${KEY}`)
+    // 清掉金鑰時備份也一起清掉。
+    reopened.clearKey()
+    expect(readFileSync(join(backup, '.env.local'), 'utf8')).not.toContain('ANTHROPIC_API_KEY')
+    expect(settingsFor({ keyBackupDir: backup }).snapshot()).toMatchObject({ configured: false })
+  })
+
   it('refuses keys that look wrong or that Anthropic rejects, and warns when it cannot check', async () => {
     const rejected = settingsFor({ verify: async () => 'auth' })
     expect(await rejected.saveKey('hello')).toEqual({ ok: false, reason: 'format' })

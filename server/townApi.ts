@@ -17,6 +17,8 @@ export interface TownApiOptions {
   env: Env
   /** 系統環境變數本身（不含 .env.local），用來分辨金鑰從哪裡來。 */
   processEnv?: Env
+  /** 金鑰備份的資料夾；不給就用 ~/.ai-town，給 null 表示不備份（測試用）。 */
+  keyBackupDir?: string | null
 }
 
 export function createTownApi(options: TownApiOptions) {
@@ -26,6 +28,8 @@ export function createTownApi(options: TownApiOptions) {
   // 右上角「AI 設定」：網頁貼上的金鑰存在 .env.local；模型、花費上限與用量存在 .town-ai.local.json。
   const settings = createAiSettings({
     root: options.root, enabled,
+    // 金鑰在使用者資料夾也存一份：專案資料夾重建後不用再貼一次。
+    keyBackupDir: options.keyBackupDir === undefined ? join(homedir(), '.ai-town') : options.keyBackupDir ?? undefined,
     envApiKey: processEnv.ANTHROPIC_API_KEY || undefined,
     authToken: env.ANTHROPIC_AUTH_TOKEN || undefined,
     hasLogin: Boolean(env.ANTHROPIC_PROFILE || existsSync(join(homedir(), '.config', 'anthropic'))),

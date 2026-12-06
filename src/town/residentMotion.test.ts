@@ -3,7 +3,7 @@ import type { WalkGrid } from '../preview/navigation'
 import type { ResidentState } from '../simulation/townSimulation'
 import { createTownSimulation, tickTownSimulation } from '../simulation/townSimulation'
 import { createTownProject } from '../domain/townProject'
-import { advanceResidentPose, idleFrameCrop, IDLE_WALK_FRAME, sampleResidentMotion, sampleResidentRoute, steadyFacing, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
+import { advanceResidentPose, crowdOffset, idleFrameCrop, IDLE_WALK_FRAME, sampleResidentMotion, sampleResidentRoute, steadyFacing, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 
 const resident = (overrides: Partial<ResidentState> = {}): ResidentState => ({
   id: 'lin', name: '小琳', role: 'coffee', spriteId: 'npc-lin', homeSceneId: 'home-river',
@@ -216,5 +216,17 @@ describe('smooth walking', () => {
     expect(steadyFacing('right', ['right', 'down', 'down'], 'right')).toBe('right')
     expect(steadyFacing('right', ['down', 'down'], 'right')).toBe('down')
     expect(steadyFacing('up', undefined, 'left')).toBe('left')
+  })
+})
+
+describe('crowded residents', () => {
+  const pose = (x: number, y: number, walking = false) => ({ sceneId: 'town', position: { x, y }, facing: 'down' as const, frame: 1, walking, distance: 0 }) as ResidentPose
+  it('spreads residents standing on the same spot side by side, and leaves walkers alone', () => {
+    const poses = new Map<string, ResidentPose>([['an', pose(10, 10)], ['lin', pose(10, 10)], ['yu', pose(10.5, 10)], ['chen', pose(10, 10, true)], ['far', pose(20, 10)]])
+    const offsets = ['an', 'lin', 'yu'].map((id) => crowdOffset(id, poses.get(id)!, poses, () => true, 20))
+    expect(offsets).toEqual([-20, 0, 20])
+    expect(crowdOffset('chen', poses.get('chen')!, poses, () => true, 20)).toBe(0)
+    expect(crowdOffset('far', poses.get('far')!, poses, () => true, 20)).toBe(0)
+    expect(crowdOffset('an', poses.get('an')!, poses, (id) => id === 'an', 20)).toBe(0)
   })
 })
