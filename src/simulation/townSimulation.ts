@@ -870,14 +870,19 @@ function nextPortal(project: MapProject, resident: ResidentState, targetSceneId:
   return null
 }
 
-function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineStop): { destination: Destination; path: HalfGridPoint[] } | null {
+/** 一次只能一個人用的家具（床躺一個人、沙發坐一個人）；別人已經在用或正走過去，就換別的地方。 */
+const SINGLE_USE = new Set(['town-bed', 'town-couch'])
+
+function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineStop, others: readonly ResidentState[] = []): { destination: Destination; path: HalfGridPoint[] } | null {
   const grid = walkGrid(scene)
   const interactions = scene.objects.filter((object) => object.visible && object.interaction)
   const rank = (object: MapObject) => {
     const match = stop.preferredActions.findIndex((word) => object.interaction!.action.includes(word))
     return match < 0 ? stop.preferredActions.length : match
   }
-  interactions.sort((left, right) => rank(left) - rank(right) || left.id.localeCompare(right.id))
+  const taken = (object: MapObject) => SINGLE_USE.has(object.assetId) && others.some((other) => other.id !== resident.id && other.sceneId === scene.id
+    && ((other.destination?.kind === 'activity' && other.destination.objectId === object.id) || samePoint(other.position, object.interaction!.standAt)))
+  interactions.sort((left, right) => Number(taken(left)) - Number(taken(right)) || rank(left) - rank(right) || left.id.localeCompare(right.id))
   for (const object of interactions) {
     const interaction = object.interaction!
     const path = findPath(grid, resident.position, interaction.standAt).path
@@ -1019,7 +1024,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   }
   if (!resident.destination) {
     if (now < resident.retryAtMinutes) return
-    const route = scene.id === stop.sceneId ? activityRoute(scene, resident, stop) : nextPortal(project, resident, stop.sceneId)
+    const route = scene.id === stop.sceneId ? activityRoute(scene, resident, stop, town.residents) : nextPortal(project, resident, stop.sceneId)
     if (!route) {
       waitSafely(resident, now, '目前沒有可通行路線，稍後再試')
       return

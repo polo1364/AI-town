@@ -151,7 +151,7 @@ describe('預設主題的規則（沒開 AI 也看得出來）', () => {
   })
 
   it('為主題跑腿會記在每個人頭上（評冠軍用）', () => {
-    const state = run('lostcat', 2)
+    const state = run('lostcat', 3)
     const progress = state.themeProgress ?? {}
     const perResident = Object.entries(progress).filter(([key]) => key.startsWith('errand:')).reduce((sum, [, value]) => sum + value, 0)
     expect(progress.errands ?? 0).toBeGreaterThan(5)

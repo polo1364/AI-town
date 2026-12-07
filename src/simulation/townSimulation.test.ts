@@ -59,6 +59,25 @@ function runUntil(state: TownSimulationState, project: MapProject, predicate: (s
 }
 
 describe('autonomous town residents', () => {
+  it('住在一起的人不會擠在同一張床上：一個睡床，其他人睡沙發或別處', () => {
+    const project = createTownProject('shared-bed')
+    let state = createTownSimulation(project, { seed: 7, minutesPerSecond: 1 })
+    const beds = new Map(project.scenes.flatMap((scene) => scene.objects.filter((object) => object.assetId === 'town-bed' && object.interaction).map((object) => [`${scene.id}:${object.interaction!.standAt.x},${object.interaction!.standAt.y}`, object.id])))
+    let checked = 0
+    for (let minute = 0; minute < 1440 * 2; minute += 1) {
+      state = tickTownSimulation(state, project, 1)
+      if (minute % 30) continue
+      const sleepers = new Map<string, string[]>()
+      for (const resident of state.residents) {
+        const key = `${resident.sceneId}:${resident.position.x},${resident.position.y}`
+        if (resident.activity !== 'walking' && beds.has(key)) sleepers.set(key, [...sleepers.get(key) ?? [], resident.id])
+      }
+      for (const [bed, ids] of sleepers) expect(ids, `${bed} 第 ${minute} 分`).toHaveLength(1)
+      checked += sleepers.size
+    }
+    expect(checked).toBeGreaterThan(20)
+  })
+
   it('starts at 08:00 with seven distinct residents (six plus the mayor) and independently chosen places and activities', () => {
     const project = fixtureTown()
     const initial = createTownSimulation(project)
