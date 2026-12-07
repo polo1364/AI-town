@@ -57,6 +57,8 @@ export interface ThoughtContext {
   rival?: string
   /** 最近聽到的一則消息。 */
   news?: string
+  /** 這場主題讓人常想到的事。 */
+  themeThoughts?: readonly string[]
 }
 
 /** key 是句型：同一種句型換了名字、地點，key 還是一樣。 */
@@ -263,6 +265,8 @@ export function thoughtCandidates(context: ThoughtContext): Thought[] {
   }
   if (context.rival) add('rival', 1, high(traits.warmth) ? [`跟${context.rival}是不是該好好談一談？`, `${context.rival}其實也沒那麼壞吧。`] : [`希望今天別遇到${context.rival}。`, `想到${context.rival}就頭痛。`])
   if (context.news) add('news', 2, [`${context.news}……這件事一直在腦子裡轉。`, `${context.news}，大家都知道了嗎？`])
+  // 這場的主題一直在大家心上。
+  if (context.themeThoughts?.length) add('theme', 3, context.themeThoughts)
   byNature(traits, add)
   context.own.forEach((text, index) => thoughts.push({ text, weight: 2, key: `own#${index}` }))
   return thoughts

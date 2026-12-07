@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
 import { ENDING_MINUTE, endingDue, townEnding, townMetrics, type TownMetrics } from './endings'
-import { isVillain, NEUTRAL_TRAITS, ORIGINAL_PERSONALITIES, PERSONALITIES, personalityFor, randomPersonalities, isPersonalityId, traitTags, uniquePersonalities } from './personalities'
+import { isVillain, NEUTRAL_TRAITS, ORIGINAL_PERSONALITIES, PERSONALITIES, PERSONALITY_GROUPS, personalityFor, randomPersonalities, isPersonalityId, traitTags, uniquePersonalities } from './personalities'
 import { newcomerDefinitions, residentDefinitions } from './residents'
 import { createTownSimulation, stayMinutes, tickTownSimulation } from './townSimulation'
 
@@ -17,7 +17,7 @@ function runDay(personalities?: Record<string, string>) {
 
 describe('personality database', () => {
   it('has many distinct, well-formed personalities', () => {
-    expect(PERSONALITIES.length).toBeGreaterThanOrEqual(40)
+    expect(PERSONALITIES.length).toBeGreaterThanOrEqual(120)
     expect(new Set(PERSONALITIES.map(({ id }) => id)).size).toBe(PERSONALITIES.length)
     for (const personality of PERSONALITIES) {
       expect(personality.persona.length).toBeLessThanOrEqual(40)
@@ -26,6 +26,14 @@ describe('personality database', () => {
       for (const value of Object.values(personality.traits)) expect(Math.abs(value)).toBeLessThanOrEqual(2)
     }
     for (const id of ids) expect(ORIGINAL_PERSONALITIES[id], id).toBeDefined()
+  })
+
+  it('puts every personality in exactly one menu group', () => {
+    const grouped = PERSONALITY_GROUPS.flatMap(({ ids }) => ids)
+    expect(new Set(grouped).size).toBe(grouped.length)
+    expect([...grouped].sort()).toEqual(PERSONALITIES.map(({ id }) => id).sort())
+    const villains = PERSONALITY_GROUPS.find(({ label }) => label.includes('壞心眼'))!.ids
+    expect([...villains].sort()).toEqual(PERSONALITIES.filter(isVillain).map(({ id }) => id).sort())
   })
 
   it('randomizes everyone with different personalities and falls back to the original', () => {

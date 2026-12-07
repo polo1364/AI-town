@@ -1,8 +1,9 @@
 import type { MapProject } from '../domain/mapProject'
-import { befriend, countStat, friendshipOf, logJournal, random, type ImpulseStop } from './interactions'
+import { befriend, bumpTheme, countStat, friendshipOf, logJournal, random, type ImpulseStop } from './interactions'
 import { createNews } from './news'
 import { maliceOf } from './personalities'
 import { MAYOR_ID } from './residents'
+import { themeRules } from './themes'
 import type { ResidentState, TownSimulationState } from './townSimulation'
 import { weatherInfo } from './weather'
 
@@ -91,10 +92,11 @@ export function serviceIncidents(state: TownSimulationState, project: MapProject
   state.nextIncidentCheck = Math.floor(now / INCIDENT_CHECK_MINUTES + 1) * INCIDENT_CHECK_MINUTES
   if (!dayTime(now) || state.incidents.some(({ status }) => status !== 'resolved')) return
   const storm = state.weather === 'storm'
-  if (roll(state) >= INCIDENT_CHANCE * (storm ? 2.5 : 1)) return
+  if (roll(state) >= INCIDENT_CHANCE * (storm ? 2.5 : 1) * (themeRules(state.theme)?.incidents ?? 1)) return
   const incident = createIncident(state, project, outdoorId, storm)
   if (!incident) return
   state.incidents = [...state.incidents, incident].slice(-INCIDENT_LIMIT)
+  if (TRACKED_CASES.has(incident.kind)) bumpTheme(state, 'cases')
   report(state, incident, outdoorId)
 }
 
@@ -107,11 +109,13 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
   const id = (state.incidentSeq ?? 0) + 1
   const base = { id, reportedAt: state.timeMinutes, status: 'reported' as const }
   const options: Array<{ weight: number; make: () => Incident | null }> = []
+  // 失竊案主題：偷東西、惡作劇、掉東西的事比較常發生。
+  const theft = themeRules(state.theme)?.theft ?? 1
   // 鎮上壞心眼的人（反派性格）：會偷東西、惡作劇。沒有反派時不多擲骰子，原本的事件順序不變。
   const villains = people.filter((resident) => maliceOf(state.traits?.[resident.id]) > 0)
   if (police) {
     // 店裡的東西被偷了。
-    options.push({ weight: 1, make: () => {
+    options.push({ weight: theft, make: () => {
       const worker = pickOne(state, people.filter((resident) => resident.activity === 'working' && shopNames[resident.sceneId]))
       if (!worker) return null
       const thing = pickOne(state, stolenThings)
@@ -123,7 +127,7 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
         ...(culprit ? { culpritId: culprit.id } : {}) }
     } })
     // 壞心眼的人惡作劇。
-    if (villains.length) options.push({ weight: Math.min(2, 0.8 * villains.length), make: () => {
+    if (villains.length) options.push({ weight: Math.min(2, 0.8 * villains.length) * theft, make: () => {
       const culprit = pickOne(state, villains)
       const victim = pickOne(state, people.filter((resident) => resident.id !== culprit.id && resident.phase === 'day'))
       if (!victim) return null
@@ -133,7 +137,7 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
         stop: { sceneId: victim.sceneId, activity: 'working', action: prank.action(victim.name), preferredActions: ['欣賞', '休息', '咖啡', '閱讀'], durationMinutes: 30, keepAction: true } }
     } })
     // 有人弄丟了東西。
-    options.push({ weight: 0.7, make: () => {
+    options.push({ weight: 0.7 * theft, make: () => {
       const owner = pickOne(state, people.filter(({ phase }) => phase === 'day'))
       if (!owner) return null
       const thing = pickOne(state, lostThings)
@@ -286,7 +290,8 @@ function resolve(state: TownSimulationState, incident: Incident, handled: boolea
     for (const victimId of incident.victimIds) befriend(state, victimId, responder.id, 8)
     if (incident.kind === 'dispute' && incident.victimIds.length === 2) befriend(state, incident.victimIds[0], incident.victimIds[1], 10)
     countIncident(state, responder.id)
-    if (culprit) caught(state, incident, culprit, responder)
+    if (TRACKED_CASES.has(incident.kind)) bumpTheme(state, 'solved')
+    if (culprit) { caught(state, incident, culprit, responder); bumpTheme(state, 'caught') }
   }
   for (const victimId of incident.victimIds) {
     const victim = onDuty(state, victimId)
@@ -315,6 +320,9 @@ function caught(state: TownSimulationState, incident: Incident, culprit: Residen
   createNews(state, { text: `${culprit.name}${incident.kind === 'theft' ? '偷東西' : '惡作劇'}被${responder.name}抓到了`, origin: responder.id, tellIds: [responder.id, ...incident.victimIds], aboutId: culprit.id })
   if (!culprit.interaction) culprit.speech = { text: pickOne(state, ['我、我只是開個玩笑嘛……', '哼，算你厲害。', '下次不會被抓到的。']), from: state.timeMinutes, until: state.timeMinutes + 8 }
 }
+
+/** 失竊案主題算進「案子」的事件。 */
+const TRACKED_CASES: ReadonlySet<IncidentKind> = new Set(['theft', 'prank', 'lost'])
 
 function countIncident(state: TownSimulationState, responderId: string) {
   state.incidentsHandled = { ...state.incidentsHandled, [responderId]: (state.incidentsHandled?.[responderId] ?? 0) + 1 }

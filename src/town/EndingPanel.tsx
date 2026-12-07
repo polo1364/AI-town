@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getTownSprite } from '../assets/manifest'
-import { townEnding, townMetrics } from '../simulation/endings'
+import { themeOutcome, townEnding, townMetrics } from '../simulation/endings'
 import { personalityFor } from '../simulation/personalities'
 import type { TownSimulationState } from '../simulation/townSimulation'
 
@@ -11,6 +11,7 @@ export function EndingPanel({ simulation, onContinue, onNewGame }: { simulation:
   // 結局只在打開的那一刻算一次。
   const [metrics] = useState(() => townMetrics(simulation))
   const ending = townEnding(metrics, nameOf)
+  const [outcome] = useState(() => themeOutcome(simulation, metrics, nameOf))
   const dialogRef = useRef<HTMLElement>(null)
   useEffect(() => { dialogRef.current?.querySelector<HTMLButtonElement>('.ending-new-game')?.focus() }, [])
 
@@ -31,6 +32,7 @@ export function EndingPanel({ simulation, onContinue, onNewGame }: { simulation:
       <small className="town-kicker">第 {metrics.days} 天 · 小鎮的結局</small>
       <h2 id="ending-title">{ending.title}</h2>
       <p className="ending-text">{ending.text}</p>
+      {outcome && simulation.theme && <div className="ending-theme" data-theme={simulation.theme.id}><small>{simulation.theme.emoji} 這場的主題：{simulation.theme.name}</small><strong><span aria-hidden="true">{outcome.emoji}</span> {outcome.title}</strong><p>{outcome.text}</p></div>}
       <dl className="ending-stats">
         <div><dt>聊天</dt><dd>{metrics.chats}</dd></div>
         <div><dt>吵架</dt><dd>{metrics.quarrels}</dd></div>

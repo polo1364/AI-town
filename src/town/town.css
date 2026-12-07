@@ -411,9 +411,14 @@
 .new-game-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-bottom: 1px solid #e5dcbd; background: #f3ecd6; }
 .new-game-tools > button { min-height: 40px; padding: 8px 14px; border: 1px solid #d0c5a3; background: #fffbef; color: #7d6a45; font-size: 13px; box-shadow: 0 2px 0 #e2d7ba; }
 .new-game-tools > .new-game-random-all { border-color: #c49a63; background: linear-gradient(180deg, #fff5dc, #f6e2b8); color: #8a5a2b; font-weight: 600; }
+.ending-theme { display: grid; gap: 4px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid #e0c48f; border-left: 4px solid #c49a63; background: #fff6e2; text-align: left; }
+.ending-theme small { color: #9b7a4a; font-size: 11px; }
+.ending-theme strong { color: #7a4f22; font-size: 16px; }
+.ending-theme p { margin: 0; color: #6f5f42; font-size: 13px; line-height: 1.6; }
 .new-game-theme { display: grid; gap: 8px; padding: 12px 20px; border-bottom: 1px solid #e5dcbd; background: #fbf6e6; }
-.new-game-theme-options { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.new-game-theme-options > span { margin-right: 4px; color: #8c8363; font-size: 12px; }
+.new-game-theme-options { display: grid; gap: 5px; max-height: 210px; overflow: auto; }
+.new-game-theme-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.new-game-theme-row > span { flex: none; width: 64px; color: #8c8363; font-size: 12px; }
 .new-game-theme-options button { min-height: 36px; padding: 6px 10px; border: 1px solid #d0c5a3; background: #fffbef; color: #8b7952; font-size: 12px; }
 .new-game-theme-options button[aria-checked='true'] { border-color: #c49a63; background: #f6e2b8; color: #8a5a2b; font-weight: 600; }
 .new-game-theme input { min-height: 38px; padding: 6px 10px; border: 1px solid #d0c5a3; background: #fffef8; color: #5f5638; font-size: 14px; }
@@ -453,6 +458,8 @@
   .new-game-panel > header, .new-game-tools, .new-game-theme, .new-game-list, .new-game-panel > footer { padding-inline: 13px; }
   .new-game-list ul { grid-template-columns: minmax(0, 1fr); }
   .new-game-length { margin-left: 0; }
+  .new-game-theme-row > span { flex-basis: 100%; width: auto; }
+  .new-game-theme-options { max-height: 180px; }
   .new-game-panel > footer { flex-wrap: wrap; }
   .new-game-panel > footer small { flex-basis: 100%; }
   .new-game-panel > footer button { flex: 1; }

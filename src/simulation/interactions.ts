@@ -3,6 +3,7 @@ import { apartmentFloors, apartmentUnits, leisureSpots } from '../domain/townPro
 import { createNews, newsKnownBy, newsTextAt, shareNews, type NewsItem } from './news'
 import { maliceOf, NEUTRAL_TRAITS, personalityFor, type Traits } from './personalities'
 import { isRainy, type WeatherKind } from './weather'
+import { themeRules } from './themes'
 import { newcomerOf, type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop } from './residents'
 
 /**
@@ -80,6 +81,16 @@ export interface SocialState {
   /** 開了天氣以後才有天氣和南邊的休閒活動（測試預設關閉，原本的亂數順序不變）。 */
   weatherEnabled?: boolean
   weather?: WeatherKind
+  /** 這場的主題（預設主題會調整聊天、交情、臨時起意和話題）。 */
+  theme?: { id: string }
+  /** 跟主題有關的事發生了幾次（結局評主題用）：talks 聊到主題、errands 為主題跑腿、cases 失竊類事件、solved 破案、caught 抓到犯人、errand:<居民 id> 每個人各跑了幾趟。 */
+  themeProgress?: Record<string, number>
+}
+
+/** 記一次跟主題有關的事。 */
+export function bumpTheme(state: Pick<SocialState, 'theme' | 'themeProgress'>, key: string) {
+  if (!state.theme) return
+  state.themeProgress = { ...state.themeProgress, [key]: (state.themeProgress?.[key] ?? 0) + 1 }
 }
 
 export const DEFAULT_SEED = 20261204
@@ -121,7 +132,7 @@ export function quarrelChance(state: SocialState, a: string, b: string): number 
   const both = ta > 0 && tb > 0 ? 0.1 : 0
   const cold = friendshipOf(state, a, b) < 30 ? 0.06 : 0
   const calm = Math.max(0, -Math.min(ta, tb)) * 0.04
-  return Math.min(0.55, Math.max(0, 0.08 * heat + 0.05 * spite + both + cold - calm))
+  return Math.min(0.55, Math.max(0, (0.08 * heat + 0.05 * spite + both + cold - calm) * (themeRules(state.theme)?.quarrel ?? 1)))
 }
 
 /** 壞心眼的人編的謠言：「（某人）＿＿＿」。 */
@@ -262,6 +273,13 @@ function timeTopics(hour: number): Topic[] {
 
 /** 依時段、地點、職業與交情挑一個話題；回傳的 first 是先開口的人。 */
 export function chooseTopic(state: SocialState, a: SocialResident, b: SocialResident): { topic: Topic; first: SocialResident; second: SocialResident } {
+  // 這場有主題的話，常會聊到它（沒有主題時不多擲骰子，原本的聊天順序不變）。
+  const rules = themeRules(state.theme)
+  if (rules?.topics?.length && random(state) < (rules.topicChance ?? 0.3)) {
+    bumpTheme(state, 'talks')
+    const topic = pick(state, rules.topics)
+    return { topic: { label: topic.label, lines: [topic.lines[0], topic.lines[1]] }, first: a, second: b }
+  }
   const hour = Math.floor(state.timeMinutes / 60) % 24
   const options: Array<{ topic: Topic; first: SocialResident; second: SocialResident }> = []
   const add = (topic: Topic, first = a, second = b) => options.push({ topic, first, second })
@@ -415,7 +433,7 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
   } else {
     // 親切的人聊起天來，交情長得比較快；冷淡的人比較慢。
     const warmth = 1 + 0.12 * (traitsOf(state, a.id).warmth + traitsOf(state, b.id).warmth)
-    befriend(state, a.id, b.id, Math.max(1, Math.round((3 + Math.floor(mood * 4)) * warmth)))
+    befriend(state, a.id, b.id, Math.max(1, Math.round((3 + Math.floor(mood * 4)) * warmth * (themeRules(state.theme)?.warmth ?? 1))))
     countStat(state, a.id, 'chats'); countStat(state, b.id, 'chats')
   }
   state.pairCooldowns = { ...state.pairCooldowns, [pairKey(a.id, b.id)]: now + CHAT_COOLDOWN }
@@ -508,7 +526,7 @@ export function startInteractions(state: SocialState, residents: SocialResident[
       // 特地來找對方的話，碰面時多半會停下來聊。
       // 兩個人越外向越常停下來聊；內向的人多半只點個頭。
       // 下雨天在外面大家都急著躲雨，比較少停下來。
-      const outgoing = socialFactor(state, a.id) * socialFactor(state, b.id) * (a.sceneId === outdoorId && isRainy(state.weather) ? 0.35 : 1)
+      const outgoing = socialFactor(state, a.id) * socialFactor(state, b.id) * (a.sceneId === outdoorId && isRainy(state.weather) ? 0.35 : 1) * (themeRules(state.theme)?.chat ?? 1)
       const chatChance = (seeking ? 0.3 : (passing ? 0.05 : 0.02) * (0.5 + friendship / 100)) * outgoing
       if (roll < chatChance) { startChat(state, a, b, now, residents); busy.add(a.id).add(b.id) }
       else if (passing && a.sceneId === outdoorId && roll < chatChance + 0.08 * Math.sqrt(outgoing)) { startGreeting(state, a, b, now); busy.add(a.id).add(b.id) }
@@ -534,6 +552,18 @@ export function rollImpulse(state: SocialState, resident: SocialResident, reside
   const impulseChance = Math.min(0.8, Math.max(0.05, IMPULSE_CHANCE * (1 + 0.3 * traits.energy - 0.2 * traits.homebody)))
   if (random(state) >= impulseChance) return null
   countStat(state, resident.id, 'impulses')
+  // 這場的主題：有機會去做跟主題有關的事（例如去雜貨鋪捧場、到廣場幫忙布置祭典）。
+  const errand = themeRules(state.theme)?.errand
+  const errandScene = errand?.sceneId === 'outdoor' ? outdoorId : errand?.sceneId
+  if (errand && errandScene && sceneIds.has(errandScene) && !errand.skipRoles?.includes(resident.role) && resident.sceneId !== errandScene
+    && (errand.untilDay === undefined || Math.floor(state.timeMinutes / 1440) < errand.untilDay)
+    && !(errandScene === outdoorId && isRainy(state.weather)) && random(state) < errand.chance) {
+    bumpTheme(state, 'errands')
+    bumpTheme(state, `errand:${resident.id}`)
+    logJournal(state, [resident.id], `${resident.name}${errand.journal}`, 'impulse')
+    const words = errand.sceneId === 'outdoor' ? sceneActions['town-square'] : sceneActions[errandScene] ?? ['休息']
+    return { sceneId: errandScene, activity: 'visiting', action: errand.action, preferredActions: words, durationMinutes: 20 + Math.floor(random(state) * 15), keepAction: true }
+  }
   const friends = residents
     .filter((other) => other.id !== resident.id && other.sceneId !== resident.sceneId && other.sceneId !== outdoorId
       && (other.activity === 'working' || other.activity === 'visiting') && sceneIds.has(other.sceneId)

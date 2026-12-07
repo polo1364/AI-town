@@ -10,7 +10,7 @@ import { personalityFor, traitsFrom, type Traits } from './personalities'
 import { isRainy, weatherAt, weatherInfo, type WeatherKind } from './weather'
 import { serviceIncidents, type Incident } from './incidents'
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, newsKnownBy, newsTextAt, type NewsItem } from './news'
-import type { TownTheme } from './themes'
+import { themedWeather, themeThoughtsFor, type TownTheme } from './themes'
 import { describeExperience, PATTERN_MEMORY, pickThought, THOUGHT_MEMORY, type Experience } from './thoughts'
 import {
   cleanThought, dayOf, validatePlan, validateStop,
@@ -126,6 +126,8 @@ export interface TownSimulationState {
   gameDays?: number | null
   /** 這場遊戲的主題（開新遊戲時選的）；沒有就是平常的日子。 */
   theme?: TownTheme
+  /** 跟主題有關的事發生了幾次（結局評主題用）。 */
+  themeProgress?: Record<string, number>
   /** 開了以後有天氣變化與南邊的休閒活動。 */
   weatherEnabled?: boolean
   weatherSeed?: number
@@ -289,7 +291,7 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
     ...(options.personalities ? personalityState(options.personalities) : {}),
     gameDays: options.gameDays ?? null,
     ...(options.incidents ? { incidentsEnabled: true, incidentRngState: (seed ^ 0x27d4eb2f) >>> 0, incidents: [], incidentSeq: 0, nextIncidentCheck: 0, incidentsHandled: {} } : {}),
-    ...(options.weather ? { weatherEnabled: true, weatherSeed: (seed ^ 0x5bd1e995) >>> 0, weather: weatherAt((seed ^ 0x5bd1e995) >>> 0, timeMinutes) } : {}),
+    ...(options.weather ? { weatherEnabled: true, weatherSeed: (seed ^ 0x5bd1e995) >>> 0, weather: themedWeather(options.theme ?? undefined, timeMinutes, weatherAt((seed ^ 0x5bd1e995) >>> 0, timeMinutes)) } : {}),
     ...(options.theme ? { theme: options.theme } : {}),
   }
   // 有主題的話，一開場鎮長就拿著第一張公告往布告欄走。
@@ -299,7 +301,8 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
 /** 天氣換了就記一筆；下起雨來，在外面玩的人會收拾回室內。 */
 function updateWeather(state: TownSimulationState, outdoorId: string) {
   if (!state.weatherEnabled || state.weatherSeed === undefined) return
-  const weather = weatherAt(state.weatherSeed, state.timeMinutes)
+  // 暴風雨主題：那一天一定颳暴風雨。
+  const weather = themedWeather(state.theme, state.timeMinutes, weatherAt(state.weatherSeed, state.timeMinutes))
   if (weather === state.weather) return
   state.weather = weather
   const info = weatherInfo[weather]
@@ -457,6 +460,7 @@ function personalThought(town: TownSimulationState, resident: ResidentState, pro
     friend: ranked[0] && ranked[0].friendship >= 40 ? ranked[0].name : undefined,
     rival: ranked.length > 1 && ranked[ranked.length - 1].friendship < 10 ? ranked[ranked.length - 1].name : undefined,
     news: news ? newsTextAt(news, now) : undefined,
+    themeThoughts: themeThoughtsFor(town.theme),
   }, recent, roll >>> 3, resident.recentPatterns)
   if (!picked) return
   const thought = picked.text
