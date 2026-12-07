@@ -1,5 +1,5 @@
 import Konva from 'konva'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text } from 'react-konva'
 import { assets, getAsset, getAssetSource, hasTownSprite } from '../assets/manifest'
 import { useAssetImage } from '../canvas/assetImage'
@@ -166,7 +166,7 @@ function BoardLabel({ object, scale, count }: { object: MapObject; scale: number
   </Group>
 }
 
-export function TownCanvas({ scene, residents, board = [], weather, incidents, motionClock, selectedId, onSelectResident, onEnter, onOpenBoard }: {
+export function TownCanvas({ scene, residents, board = [], weather, incidents, motionClock, selectedId, onSelectResident, onEnter, onOpenBoard, children }: {
   scene: MapScene; residents: readonly ResidentState[]; motionClock: ResidentMotionClock; selectedId: string | null
   /** 布告欄上的紙條。 */
   board?: readonly BoardPost[]
@@ -176,6 +176,8 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
   incidents?: readonly Incident[]
   onSelectResident(id: string): void; onEnter(sceneId: string): void
   onOpenBoard?(): void
+  /** 疊在地圖上的東西（影集的字幕、片頭片尾）。 */
+  children?: ReactNode
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Konva.Stage>(null)
@@ -288,5 +290,6 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
     <div className="town-sky" aria-hidden="true" style={{ backgroundColor: skyColor(motionClock.timeMinutes, scene.kind === 'indoor') }} />
     <div className="town-map-controls" aria-label="地圖縮放"><button onClick={() => zoom(1.3)} aria-label="放大地圖">＋</button><button onClick={() => zoom(1 / 1.3)} aria-label="縮小地圖">−</button><button onClick={() => fit()}>全景</button></div>
     {scene.kind === 'outdoor' && <div className="town-map-hint">點房屋進入 · 點居民觀看<span>拖曳移動地圖</span></div>}
+    {children}
   </div>
 }

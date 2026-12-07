@@ -11,6 +11,7 @@ import { isRainy, weatherAt, weatherInfo, type WeatherKind } from './weather'
 import { serviceIncidents, type Incident } from './incidents'
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, newsKnownBy, newsTextAt, type NewsItem } from './news'
 import { themedWeather, themeThoughtsFor, type TownTheme } from './themes'
+import { closeEpisode, noteEpisode, type EpisodeNotes, type EpisodeRecord } from './episodes'
 import { describeExperience, PATTERN_MEMORY, pickThought, THOUGHT_MEMORY, type Experience } from './thoughts'
 import {
   cleanThought, dayOf, validatePlan, validateStop,
@@ -128,6 +129,10 @@ export interface TownSimulationState {
   theme?: TownTheme
   /** 跟主題有關的事發生了幾次（結局評主題用）。 */
   themeProgress?: Record<string, number>
+  /** 影集：已經收尾的每一集（集名、精彩片段、下集預告）。 */
+  episodes?: EpisodeRecord[]
+  /** 影集：今天這一集到目前為止記下的精彩候選。 */
+  episodeNotes?: EpisodeNotes
   /** 開了以後有天氣變化與南邊的休閒活動。 */
   weatherEnabled?: boolean
   weatherSeed?: number
@@ -1059,6 +1064,13 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
 }
 
 /** Pure state transition. Passing zero seconds pauses clock, travel and activities. */
+/** 影集：記下今天有戲的事；晚上 10 點收成一集（最多留最近 30 集）。 */
+function recordEpisode(state: TownSimulationState) {
+  state.episodeNotes = noteEpisode(state)
+  const record = closeEpisode(state)
+  if (record) state.episodes = [...(state.episodes ?? []), record].slice(-30)
+}
+
 export function tickTownSimulation(state: TownSimulationState, project: MapProject, deltaSeconds: number): TownSimulationState {
   if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0 || !Number.isFinite(state.minutesPerSecond) || state.minutesPerSecond <= 0) return state
   const available = state.remainderMinutes + deltaSeconds * state.minutesPerSecond
@@ -1082,6 +1094,7 @@ export function tickTownSimulation(state: TownSimulationState, project: MapProje
     serviceBoard(next, project)
     serviceIncidents(next, project, outdoorId)
     if (next.interactionsEnabled) startInteractions(next, next.residents, next.timeMinutes, outdoorId)
+    recordEpisode(next)
   }
   return next
 }

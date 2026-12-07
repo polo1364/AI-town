@@ -4,7 +4,7 @@ import {
   parseSettingsUpdate, spentOf, usageRows, type AiSettingsStore, type ModelUsage,
 } from '../../server/aiPricing.ts'
 import { verifyDeepSeekKey, type FetchLike } from '../../server/deepseek.ts'
-import { createMindService, decideRequestSchema, planRequestSchema, reflectRequestSchema, thinkRequestSchema } from '../../server/townMind.ts'
+import { createMindService, decideRequestSchema, episodeRequestSchema, planRequestSchema, reflectRequestSchema, thinkRequestSchema } from '../../server/townMind.ts'
 import { createTalkService, talkRequestSchema } from '../../server/townTalk.ts'
 
 /**
@@ -178,6 +178,12 @@ export function createBrowserTownApi(options: { storage?: Storage | null; verify
       const parsed = thinkRequestSchema.safeParse(body)
       if (!parsed.success) return reply(400, { error: 'invalid' })
       const result = await mind.think(parsed.data)
+      return result.ok ? reply(200, result.value) : fail(result)
+    }
+    if (path === '/api/mind/episode') {
+      const parsed = episodeRequestSchema.safeParse(body)
+      if (!parsed.success) return reply(400, { error: 'invalid' })
+      const result = await mind.episode(parsed.data)
       return result.ok ? reply(200, result.value) : fail(result)
     }
     if (path === '/api/mind/reflect') {

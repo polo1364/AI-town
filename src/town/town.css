@@ -677,3 +677,38 @@
 .resident-ai-tag[data-ai="deepseek"] { background: #3f6db5; }
 .ai-settings-provider { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
 .ai-settings-provider b { font-size: 13px; }
+/* ── 影集模式：片頭片尾、字幕、導播 ── */
+.town-time-controls .town-series-toggle { white-space: nowrap; }
+.town-time-controls .town-series-toggle[aria-pressed="true"] { border-color: #8a6d9c; background: #ece2f1; color: #6a4f7c; box-shadow: 0 2px 0 #d5c6de; }
+.town-director-toggle { flex: none; margin-left: auto; min-height: 38px; padding: 6px 12px; border: 1px solid #c9bfa0; background: #fffbef; color: #7d6a45; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 0 #e2d7ba; }
+.town-director-toggle[aria-pressed="true"] { border-color: #8a6d9c; background: #ece2f1; color: #6a4f7c; box-shadow: 0 2px 0 #d5c6de; }
+.town-observation > button + .town-director-toggle { margin-left: 6px; }
+.town-subtitles { position: absolute; z-index: 5; left: 50%; bottom: 18px; transform: translateX(-50%); display: grid; gap: 4px; width: min(640px, calc(100% - 32px)); pointer-events: none; text-align: center; }
+.town-subtitles p { justify-self: center; margin: 0; padding: 5px 14px; border-radius: 4px; background: #1d1a16c4; color: #fffbea; font-size: 15px; line-height: 1.5; text-shadow: 0 1px 2px #000; animation: town-subtitle-in .25s ease-out; }
+.town-subtitles b { margin-right: 6px; color: #f3d48b; font-weight: 600; }
+@keyframes town-subtitle-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.episode-card { position: absolute; z-index: 8; inset: 0; display: grid; place-items: center; padding: 18px; background: radial-gradient(ellipse at center, #1b1712e6, #0d0b09f5); animation: episode-card-in .6s ease-out; }
+.episode-card::before, .episode-card::after { content: ''; position: absolute; left: 0; right: 0; height: 9%; background: #000; }
+.episode-card::before { top: 0; } .episode-card::after { bottom: 0; }
+.episode-card-inner { position: relative; z-index: 1; display: grid; justify-items: center; gap: 10px; width: min(560px, 100%); color: #f6efdc; text-align: center; }
+.episode-card-season { color: #c9b98f; font-size: 12px; letter-spacing: .2em; }
+.episode-card-number { margin: 0; color: #e2c07a; font-size: 14px; letter-spacing: .35em; }
+.episode-card h2 { margin: 0; color: #fffaf0; font-size: clamp(24px, 4vw, 36px); font-weight: 700; letter-spacing: .12em; animation: episode-title-in 1.1s ease-out; }
+.episode-card-recap { display: grid; gap: 6px; width: 100%; margin-top: 6px; padding-top: 12px; border-top: 1px solid #f6efdc33; }
+.episode-card-recap small { color: #c9b98f; font-size: 12px; letter-spacing: .15em; }
+.episode-card-recap ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.episode-card-recap li { color: #efe6cf; font-size: 14px; line-height: 1.6; }
+.episode-card button { margin-top: 8px; min-height: 42px; padding: 8px 22px; border: 1px solid #e2c07a; background: transparent; color: #f3d48b; font-size: 14px; letter-spacing: .1em; }
+.episode-card button:hover, .episode-card button:focus-visible { background: #e2c07a22; }
+.episode-card-timer { width: 120px; height: 2px; background: #e2c07a; transform-origin: left; animation: episode-timer linear forwards; }
+@keyframes episode-card-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes episode-title-in { from { opacity: 0; letter-spacing: .4em; } to { opacity: 1; letter-spacing: .12em; } }
+@keyframes episode-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (max-width: 900px) {
+  .town-series-label { display: none; }
+  .town-subtitles p { font-size: 13px; }
+  .episode-card-recap li { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .episode-card, .episode-card h2, .town-subtitles p { animation: none; }
+}

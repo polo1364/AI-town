@@ -92,6 +92,19 @@ export const reflectRequestSchema = z.object({
 })
 export type ReflectRequest = z.infer<typeof reflectRequestSchema>
 
+/** 影集：把這一集的精彩片段和明天已知的事，寫成前情提要、下集預告和下一集的集名。 */
+export const episodeRequestSchema = z.object({
+  day: z.number().int().min(1).max(100_000),
+  title: z.string().max(24),
+  highlights: lines(3, 80),
+  teaser: lines(2, 60),
+  final: z.boolean(),
+  theme: z.string().max(120).optional(),
+  ai: z.enum(['claude', 'deepseek']).optional(),
+})
+export type EpisodeRequest = z.infer<typeof episodeRequestSchema>
+export interface EpisodeReply { recap: string[]; teaser: string; nextTitle: string }
+
 export interface PlannedStopReply { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string }
 export interface PlanReply { thought: string; stops: PlannedStopReply[] }
 export interface ReflectReply { reflections: string[]; goals: string[]; mood: string; share: string }
@@ -125,6 +138,36 @@ export const DECIDE_SYSTEM = [
   '- 選 continue 時，place、activity、action 等欄位照樣要填，但不會被採用。',
   RULES,
 ].join('\n')
+
+export const EPISODE_SYSTEM = [
+  '你是一部溫馨小鎮生活影集的編劇兼旁白。今天這一集剛播完，請寫：',
+  '- recap：給下一集開頭用的「前情提要」，1 到 3 句旁白（每句 30 字以內），把今天的精彩片段串起來，第三人稱、有畫面感。',
+  '- teaser：下集預告，一句話（30 字以內），用明天已知的事製造懸念，結尾可以用刪節號。',
+  '- next_title：下一集的集名，4 到 10 個字，像影集的集名，不要加「第幾集」。',
+  '- 最終集時，預告要讓人感覺結局就要揭曉。',
+  '- 只根據提供的片段和已知的事，不要編造沒發生的大事件；人名照原本的寫。',
+  '- 使用台灣慣用的繁體中文。不要提到遊戲、模擬、AI 或任何現實世界的品牌與真人。',
+].join('\n')
+
+export function buildEpisodePrompt(request: EpisodeRequest): string {
+  return [
+    `剛播完的是第 ${request.day} 集「${request.title}」。`,
+    request.theme ? `這一季的主線：${request.theme}` : '',
+    `這一集的精彩片段：\n${request.highlights.length ? request.highlights.map((line) => `- ${line}`).join('\n') : '- （平靜的一天，沒有特別的大事）'}`,
+    `明天已知的事：\n${request.teaser.map((line) => `- ${line}`).join('\n')}`,
+    request.final ? '下一集是最終集。' : '',
+  ].filter(Boolean).join('\n')
+}
+
+const episodeSchema = z.object({ recap: z.array(z.string()), teaser: z.string(), next_title: z.string() })
+
+export function normalizeEpisode(value: z.infer<typeof episodeSchema>): EpisodeReply {
+  return {
+    recap: value.recap.map((line) => short(line, 40)).filter(Boolean).slice(0, 3),
+    teaser: short(value.teaser, 40),
+    nextTitle: short(value.next_title.replace(/^第.{1,4}集[：:・ ]*/, ''), 12),
+  }
+}
 
 export const THINK_SYSTEM = [
   '你在扮演一座溫馨小鎮裡的一位居民。此刻心裡閃過一個念頭，請把它寫出來。',
@@ -339,8 +382,18 @@ export function createMindService(options: MindServiceOptions) {
     })
     return result.ok ? { ok: true, value: normalizeThought(result.value) } : result
   }
+  async function episode(request: EpisodeRequest): Promise<MindResult<EpisodeReply>> {
+    const result = await router.call(request.ai, {
+      model: MIND_MODEL, effort: 'low', schema: episodeSchema, system: EPISODE_SYSTEM, prompt: buildEpisodePrompt(request),
+      accept: (value) => {
+        const reply = normalizeEpisode(value)
+        return reply.recap.length >= 1 && [...reply.nextTitle].length >= 2 && reply.teaser.length > 0 ? value : null
+      },
+    })
+    return result.ok ? { ok: true, value: normalizeEpisode(result.value) } : result
+  }
   const status = () => ({ enabled: router.usable(), model: router.model('claude') ?? MIND_MODEL, providers: router.providers(), ...router.stats() })
-  return { plan, reflect, decide, think, status }
+  return { plan, reflect, decide, think, episode, status }
 }
 
 export type MindService = ReturnType<typeof createMindService>
@@ -349,7 +402,7 @@ export function createMindMiddleware(service: MindService) {
   return async (request: HttpRequest, response: HttpResponse, next: () => void) => {
     const url = request.url?.split('?')[0]
     if (url === '/api/mind/status' && request.method === 'GET') return sendJson(response, 200, service.status())
-    if (url !== '/api/mind/plan' && url !== '/api/mind/reflect' && url !== '/api/mind/decide' && url !== '/api/mind/think') return next()
+    if (url !== '/api/mind/plan' && url !== '/api/mind/reflect' && url !== '/api/mind/decide' && url !== '/api/mind/think' && url !== '/api/mind/episode') return next()
     if (request.method !== 'POST') return sendJson(response, 405, { error: 'method' })
     if (!sameOriginRequest(request)) return sendJson(response, 403, { error: 'origin' })
     let body: unknown
@@ -374,6 +427,12 @@ export function createMindMiddleware(service: MindService) {
       const parsed = thinkRequestSchema.safeParse(body)
       if (!parsed.success) return sendJson(response, 400, { error: 'invalid' })
       const result = await service.think(parsed.data)
+      return result.ok ? sendJson(response, 200, result.value) : sendJson(response, result.status, { error: result.reason })
+    }
+    if (url === '/api/mind/episode') {
+      const parsed = episodeRequestSchema.safeParse(body)
+      if (!parsed.success) return sendJson(response, 400, { error: 'invalid' })
+      const result = await service.episode(parsed.data)
       return result.ok ? sendJson(response, 200, result.value) : sendJson(response, result.status, { error: result.reason })
     }
     const parsed = reflectRequestSchema.safeParse(body)

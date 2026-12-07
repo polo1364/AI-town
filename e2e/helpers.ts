@@ -9,9 +9,12 @@ export function captureUnhandledErrors(page: Page): string[] {
   return errors
 }
 
-/** 打開小鎮：進遊戲時先暫停（時間不走），確認後按「▶ 繼續」讓居民開始過日子。 */
-export async function openTown(page: Page, path = '/') {
+/** 打開小鎮：進遊戲時先暫停（時間不走），確認後按「▶ 繼續」讓居民開始過日子。
+ * 影集模式（片頭片尾會停住時間、導播會自己切鏡頭）預設關掉，只有測影集的測試打開。 */
+export async function openTown(page: Page, path = '/', { series = false } = {}) {
+  await page.addInitScript((on) => localStorage.setItem('town-series:v1', on ? 'on' : 'off'), series)
   await page.goto(path)
+  if (series) return
   const resume = page.getByRole('button', { name: '繼續小鎮時間', exact: true })
   await expect(resume).toBeVisible()
   const clock = await page.getByTestId('town-clock').textContent()

@@ -509,6 +509,46 @@ test('a new game lets every resident get a personality and ends with a town endi
   expect(errors).toEqual([])
 })
 
+test('series mode: every day is an episode with an opening, a recap, a teaser and a director', async ({ page }) => {
+  test.setTimeout(120000)
+  const errors = captureUnhandledErrors(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openTown(page, '/', { series: true })
+  const fastForward = (minutes: number) => page.evaluate((value) => (window as unknown as { __townFastForward: (minutes: number) => void }).__townFastForward(value), minutes)
+  // 第 1 集的片頭：按「開始觀看」才開始過日子。
+  const opening = page.getByRole('dialog', { name: /^第 1 集・/ })
+  await expect(opening).toBeVisible()
+  await opening.getByRole('button', { name: '開始觀看 ▶' }).click()
+  await expect(opening).toBeHidden()
+  await expect(page.getByRole('button', { name: '暫停小鎮時間', exact: true })).toBeVisible()
+  // 導播自己挑一個人跟著拍。
+  await expect(page.locator('.town-director-toggle')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('town-observation')).toContainText('正在跟隨')
+  // 晚上 10 點：本集完，下集預告。
+  await fastForward(870)
+  const ending = page.getByRole('dialog', { name: '第 1 集完' })
+  await expect(ending).toBeVisible()
+  await expect(ending).toContainText('下集預告')
+  const clock = await page.getByTestId('town-clock').textContent()
+  await page.waitForTimeout(1200)
+  await expect(page.getByTestId('town-clock')).toHaveText(clock!)
+  await ending.getByRole('button', { name: '繼續 ▶' }).click()
+  // 隔天早上：第 2 集的片頭有前情提要。
+  await fastForward(510)
+  const second = page.getByRole('dialog', { name: /^第 2 集・/ })
+  await expect(second).toBeVisible()
+  await expect(second).toContainText('前情提要')
+  await expect(second.locator('li').first()).toBeVisible()
+  await second.getByRole('button', { name: '開始觀看 ▶' }).click()
+  // 自己點居民就交回給你；關掉影集模式也不再有片頭。
+  await page.locator('.town-notebook [data-resident-id="lin"]').click()
+  await expect(page.locator('.town-director-toggle')).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: /影集 開/ }).click()
+  await expect(page.locator('.town-director-toggle')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('town-series:v1'))).toBe('off')
+  expect(errors).toEqual([])
+})
+
 test('reloading the page keeps the town where it was; only a new game starts over', async ({ page }) => {
   const errors = captureUnhandledErrors(page)
   await page.setViewportSize({ width: 1440, height: 900 })

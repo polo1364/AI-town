@@ -28,6 +28,11 @@ import { JournalPanel } from './JournalPanel'
 import { clearTown, loadTown, saveTown } from './townSave'
 import { EVENT_LIMIT, todayDigest, type DigestItem, type TownEvent } from './townEvents'
 import type { MapProject } from '../domain/mapProject'
+import { dayOf, EPISODE_END_MINUTE, EPISODE_START_MINUTE, episodeTitle, isFinalEpisode, recapLine, recapOf, teaserOf, withEpisodeCopy, type EpisodeCopy } from '../simulation/episodes'
+import { directorPick, type DirectorShot } from './director'
+import { EpisodeCard } from './EpisodeCard'
+import { loadSeries, saveSeries } from './seriesSetting'
+import { townFetch } from './townFetch'
 import './town.css'
 
 const clockLabel = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(Math.floor(minutes) % 60).padStart(2, '0')}`
@@ -99,6 +104,13 @@ export default function TownApp({ project }: { project: MapProject }) {
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [following, setFollowing] = useState(false)
+  // 影集模式：每天一集（片頭、前情提要、片尾預告），導播自動切鏡頭，畫面下方有字幕。
+  const [series, setSeries] = useState(loadSeries)
+  const [director, setDirector] = useState(series)
+  const [card, setCard] = useState<{ kind: 'open' | 'end'; day: number } | null>(null)
+  const shownCardsRef = useRef(new Set<string>())
+  const shotRef = useRef<DirectorShot | null>(null)
+  const episodeRequestsRef = useRef(new Set<number>())
   const [events, setEvents] = useState<TownEvent[]>(() => restored?.events ?? [])
   const eventsRef = useRef(events)
   eventsRef.current = events
@@ -162,6 +174,8 @@ export default function TownApp({ project }: { project: MapProject }) {
     journalSeqRef.current = restored.simulation.journalSeq
     eventId.current = restored.events.reduce((highest, { id }) => Math.max(highest, id), 0)
     for (const resident of restored.simulation.residents) actionsRef.current.set(resident.id, resident.currentAction)
+    // 重新整理時已經是晚上：今晚的片尾不再播一次（早上的片頭照樣當成「前情提要」再播）。
+    if (restored.simulation.timeMinutes % 1440 >= EPISODE_END_MINUTE) shownCardsRef.current.add(`end:${dayOf(restored.simulation.timeMinutes)}`)
     for (const item of restored.simulation.news) {
       if (item.origin !== BOARD_ORIGIN) continue
       for (const [residentId, heard] of Object.entries(item.heard)) if (heard.from === BOARD_ORIGIN) boardReadersRef.current.add(`${item.id}:${residentId}`)
@@ -189,6 +203,10 @@ export default function TownApp({ project }: { project: MapProject }) {
     setEvents([])
     endingDoneRef.current = false
     setEndingOpen(false)
+    shownCardsRef.current.clear()
+    shotRef.current = null
+    episodeRequestsRef.current.clear()
+    setCard(null)
   }, [])
 
   useEffect(() => {
@@ -208,12 +226,13 @@ export default function TownApp({ project }: { project: MapProject }) {
     residentMinds.forget()
     setSelectedId(null)
     setFollowing(false)
+    setDirector(series)
     setNewGameOpen(false)
     // 新的一場也先暫停，等玩家按「▶ 繼續」。
     setPaused(true)
   }
 
-  const halted = paused || endingOpen || newGameOpen
+  const halted = paused || endingOpen || newGameOpen || card !== null
   useEffect(() => {
     if (halted) return
     let previous = performance.now()
@@ -345,6 +364,62 @@ export default function TownApp({ project }: { project: MapProject }) {
     populationRef.current = simulation.residents.length
   }, [simulation, mindActions, halted])
 
+  // 影集：早上 6 點播片頭（集名＋前情提要），晚上 10 點播片尾（本集完＋下集預告）；最後一天晚上直接揭曉結局。
+  useEffect(() => {
+    if (!series || card || endingOpen || newGameOpen) return
+    const day = dayOf(simulation.timeMinutes)
+    const minute = simulation.timeMinutes % 1440
+    const shown = shownCardsRef.current
+    if (minute >= EPISODE_END_MINUTE && simulation.episodes?.some((record) => record.day === day) && !endingDue(simulation) && !shown.has(`end:${day}`)) {
+      shown.add(`end:${day}`)
+      setCard({ kind: 'end', day })
+    } else if (minute >= EPISODE_START_MINUTE && minute < EPISODE_END_MINUTE && !shown.has(`open:${day}`)) {
+      shown.add(`open:${day}`)
+      setCard({ kind: 'open', day })
+    }
+  }, [simulation, series, card, endingOpen, newGameOpen])
+
+  // 開著 AI：一集收尾時請 AI 把前情提要、下集預告和下一集的名字寫得更像影集（沒寫好就用規則寫的）。
+  useEffect(() => {
+    if (aiMode !== 'on') return
+    const latest = simulation.episodes?.at(-1)
+    if (!latest || latest.copy || episodeRequestsRef.current.has(latest.day)) return
+    episodeRequestsRef.current.add(latest.day)
+    const { day } = latest
+    const body = {
+      ai: aiOf(MAYOR_ID), day: day + 1, title: [...latest.title].slice(0, 24).join(''),
+      highlights: latest.highlights.map(recapLine), teaser: latest.teaser.slice(0, 2).map((line) => [...line].slice(0, 60).join('')),
+      final: isFinalEpisode(simulationRef.current, day + 1), ...(simulationRef.current.theme ? { theme: simulationRef.current.theme.prompt.slice(0, 120) } : {}),
+    }
+    void townFetch('/api/mind/episode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then((response) => response.ok ? response.json() as Promise<EpisodeCopy> : null).catch(() => null)
+      .then((copy) => {
+        if (!copy || !Array.isArray(copy.recap) || typeof copy.teaser !== 'string' || typeof copy.nextTitle !== 'string') return
+        setSimulation((current) => withEpisodeCopy(current, day, { recap: copy.recap.filter((line) => typeof line === 'string'), teaser: copy.teaser, nextTitle: copy.nextTitle }))
+      })
+  }, [simulation.episodes, aiMode])
+
+  // 導播：鏡頭自動跟著小鎮現在最有戲的人（自己點居民或進房屋就交回給你）。
+  useEffect(() => {
+    if (!series || !director || halted) return
+    const shot = directorPick(simulation.residents, simulation.journal, simulation.timeMinutes, shotRef.current)
+    shotRef.current = shot
+    if (shot && shot.residentId !== selectedId) { setSelectedId(shot.residentId); setFollowing(true) }
+  }, [simulation, series, director, halted, selectedId])
+
+  const toggleSeries = () => {
+    const next = !series
+    setSeries(next)
+    saveSeries(next)
+    setDirector(next)
+    shotRef.current = null
+    if (!next) setCard(null)
+  }
+  const closeCard = () => {
+    if (card?.kind === 'open') setPaused(false)
+    setCard(null)
+  }
+
   // 玩家的悄悄話：只告訴這位居民；之後聊天時會一個傳一個。
   const [whisper, setWhisper] = useState({ text: '', sceneId: '', hour: '' })
   function sendWhisper(residentId: string) {
@@ -443,16 +518,31 @@ export default function TownApp({ project }: { project: MapProject }) {
   const enterScene = useCallback((id: string) => {
     if (!project.scenes.some((scene) => scene.id === id)) return
     setFollowing(false)
+    setDirector(false)
     setActiveScene(id)
     setMobilePanelOpen(false)
   }, [project, setActiveScene])
   const selectResident = useCallback((id: string) => {
     setSelectedId(id)
     setFollowing(true)
+    setDirector(false)
     setPanel('residents')
     setMobilePanelOpen(false)
   }, [])
   const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')!
+  // 字幕：鏡頭上的人和正在跟他說話的人，說了什麼。
+  const speechOf = (resident: TownSimulationState['residents'][number]) => {
+    const line = aiDialogue.speechFor(resident.id)
+    return line !== undefined ? line : activeSpeech(resident.speech, simulation.timeMinutes)
+  }
+  const partner = selected?.interaction ? simulation.residents.find(({ id }) => id === selected.interaction!.partnerId) : undefined
+  const subtitles = (selected && selected.sceneId === activeSceneId ? [selected, ...(partner && partner.sceneId === selected.sceneId ? [partner] : [])] : [])
+    .map((resident) => ({ id: resident.id, name: resident.name, text: speechOf(resident) }))
+    .filter((line): line is { id: string; name: string; text: string } => Boolean(line.text))
+  const cardRecord = card ? simulation.episodes?.find((record) => record.day === card.day) : undefined
+  const cardProps = !card ? null : card.kind === 'open'
+    ? { kind: 'open' as const, number: card.day + 1, title: episodeTitle(simulation, card.day), final: isFinalEpisode(simulation, card.day), lines: recapOf(simulation.episodes?.find((record) => record.day === card.day - 1)), theme: simulation.theme }
+    : cardRecord ? { kind: 'end' as const, number: card.day + 1, title: cardRecord.title, final: isFinalEpisode(simulation, card.day), lines: teaserOf(cardRecord), nextTitle: cardRecord.copy?.nextTitle || cardRecord.nextTitle, nextFinal: isFinalEpisode(simulation, card.day + 1), theme: simulation.theme } : null
   const scene = project.scenes.find(({ id }) => id === activeSceneId) ?? outdoor
   const rooms = project.scenes.filter(({ kind }) => kind === 'indoor')
   // 大樓的走廊和各戶算同一棟房子（只列大廳）。
@@ -565,7 +655,7 @@ export default function TownApp({ project }: { project: MapProject }) {
       <header className="town-header">
         <div className="town-brand"><span><WorkshopIcon name="town" /></span><div><small>A LITTLE LIFE OF ITS OWN</small><h1>{project.name}</h1></div></div>
         <div className="town-clock"><span aria-hidden="true">{simulation.timeMinutes % 1440 >= 420 && simulation.timeMinutes % 1440 < 1080 ? '☀' : '☾'}</span><div><small>第 {Math.floor(simulation.timeMinutes / 1440) + 1} 天{simulation.gameDays ? (Math.floor(simulation.timeMinutes / 1440) < simulation.gameDays ? ` / ${simulation.gameDays}` : ' · 結局後') : ''}</small><time data-testid="town-clock">{clockLabel(simulation.timeMinutes)}</time></div>{simulation.weather && <span className="town-weather" data-weather={simulation.weather} title={`天氣：${weatherInfo[simulation.weather].label}`} aria-label={`天氣：${weatherInfo[simulation.weather].label}`}>{weatherInfo[simulation.weather].emoji}<span className="town-weather-label">{weatherInfo[simulation.weather].label}</span></span>}{simulation.theme && <span className="town-theme" title={`這場的主題：${simulation.theme.name}\n${simulation.theme.prompt}`} aria-label={`這場的主題：${simulation.theme.name}`}>{simulation.theme.emoji}<span className="town-theme-label">{simulation.theme.name}</span></span>}</div>
-        <div className="town-time-controls" aria-label="小鎮時間"><button onClick={() => setPaused((value) => !value)} aria-label={paused ? '繼續小鎮時間' : '暫停小鎮時間'}>{paused ? '▶ 繼續' : 'Ⅱ 暫停'}</button><button aria-label="調整小鎮速度" onClick={() => setSpeed((value) => value === 1 ? 2 : value === 2 ? 4 : 1)}>{speed}×</button><button className="town-ai-toggle" data-ai-mode={aiMode} disabled={aiMode === 'unavailable' || aiMode === 'checking'} aria-pressed={aiMode === 'on'} onClick={() => aiDialogue.setEnabled(aiMode !== 'on')} title={aiMode === 'unavailable' ? '尚未設定 Claude API 金鑰（或已達花費上限）：點右上角「AI 設定」。居民先用內建台詞與固定作息' : '居民的閒聊、反思與每日計畫由 Claude 即時生成；模型與花費在右上角「AI 設定」'}>AI<span className="town-ai-long"> 對話</span> {aiMode === 'on' ? '開' : aiMode === 'off' ? '關' : aiMode === 'checking' ? '…' : '未設定'}</button></div>
+        <div className="town-time-controls" aria-label="小鎮時間"><button onClick={() => setPaused((value) => !value)} aria-label={paused ? '繼續小鎮時間' : '暫停小鎮時間'}>{paused ? '▶ 繼續' : 'Ⅱ 暫停'}</button><button aria-label="調整小鎮速度" onClick={() => setSpeed((value) => value === 1 ? 2 : value === 2 ? 4 : 1)}>{speed}×</button><button className="town-series-toggle" aria-pressed={series} onClick={toggleSeries} title="影集模式：每天一集，有片頭、前情提要、下集預告，導播自動切鏡頭，畫面下方有字幕">📺<span className="town-series-label"> 影集</span> {series ? '開' : '關'}</button><button className="town-ai-toggle" data-ai-mode={aiMode} disabled={aiMode === 'unavailable' || aiMode === 'checking'} aria-pressed={aiMode === 'on'} onClick={() => aiDialogue.setEnabled(aiMode !== 'on')} title={aiMode === 'unavailable' ? '尚未設定 Claude API 金鑰（或已達花費上限）：點右上角「AI 設定」。居民先用內建台詞與固定作息' : '居民的閒聊、反思與每日計畫由 Claude 即時生成；模型與花費在右上角「AI 設定」'}>AI<span className="town-ai-long"> 對話</span> {aiMode === 'on' ? '開' : aiMode === 'off' ? '關' : aiMode === 'checking' ? '…' : '未設定'}</button></div>
         <button className="town-order-button" aria-expanded={boardOpen} onClick={() => boardOpen ? setBoardOpen(false) : openBoard()}><span aria-hidden="true">✎</span>給鎮長下指令</button>
         <button className="town-new-game-button" aria-label="開新遊戲" aria-haspopup="dialog" onClick={() => setNewGameOpen(true)} title="替居民挑性格，開始新的一場"><span aria-hidden="true">🎲</span><span className="town-new-game-label">開新遊戲</span></button>
         <button className="town-settings-button" aria-expanded={settingsOpen} aria-haspopup="dialog" data-ai-mode={aiMode} onClick={() => setSettingsOpen((open) => !open)} title="AI 設定：金鑰、模型與花費"><span aria-hidden="true">⚙</span><span className="town-settings-label">AI 設定</span></button>
@@ -600,9 +690,13 @@ export default function TownApp({ project }: { project: MapProject }) {
               })}
             </ul></div>}
           </section>}
-          <TownCanvas key={simulationGeneration} scene={scene} residents={simulation.residents} board={posts} weather={simulation.weather} incidents={activeIncidents(simulation)} onOpenBoard={openBoard} motionClock={{ timeMinutes: simulation.timeMinutes, remainderMinutes: simulation.remainderMinutes, minutesPerSecond: simulation.minutesPerSecond, speed, running: !halted, sampledAt: sampledAtRef.current }} selectedId={selectedId} onSelectResident={selectResident} onEnter={enterScene} />
+          <TownCanvas key={simulationGeneration} scene={scene} residents={simulation.residents} board={posts} weather={simulation.weather} incidents={activeIncidents(simulation)} onOpenBoard={openBoard} motionClock={{ timeMinutes: simulation.timeMinutes, remainderMinutes: simulation.remainderMinutes, minutesPerSecond: simulation.minutesPerSecond, speed, running: !halted, sampledAt: sampledAtRef.current }} selectedId={selectedId} onSelectResident={selectResident} onEnter={enterScene}>
+            {series && subtitles.length > 0 && !card && <div className="town-subtitles" aria-live="polite" data-testid="town-subtitles">{subtitles.map((line) => <p key={line.id}><b>{line.name}</b>「{line.text}」</p>)}</div>}
+            {card && cardProps && <EpisodeCard {...cardProps} onContinue={closeCard} />}
+          </TownCanvas>
           <div className="town-observation" data-testid="town-observation">
-            {selected ? <><img src={getTownSprite(selected.spriteId)} alt="" /><div><strong>{following ? '正在跟隨' : '正在關注'} · {selected.name}</strong><span>{selectedSpeech ? `「${selectedSpeech}」` : `${selected.currentAction} · ${project.scenes.find(({ id }) => id === selected.sceneId)?.name ?? ''}`}</span></div><button onClick={() => setFollowing((value) => !value)}>{following ? '停止跟隨' : '跟隨居民'}</button></> : <><span className="town-observation-icon">✦</span><div><strong>{paused ? '時間暫停，細看每一個角落。' : '小鎮的一天，正在慢慢展開。'}</strong><span>{present.length} 位居民在這裡 · 點選房屋或居民，開始觀看。</span></div></>}
+            {selected ? <><img src={getTownSprite(selected.spriteId)} alt="" /><div><strong>{following ? '正在跟隨' : '正在關注'} · {selected.name}</strong><span>{selectedSpeech ? `「${selectedSpeech}」` : `${selected.currentAction} · ${project.scenes.find(({ id }) => id === selected.sceneId)?.name ?? ''}`}</span></div><button onClick={() => { setFollowing((value) => !value); setDirector(false) }}>{following ? '停止跟隨' : '跟隨居民'}</button></> : <><span className="town-observation-icon">✦</span><div><strong>{paused ? '時間暫停，細看每一個角落。' : '小鎮的一天，正在慢慢展開。'}</strong><span>{present.length} 位居民在這裡 · 點選房屋或居民，開始觀看。</span></div></>}
+            {series && <button className="town-director-toggle" aria-pressed={director} onClick={() => { setDirector((value) => !value); shotRef.current = null }} title="導播會自動把鏡頭切到現在最有戲的人；自己點居民或進房屋就會交回給你">{director ? '🎬 導播中' : '🎬 交給導播'}</button>}
           </div>
         </main>
         <aside className="town-notebook" aria-label="居民與房屋">{sideContent}</aside>
