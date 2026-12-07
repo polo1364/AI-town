@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { captureUnhandledErrors, openTown } from './helpers'
+import { captureUnhandledErrors, mockQuietAi, openTown } from './helpers'
 
 const captureDirectory = process.env.TOWN_CAPTURE_DIR ?? 'artifacts/town/after'
 
@@ -193,14 +193,8 @@ test('without an API key the town keeps its built-in lines and shows the switch 
 test('residents think for themselves: an AI plan shows in the panel and the resident follows it', async ({ page }) => {
   test.setTimeout(120000)
   const errors = captureUnhandledErrors(page)
-  await page.route('**/api/talk/status', (route) => route.fulfill({ json: { enabled: true } }))
-  await page.route('**/api/mind/status', (route) => route.fulfill({ json: { enabled: true } }))
-  await page.route('**/api/talk', async (route) => {
-    const { speakers } = route.request().postDataJSON() as { speakers: { id: string }[] }
-    await route.fulfill({ json: { lines: [{ speakerId: speakers[0].id, text: '嗨！' }, { speakerId: speakers[1].id, text: '你好呀。' }] } })
-  })
-  // 新居民搬來的消息也會讓人當下想一想；這個測試只看每日計畫，一律照原本的安排。
-  await page.route('**/api/mind/decide', (route) => route.fulfill({ json: { change: false, thought: '照原本的安排。', stop: null } }))
+  // 新居民搬來的消息也會讓人當下想一想；這個測試只看每日計畫，一律照原本的安排（mockQuietAi 的 decide）。
+  await mockQuietAi(page)
   const planned: string[] = []
   await page.route('**/api/mind/plan', async (route) => {
     const body = route.request().postDataJSON() as { resident: { id: string }; forToday: boolean }
@@ -261,8 +255,7 @@ test('a whisper spreads from resident to resident, even without an API key', asy
 test('with Claude connected, a resident who hears a whisper can change their mind on the spot', async ({ page }) => {
   test.setTimeout(60000)
   const errors = captureUnhandledErrors(page)
-  await page.route('**/api/talk/status', (route) => route.fulfill({ json: { enabled: true } }))
-  await page.route('**/api/mind/status', (route) => route.fulfill({ json: { enabled: true } }))
+  await mockQuietAi(page)
   await page.route('**/api/mind/plan', (route) => route.fulfill({ json: { thought: '照平常的步調過一天。', stops: [
     { sceneId: 'market-interior', activity: 'visiting', action: '採買', minutes: 60, meetId: null, note: '' },
     { sceneId: 'library-interior', activity: 'visiting', action: '看書', minutes: 60, meetId: null, note: '' },

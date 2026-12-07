@@ -9,6 +9,24 @@ export function captureUnhandledErrors(page: Page): string[] {
   return errors
 }
 
+/**
+ * 假裝 AI 接好了：其餘沒有特別指定的 AI 請求（聊天、內心話、睡前回想、影集旁白）都給一個平淡的回覆，
+ * 不會打到測試伺服器（測試時 AI 是關的，會回 503，頁面就多一則錯誤）。
+ * 要先叫這個再設定測試自己的回覆：後設定的路由優先。
+ */
+export async function mockQuietAi(page: Page) {
+  await page.route('**/api/talk/status', (route) => route.fulfill({ json: { enabled: true } }))
+  await page.route('**/api/mind/status', (route) => route.fulfill({ json: { enabled: true } }))
+  await page.route('**/api/talk', async (route) => {
+    const { speakers } = route.request().postDataJSON() as { speakers: { id: string }[] }
+    await route.fulfill({ json: { lines: [{ speakerId: speakers[0].id, text: '嗨！' }, { speakerId: speakers[1].id, text: '你好呀。' }] } })
+  })
+  await page.route('**/api/mind/think', (route) => route.fulfill({ json: { thought: '今天也好好過吧。', aboutId: null, say: '' } }))
+  await page.route('**/api/mind/reflect', (route) => route.fulfill({ json: { reflections: ['平靜的一天。'], goals: [], mood: '平靜', share: '' } }))
+  await page.route('**/api/mind/episode', (route) => route.fulfill({ json: { recap: ['平靜的一天。'], teaser: '明天又會怎樣呢？', nextTitle: '平凡的一天' } }))
+  await page.route('**/api/mind/decide', (route) => route.fulfill({ json: { change: false, thought: '照原本的安排。', stop: null } }))
+}
+
 /** 打開小鎮：進遊戲時先暫停（時間不走），確認後按「▶ 繼續」讓居民開始過日子。
  * 影集模式（片頭片尾會停住時間、導播會自己切鏡頭）預設關掉，只有測影集的測試打開。 */
 export async function openTown(page: Page, path = '/', { series = false } = {}) {
