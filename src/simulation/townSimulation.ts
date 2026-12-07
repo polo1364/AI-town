@@ -10,6 +10,7 @@ import { personalityFor, traitsFrom, type Traits } from './personalities'
 import { isRainy, weatherAt, weatherInfo, type WeatherKind } from './weather'
 import { serviceIncidents, type Incident } from './incidents'
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, newsKnownBy, newsTextAt, type NewsItem } from './news'
+import type { TownTheme } from './themes'
 import { describeExperience, PATTERN_MEMORY, pickThought, THOUGHT_MEMORY, type Experience } from './thoughts'
 import {
   cleanThought, dayOf, validatePlan, validateStop,
@@ -123,6 +124,8 @@ export interface TownSimulationState {
   stats?: Record<string, ResidentStats>
   /** 這場遊戲玩幾天；null 是不結束。 */
   gameDays?: number | null
+  /** 這場遊戲的主題（開新遊戲時選的）；沒有就是平常的日子。 */
+  theme?: TownTheme
   /** 開了以後有天氣變化與南邊的休閒活動。 */
   weatherEnabled?: boolean
   weatherSeed?: number
@@ -181,6 +184,8 @@ export interface SimulationOptions {
   gameDays?: number | null
   /** 開啟後有天氣變化（晴、雨、霧），天氣好時居民會去爬山、釣魚、逛市集（小鎮畫面會開啟；測試預設關閉）。 */
   weather?: boolean
+  /** 這場遊戲的主題：開場鎮長會貼一張公告，AI 思考時也會想到它。 */
+  theme?: TownTheme | null
   /** 開啟後警察阿正、消防員阿勇一開始就住在局裡，小鎮偶爾發生失竊、火警、有人受傷等事件（小鎮畫面會開啟；測試預設關閉）。 */
   incidents?: boolean
 }
@@ -266,7 +271,7 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
     startingPositions.push(spaced ?? candidates[index] ?? candidates[0] ?? { x: 0, y: 0 })
   }
   const seed = Number.isFinite(options.seed) ? Math.floor(options.seed!) >>> 0 : DEFAULT_SEED
-  return {
+  const state: TownSimulationState = {
     timeMinutes, minutesPerSecond, remainderMinutes: 0,
     interactionsEnabled: options.interactions ?? true,
     rngState: seed, friendships: initialFriendships(residentDefinitions), pairCooldowns: {}, journal: [], journalSeq: 0,
@@ -285,7 +290,10 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
     gameDays: options.gameDays ?? null,
     ...(options.incidents ? { incidentsEnabled: true, incidentRngState: (seed ^ 0x27d4eb2f) >>> 0, incidents: [], incidentSeq: 0, nextIncidentCheck: 0, incidentsHandled: {} } : {}),
     ...(options.weather ? { weatherEnabled: true, weatherSeed: (seed ^ 0x5bd1e995) >>> 0, weather: weatherAt((seed ^ 0x5bd1e995) >>> 0, timeMinutes) } : {}),
+    ...(options.theme ? { theme: options.theme } : {}),
   }
+  // 有主題的話，一開場鎮長就拿著第一張公告往布告欄走。
+  return options.theme ? queueMayorNotice(state, project, { text: options.theme.notice }).state : state
 }
 
 /** 天氣換了就記一筆；下起雨來，在外面玩的人會收拾回室內。 */

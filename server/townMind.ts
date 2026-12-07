@@ -29,6 +29,7 @@ export const planRequestSchema = z.object({
   news: lines(5, 80).default([]),
   weather: z.string().max(40).optional(),
   alert: z.string().max(40).optional(),
+  theme: z.string().max(120).optional(),
   /** 這位居民由哪一家 AI 負責（可省略，省略就是 Claude）。 */
   ai: z.enum(['claude', 'deepseek']).optional(),
 })
@@ -51,6 +52,7 @@ export const decideRequestSchema = z.object({
   memories: lines(8, 80),
   weather: z.string().max(40).optional(),
   alert: z.string().max(40).optional(),
+  theme: z.string().max(120).optional(),
   /** 這位居民由哪一家 AI 負責（可省略，省略就是 Claude）。 */
   ai: z.enum(['claude', 'deepseek']).optional(),
 })
@@ -74,6 +76,7 @@ export const thinkRequestSchema = z.object({
   memories: lines(10, 120),
   weather: z.string().max(40).optional(),
   alert: z.string().max(40).optional(),
+  theme: z.string().max(120).optional(),
   ai: z.enum(['claude', 'deepseek']).optional(),
 })
 export type ThinkRequest = z.infer<typeof thinkRequestSchema>
@@ -84,6 +87,7 @@ export const reflectRequestSchema = z.object({
   memories: z.array(z.string().max(80)).min(1).max(20),
   previous: lines(5, 80),
   goals: lines(3, 40),
+  theme: z.string().max(120).optional(),
   ai: z.enum(['claude', 'deepseek']).optional(),
 })
 export type ReflectRequest = z.infer<typeof reflectRequestSchema>
@@ -144,8 +148,12 @@ export const REFLECT_SYSTEM = [
   RULES,
 ].join('\n')
 
+/** 這場遊戲的主題：一直在大家心上，但不是每件事都要扯上它。 */
+export const themeLine = (theme: string) => `小鎮這陣子的大事：${theme}（依自己的個性和身分對這件事有自己的態度和行動；常會想到、聊到它，但不必每件事都扯上它）`
+
 /** 天氣與小鎮正在發生的事：下雨時少排戶外行程，出事時可以去關心或避開。 */
-const situationLines = ({ weather, alert }: { weather?: string; alert?: string }) => [
+const situationLines = ({ weather, alert, theme }: { weather?: string; alert?: string; theme?: string }) => [
+  ...(theme ? [themeLine(theme)] : []),
   ...(weather ? [`天氣：${weather}（下雨時戶外的行程要考慮帶傘或改到室內）`] : []),
   ...(alert ? [`小鎮此刻發生的事：${alert}`] : []),
 ]
@@ -204,6 +212,7 @@ export function buildThinkPrompt(request: ThinkRequest): string {
 export function buildReflectPrompt(request: ReflectRequest): string {
   return [
     `我是${request.resident.name}（${request.resident.persona}）。今天是小鎮生活的第 ${request.lifeDay} 天，準備睡覺了。`,
+    ...(request.theme ? [themeLine(request.theme)] : []),
     `今天記得的事：\n${bullet(request.memories, '（沒什麼特別的）')}`,
     `之前的心得：\n${bullet(request.previous, '（還沒有）')}`,
     `之前想完成的事：\n${bullet(request.goals, '（還沒有）')}`,

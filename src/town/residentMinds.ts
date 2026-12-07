@@ -33,6 +33,8 @@ export interface ResidentMind {
   lastDecision: { day: number; clock: string; text: string; changed: boolean } | null
   /** AI 寫的最新一個念頭：想的是誰（aboutId）、下次見面想對他說什麼（say）。聊天時會帶進對話。 */
   musing?: { day: number; clock: string; text: string; aboutId: string | null; say: string } | null
+  /** 已經依這場的主題給過目標（主題名稱），同一場不再給。 */
+  themed?: string
 }
 
 interface Saved { version: 1; lastLifeDay: number; minds: Record<string, ResidentMind> }
@@ -227,6 +229,7 @@ export class ResidentMinds {
     }
     // 有可用的 AI 時，模擬把內心話留給 AI 寫；沒有就照規則直接寫。
     if (Boolean(simulation.aiThoughts) !== this.active) actions.setAiThoughts?.(this.active)
+    this.adoptTheme(simulation)
     if (this.active) {
       this.muse(simulation, project, actions, lifeDay)
       this.think(simulation, project, actions, lifeDay)
@@ -255,7 +258,7 @@ export class ResidentMinds {
         const today = mind.memories.filter(({ day }) => day === lifeDay)
         const key = `reflect:${resident.id}:${lifeDay}`
         if (today.length < 2 || (this.attempts.get(key)?.count ?? 0) >= MAX_ATTEMPTS) { mind.reflectDay = lifeDay; continue }
-        if (this.ready(key)) this.requestReflection(resident.id, resident.name, lifeDay, today, key, actions)
+        if (this.ready(key)) this.requestReflection(resident.id, resident.name, lifeDay, today, key, actions, simulation.theme?.prompt)
         continue
       }
       // 白天排今天；晚上回想完再排明天；半夜到清晨補排今天。
@@ -268,6 +271,20 @@ export class ResidentMinds {
       if (!this.ready(key)) continue
       const simDay = dayOf(simulation.timeMinutes) + (tomorrow ? 1 : 0)
       this.requestPlan(simulation, project, resident.id, targetLife, simDay, !tomorrow, actions, key)
+    }
+  }
+
+  /** 新的一場有主題：每位居民先有一個跟主題有關的小目標（之後睡前回想會自己更新）。 */
+  private adoptTheme(simulation: TownSimulationState) {
+    const theme = simulation.theme
+    if (!theme) return
+    for (const resident of simulation.residents) {
+      const mind = this.minds.get(resident.id)
+      const goal = theme.goals[resident.id]
+      if (!mind || !goal || mind.themed === theme.name) continue
+      mind.goals = [clip(goal, 40), ...mind.goals.filter((other) => other !== goal)].slice(0, 3)
+      mind.themed = theme.name
+      this.dirty = true
     }
   }
 
@@ -424,7 +441,7 @@ export class ResidentMinds {
     return true
   }
 
-  private requestReflection(residentId: string, name: string, lifeDay: number, today: Memory[], key: string, actions: MindActions) {
+  private requestReflection(residentId: string, name: string, lifeDay: number, today: Memory[], key: string, actions: MindActions, theme?: string) {
     const mind = this.minds.get(residentId)!
     const generation = this.generation
     this.inFlight.add(key)
@@ -435,6 +452,7 @@ export class ResidentMinds {
       memories: today.slice(-20).map((memory) => clip(`${memory.clock} ${memory.text}`, 80)),
       previous: mind.reflections.slice(-5).map(({ text }) => clip(text, 80)),
       goals: mind.goals.slice(0, 3).map((goal) => clip(goal, 40)),
+      ...(theme ? { theme: clip(theme, 120) } : {}),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
       const body = response.ok ? await response.json() as { reflections?: string[]; goals?: string[]; mood?: string; share?: string } : null

@@ -13,7 +13,7 @@ import { parseTownCommand, runTownCommand } from './townCommands'
 import { TownCanvas } from './TownCanvas'
 import { AiSettingsPanel } from './AiSettingsPanel'
 import { MOTION_SAMPLE_INTERVAL_MS } from './residentMotion'
-import { MAYOR_ID, newcomerOf } from '../simulation/residents'
+import { allResidentDefinitions, MAYOR_ID, newcomerOf } from '../simulation/residents'
 import { endingDue } from '../simulation/endings'
 import { personalityFor, traitTags, uniquePersonalities } from '../simulation/personalities'
 import { AI_TAGS, aiOf, setAiChoices, setPersonaChoices } from './personas'
@@ -21,6 +21,7 @@ import { residentColor, roleLabels } from './residentLabels'
 import { DigestLine, TownToday } from './TownToday'
 import { createMarker, LANDMARKS } from './textMarks'
 import { loadSetup, saveSetup, SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
+import { townThemeFor } from '../simulation/themes'
 import { NewGamePanel } from './NewGamePanel'
 import { EndingPanel } from './EndingPanel'
 import { JournalPanel } from './JournalPanel'
@@ -69,7 +70,8 @@ function startTown(project: MapProject, setup: GameSetup) {
   const personalities = uniquePersonalities(SETUP_RESIDENT_IDS, setup.personalities)
   setPersonaChoices(personalities)
   setAiChoices(setup.ais)
-  return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities, gameDays: setup.gameDays })
+  const theme = townThemeFor(setup.theme, allResidentDefinitions)
+  return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities, gameDays: setup.gameDays, theme })
 }
 
 /** 接著上次存下來的小鎮：把那場遊戲的性格和 AI 分配套回去。 */
@@ -562,7 +564,7 @@ export default function TownApp({ project }: { project: MapProject }) {
     <div className="town-page" inert={mobilePanelOpen ? true : undefined} aria-hidden={mobilePanelOpen || undefined}>
       <header className="town-header">
         <div className="town-brand"><span><WorkshopIcon name="town" /></span><div><small>A LITTLE LIFE OF ITS OWN</small><h1>{project.name}</h1></div></div>
-        <div className="town-clock"><span aria-hidden="true">{simulation.timeMinutes % 1440 >= 420 && simulation.timeMinutes % 1440 < 1080 ? '☀' : '☾'}</span><div><small>第 {Math.floor(simulation.timeMinutes / 1440) + 1} 天{simulation.gameDays ? (Math.floor(simulation.timeMinutes / 1440) < simulation.gameDays ? ` / ${simulation.gameDays}` : ' · 結局後') : ''}</small><time data-testid="town-clock">{clockLabel(simulation.timeMinutes)}</time></div>{simulation.weather && <span className="town-weather" data-weather={simulation.weather} title={`天氣：${weatherInfo[simulation.weather].label}`} aria-label={`天氣：${weatherInfo[simulation.weather].label}`}>{weatherInfo[simulation.weather].emoji}<span className="town-weather-label">{weatherInfo[simulation.weather].label}</span></span>}</div>
+        <div className="town-clock"><span aria-hidden="true">{simulation.timeMinutes % 1440 >= 420 && simulation.timeMinutes % 1440 < 1080 ? '☀' : '☾'}</span><div><small>第 {Math.floor(simulation.timeMinutes / 1440) + 1} 天{simulation.gameDays ? (Math.floor(simulation.timeMinutes / 1440) < simulation.gameDays ? ` / ${simulation.gameDays}` : ' · 結局後') : ''}</small><time data-testid="town-clock">{clockLabel(simulation.timeMinutes)}</time></div>{simulation.weather && <span className="town-weather" data-weather={simulation.weather} title={`天氣：${weatherInfo[simulation.weather].label}`} aria-label={`天氣：${weatherInfo[simulation.weather].label}`}>{weatherInfo[simulation.weather].emoji}<span className="town-weather-label">{weatherInfo[simulation.weather].label}</span></span>}{simulation.theme && <span className="town-theme" title={`這場的主題：${simulation.theme.name}\n${simulation.theme.prompt}`} aria-label={`這場的主題：${simulation.theme.name}`}>{simulation.theme.emoji}<span className="town-theme-label">{simulation.theme.name}</span></span>}</div>
         <div className="town-time-controls" aria-label="小鎮時間"><button onClick={() => setPaused((value) => !value)} aria-label={paused ? '繼續小鎮時間' : '暫停小鎮時間'}>{paused ? '▶ 繼續' : 'Ⅱ 暫停'}</button><button aria-label="調整小鎮速度" onClick={() => setSpeed((value) => value === 1 ? 2 : value === 2 ? 4 : 1)}>{speed}×</button><button className="town-ai-toggle" data-ai-mode={aiMode} disabled={aiMode === 'unavailable' || aiMode === 'checking'} aria-pressed={aiMode === 'on'} onClick={() => aiDialogue.setEnabled(aiMode !== 'on')} title={aiMode === 'unavailable' ? '尚未設定 Claude API 金鑰（或已達花費上限）：點右上角「AI 設定」。居民先用內建台詞與固定作息' : '居民的閒聊、反思與每日計畫由 Claude 即時生成；模型與花費在右上角「AI 設定」'}>AI<span className="town-ai-long"> 對話</span> {aiMode === 'on' ? '開' : aiMode === 'off' ? '關' : aiMode === 'checking' ? '…' : '未設定'}</button></div>
         <button className="town-order-button" aria-expanded={boardOpen} onClick={() => boardOpen ? setBoardOpen(false) : openBoard()}><span aria-hidden="true">✎</span>給鎮長下指令</button>
         <button className="town-new-game-button" aria-label="開新遊戲" aria-haspopup="dialog" onClick={() => setNewGameOpen(true)} title="替居民挑性格，開始新的一場"><span aria-hidden="true">🎲</span><span className="town-new-game-label">開新遊戲</span></button>

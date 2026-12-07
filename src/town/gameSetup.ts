@@ -2,6 +2,7 @@ import { isPersonalityId, ORIGINAL_PERSONALITY_ID, uniquePersonalities } from '.
 import { isAiProvider, type AiProvider } from '../../server/aiPricing.ts'
 import { GAME_LENGTHS } from '../simulation/endings'
 import { newcomerDefinitions, residentDefinitions, serviceDefinitions } from '../simulation/residents'
+import { CUSTOM_THEME_ID, cleanThemeText, isThemeChoice, type ThemeChoice } from '../simulation/themes'
 
 /** 新遊戲的設定：每位居民的性格與要玩幾天。存在瀏覽器裡，重新整理後沿用。 */
 export interface GameSetup {
@@ -10,6 +11,8 @@ export interface GameSetup {
   gameDays: number | null
   /** 每位居民由哪一家 AI 負責思考和說話（兩把金鑰都設好才會分開；只設一把就全部用那一家）。 */
   ais: Record<string, AiProvider>
+  /** 這場的主題；null 是平常的日子。 */
+  theme: ThemeChoice | null
 }
 
 const STORAGE_KEY = 'town-setup:v1'
@@ -38,6 +41,7 @@ export const defaultSetup = (): GameSetup => ({
   personalities: Object.fromEntries(SETUP_RESIDENT_IDS.map((id) => [id, ORIGINAL_PERSONALITY_ID])),
   gameDays: DEFAULT_GAME_DAYS,
   ais: alternateAis(),
+  theme: null,
 })
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
@@ -58,6 +62,7 @@ export function loadSetup(storage: Storage | null = defaultStorage()): GameSetup
       const ai = saved.ais?.[id]
       if (isAiProvider(ai)) setup.ais[id] = ai
     }
+    if (isThemeChoice(saved.theme)) setup.theme = saved.theme.id === CUSTOM_THEME_ID ? { id: CUSTOM_THEME_ID, text: cleanThemeText(saved.theme.text ?? '') } : { id: saved.theme.id }
     if (saved.gameDays === null || (GAME_LENGTHS as readonly number[]).includes(saved.gameDays as number)) setup.gameDays = saved.gameDays ?? null
   } catch { /* 讀不到就用預設 */ }
   return setup

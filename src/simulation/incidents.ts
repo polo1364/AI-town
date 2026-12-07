@@ -324,9 +324,11 @@ function countIncident(state: TownSimulationState, responderId: string) {
 export const activeIncidents = (state: Pick<TownSimulationState, 'incidents'>) => (state.incidents ?? []).filter(({ status }) => status !== 'resolved')
 
 /** 給 AI 的小鎮現況：現在的天氣、正在處理的事件（沒開天氣或沒事時省略）。 */
-export function townSituation(state: Pick<TownSimulationState, 'weatherEnabled' | 'weather' | 'incidents'>): { weather?: string; alert?: string } {
+export function townSituation(state: Pick<TownSimulationState, 'weatherEnabled' | 'weather' | 'incidents' | 'theme'>): { weather?: string; alert?: string; theme?: string } {
   const weather = state.weatherEnabled && state.weather ? weatherInfo[state.weather].mood : undefined
   const incident = activeIncidents(state)[0]
   const alert = incident ? `${incident.title}（${incident.status === 'handling' ? '正在處理' : '剛通報'}）`.slice(0, 40) : undefined
-  return { ...(weather ? { weather } : {}), ...(alert ? { alert } : {}) }
+  // 這場遊戲的主題：AI 思考和說話時都記得小鎮這陣子在忙什麼。
+  const theme = state.theme?.prompt.slice(0, 120)
+  return { ...(weather ? { weather } : {}), ...(alert ? { alert } : {}), ...(theme ? { theme } : {}) }
 }

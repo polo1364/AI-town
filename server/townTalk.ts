@@ -35,6 +35,8 @@ export const talkRequestSchema = z.object({
   weather: z.string().max(40).optional(),
   /** 小鎮此刻正在處理的事件（可省略），例如「花房的廚房冒出濃煙」。 */
   alert: z.string().max(40).optional(),
+  /** 這場遊戲的主題（可省略）：小鎮這陣子大家在意的事。 */
+  theme: z.string().max(120).optional(),
   /** 兩位各自由哪一家 AI 負責（可省略，省略就是 Claude）。 */
   ais: z.tuple([z.enum(['claude', 'deepseek']), z.enum(['claude', 'deepseek'])]).optional(),
 })
@@ -78,6 +80,7 @@ export function buildTalkPrompt(request: TalkRequest): string {
     `A：${a.name}（${a.persona}）`,
     `B：${b.name}（${b.persona}）`,
     `地點：${request.place}；時間：${request.time}${request.weather ? `；天氣：${request.weather}` : ''}`,
+    ...(request.theme ? [`小鎮這陣子的大事：${request.theme}（兩人常會聊到，各有各的看法；但不必每次都聊這個）`] : []),
     ...(request.alert ? [`小鎮此刻發生的事：${request.alert}（可以順口提到，不必勉強）`] : []),
     `兩人交情：${request.friendship.label}（${Math.round(request.friendship.value)}/100）`,
     `話題方向：${request.topic}`,

@@ -5,6 +5,7 @@ import { ORIGINAL_PERSONALITY_ID, PERSONALITIES, personalityFor, randomPersonali
 import { MAYOR_ID, newcomerDefinitions, residentDefinitions, serviceDefinitions, type ResidentDefinition } from '../simulation/residents'
 import { AI_NAMES, type AiProvider } from '../../server/aiPricing.ts'
 import { randomAis, SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
+import { CUSTOM_THEME_ID, CUSTOM_THEME_LIMIT, cleanThemeText, THEME_PRESETS, themePreset } from '../simulation/themes'
 import { townFetch } from './townFetch'
 import { roleLabels } from './residentLabels'
 
@@ -42,6 +43,19 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
   const toggleAi = (id: string) => setSetup((current) => ({ ...current, ais: { ...current.ais, [id]: (current.ais[id] ?? 'claude') === 'claude' ? 'deepseek' : 'claude' } }))
   const splitAis = () => setSetup((current) => ({ ...current, ais: randomAis(SETUP_RESIDENT_IDS, available) }))
   const resetAll = () => setSetup((current) => ({ ...current, personalities: Object.fromEntries(SETUP_RESIDENT_IDS.map((id) => [id, ORIGINAL_PERSONALITY_ID])) }))
+
+  // 這場的主題：平常的日子、預設主題，或自己打一句話。
+  const [customText, setCustomText] = useState(initial.theme?.id === CUSTOM_THEME_ID ? initial.theme.text ?? '' : '')
+  const themeId = setup.theme?.id ?? null
+  const pickTheme = (id: string | null) => setSetup((current) => ({ ...current, theme: id === null ? null : id === CUSTOM_THEME_ID ? { id, text: customText } : { id } }))
+  const typeTheme = (text: string) => {
+    setCustomText(text)
+    setSetup((current) => ({ ...current, theme: { id: CUSTOM_THEME_ID, text } }))
+  }
+  const themeSummary = themeId === null ? '沒有特別的事，居民照平常的日子過。'
+    : themeId === CUSTOM_THEME_ID ? (cleanThemeText(customText) ? `這幾天大家都在意「${cleanThemeText(customText)}」，各有各的想法。` : '寫一句話，例如「大家都想學做菜」。')
+      : themePreset(themeId)?.summary ?? ''
+  const customEmpty = themeId === CUSTOM_THEME_ID && !cleanThemeText(customText)
 
   const row = (definition: ResidentDefinition, later: boolean) => {
     const choice = setup.personalities[definition.id] ?? ORIGINAL_PERSONALITY_ID
@@ -84,6 +98,16 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
           {[...GAME_LENGTHS, null].map((days) => <button key={days ?? 'endless'} type="button" role="radio" aria-checked={setup.gameDays === days} onClick={() => setSetup((current) => ({ ...current, gameDays: days }))}>{days ? `${days} 天` : '不結束'}</button>)}
         </div>
       </div>
+      <div className="new-game-theme">
+        <div className="new-game-theme-options" role="radiogroup" aria-label="這場的主題">
+          <span>這場的主題</span>
+          <button type="button" role="radio" aria-checked={themeId === null} onClick={() => pickTheme(null)}>🏡 平常的日子</button>
+          {THEME_PRESETS.map((preset) => <button key={preset.id} type="button" role="radio" aria-checked={themeId === preset.id} onClick={() => pickTheme(preset.id)}>{preset.emoji} {preset.name}</button>)}
+          <button type="button" role="radio" aria-checked={themeId === CUSTOM_THEME_ID} onClick={() => pickTheme(CUSTOM_THEME_ID)}>✨ 自己寫</button>
+        </div>
+        {themeId === CUSTOM_THEME_ID && <input aria-label="自己寫的主題" maxLength={CUSTOM_THEME_LIMIT} value={customText} placeholder="例如：大家都想學做菜" autoFocus onChange={(event) => typeTheme(event.target.value)} />}
+        <p>{themeSummary}{themeId !== null && !customEmpty && <small>開場鎮長會貼出第一張公告，每位居民也會有一個相關的小目標；開著 AI 時，他們想事情、排行程、聊天都會繞著它。</small>}</p>
+      </div>
       <div className="new-game-list">
         <h3>一開始就住在鎮上</h3>
         <ul>{residentDefinitions.map((definition) => row(definition, false))}</ul>
@@ -95,7 +119,7 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
       <footer>
         <small>{setup.gameDays ? `第 ${setup.gameDays} 天晚上 10 點揭曉小鎮的結局。` : '不設結局，小鎮會一直過下去。'}開新遊戲會讓小鎮從第 1 天重新開始，居民的記憶也會清空。</small>
         <button type="button" onClick={onClose}>取消</button>
-        <button type="button" className="new-game-start" onClick={() => onStart(setup)}>開始新遊戲</button>
+        <button type="button" className="new-game-start" disabled={customEmpty} title={customEmpty ? '先寫好主題，或選別的' : undefined} onClick={() => onStart(setup)}>開始新遊戲</button>
       </footer>
     </section>
   </div>
