@@ -56,6 +56,8 @@ export class AiDialogueDirector {
   generation = 0
   /** AI 台詞回來時通知（居民會記住聊了什麼）。 */
   onLines: ((lines: AiLine[]) => void) | null = null
+  /** 居民此刻心裡想的事（由居民的「腦」提供），聊天時帶進對話，讓想法和對話互相接得上。 */
+  mindSource: ((residentId: string, partnerId: string, partnerName: string, timeMinutes: number) => string) | null = null
 
   constructor(options: { fetch?: Fetch; now?: () => number; storage?: Pick<Storage, 'getItem' | 'setItem'> | null } = {}) {
     this.fetcher = options.fetch ?? townFetch
@@ -175,6 +177,7 @@ export class AiDialogueDirector {
       .filter(({ residentIds }) => residentIds.includes(first.id) || residentIds.includes(second.id))
       .slice(1, 5)
       .map(({ text }) => text.slice(0, 80))
+    const minds = [this.mindSource?.(first.id, second.id, second.name, simulation.timeMinutes) ?? '', this.mindSource?.(second.id, first.id, first.name, simulation.timeMinutes) ?? '']
     const body = {
       speakers: [first, second].map(({ id, name }) => ({ id, name, persona: personaOf(id) })),
       // 兩位各自的 AI：不同家時，每家只替自己的居民說話。
@@ -187,6 +190,8 @@ export class AiDialogueDirector {
       example: [first.speech?.text ?? '你好呀。', second.speech?.text ?? '你好！'].map((text) => text.slice(0, 40)),
       // 這段聊天在傳消息：讓 AI 寫的對話也講到這件事。
       ...(newsText ? { news: newsText.slice(0, 60) } : {}),
+      // 兩個人各自心裡正在想的事：想了什麼，見面就可能說出口。
+      ...(minds.some(Boolean) ? { minds: minds.map((text) => text.slice(0, 100)) } : {}),
       // 天氣與小鎮正在發生的事：下雨天會聊到雨，出事時會關心一下。
       ...townSituation(simulation),
     }

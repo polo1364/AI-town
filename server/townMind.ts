@@ -56,6 +56,28 @@ export const decideRequestSchema = z.object({
 })
 export type DecideRequest = z.infer<typeof decideRequestSchema>
 
+/** 心裡閃過的一個念頭：剛發生了什麼、身邊有誰、最近想過什麼（避免重複）。 */
+export const thinkRequestSchema = z.object({
+  resident: person,
+  others: z.array(person.extend({ now: z.string().max(40) })).max(8),
+  lifeDay: z.number().int().min(1).max(100_000),
+  time: z.string().regex(/^\d{2}:\d{2}$/),
+  doing: z.string().max(40),
+  next: z.string().max(40),
+  triggers: lines(4, 80),
+  nearby: lines(3, 8),
+  recentThoughts: lines(8, 48),
+  mood: z.string().max(8).optional(),
+  news: lines(5, 80),
+  goals: lines(3, 40),
+  reflections: lines(3, 80),
+  memories: lines(10, 120),
+  weather: z.string().max(40).optional(),
+  alert: z.string().max(40).optional(),
+  ai: z.enum(['claude', 'deepseek']).optional(),
+})
+export type ThinkRequest = z.infer<typeof thinkRequestSchema>
+
 export const reflectRequestSchema = z.object({
   resident: person,
   lifeDay: z.number().int().min(1).max(100_000),
@@ -69,6 +91,7 @@ export type ReflectRequest = z.infer<typeof reflectRequestSchema>
 export interface PlannedStopReply { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string }
 export interface PlanReply { thought: string; stops: PlannedStopReply[] }
 export interface ReflectReply { reflections: string[]; goals: string[]; mood: string; share: string }
+export interface ThinkReply { thought: string; aboutId: string | null; say: string }
 export interface DecideReply { change: boolean; thought: string; stop: PlannedStopReply | null }
 
 const RULES = [
@@ -96,6 +119,18 @@ export const DECIDE_SYSTEM = [
   '- 聽到的消息如果有時間，要考慮現在去是否來得及、會不會太早。',
   '- action 是 2 到 8 個字的動作；meet 填想見的鄰居 id 或 none；thought 用一句話（30 字以內）說心裡的想法；reason 簡短說明。',
   '- 選 continue 時，place、activity、action 等欄位照樣要填，但不會被採用。',
+  RULES,
+].join('\n')
+
+export const THINK_SYSTEM = [
+  '你在扮演一座溫馨小鎮裡的一位居民。此刻心裡閃過一個念頭，請把它寫出來。',
+  '- thought：一句內心話（12 到 36 字），像人真的會想的：對剛才那件事的感受、對某位鄰居的看法、猶豫、打算，或由眼前的事聯想到的回憶。',
+  '- 要接著「剛剛發生的事」和「記得的事」往下想。別人剛對我說過的話最重要：我同不同意、在不在意、被觸動了什麼、想怎麼回應他。不要只是重述發生了什麼。',
+  '- 沒有剛發生的事時，就從正在做的事、身邊的人、聽說的消息或想完成的事裡挑一件來想。',
+  '- 要符合自己的個性和現在的心情。絕對不要和「最近想過的」重複或相似：換一件事、換一個角度想。',
+  '- about：這個念頭主要跟哪位鄰居有關，填他的 id；跟誰都無關就填 none。',
+  '- say：下次見到那位鄰居時想對他說的一句話（24 字以內），要是能接著你們之前聊的內容最好；沒有就留空字串。',
+  '- 只根據提供的資訊，不要編造沒發生過的大事件。',
   RULES,
 ].join('\n')
 
@@ -149,6 +184,23 @@ export function buildDecidePrompt(request: DecideRequest): string {
   ].join('\n')
 }
 
+export function buildThinkPrompt(request: ThinkRequest): string {
+  const { resident } = request
+  return [
+    `我是${resident.name}（${resident.persona}）。現在是小鎮生活的第 ${request.lifeDay} 天 ${request.time}${request.mood ? `，心情${request.mood}` : ''}。`,
+    ...situationLines(request),
+    `正在做：${request.doing || '沒有特別的事'}；接下來要：${request.next || '照平常的作息'}。`,
+    `剛剛發生的事：\n${bullet(request.triggers, '（沒有特別的事）')}`,
+    `就在身邊的人：${request.nearby.join('、') || '沒有人'}`,
+    `鄰居現在在做什麼：\n${request.others.map((other) => `- ${other.id}：${other.name}（${other.persona}）— ${other.now}`).join('\n')}`,
+    `記得的事（越後面越新）：\n${bullet(request.memories, '（還沒有）')}`,
+    `聽說的消息：\n${bullet(request.news, '（沒有）')}`,
+    `想完成的事：\n${bullet(request.goals, '（還沒有）')}`,
+    `最近的心得：\n${bullet(request.reflections, '（還沒有）')}`,
+    `最近想過的（不要重複）：\n${bullet(request.recentThoughts, '（還沒有）')}`,
+  ].join('\n')
+}
+
 export function buildReflectPrompt(request: ReflectRequest): string {
   return [
     `我是${request.resident.name}（${request.resident.persona}）。今天是小鎮生活的第 ${request.lifeDay} 天，準備睡覺了。`,
@@ -191,6 +243,16 @@ function decideSchemaFor(request: DecideRequest) {
     meet: z.enum(meetIds),
     reason: z.string(),
   })
+}
+
+function thinkSchemaFor(request: ThinkRequest) {
+  const aboutIds: [string, ...string[]] = ['none', ...request.others.map(({ id: otherId }) => otherId)]
+  return z.object({ thought: z.string(), about: z.enum(aboutIds), say: z.string() })
+}
+
+export function normalizeThought(value: z.infer<ReturnType<typeof thinkSchemaFor>>): ThinkReply {
+  const aboutId = value.about === 'none' ? null : value.about
+  return { thought: short(value.thought, 48), aboutId, say: aboutId ? short(value.say ?? '', 30) : '' }
 }
 
 export function normalizeDecision(value: z.infer<ReturnType<typeof decideSchemaFor>>): DecideReply {
@@ -257,8 +319,19 @@ export function createMindService(options: MindServiceOptions) {
     })
     return result.ok ? { ok: true, value: normalizeDecision(result.value) } : result
   }
+  async function think(request: ThinkRequest): Promise<MindResult<ThinkReply>> {
+    const result = await router.call(request.ai, {
+      model: MIND_MODEL, effort: 'low', schema: thinkSchemaFor(request), system: THINK_SYSTEM, prompt: buildThinkPrompt(request),
+      // 太短或跟最近想過的一樣，就當作沒寫好。
+      accept: (value) => {
+        const { thought } = normalizeThought(value)
+        return [...thought].length >= 6 && !request.recentThoughts.includes(thought) ? value : null
+      },
+    })
+    return result.ok ? { ok: true, value: normalizeThought(result.value) } : result
+  }
   const status = () => ({ enabled: router.usable(), model: router.model('claude') ?? MIND_MODEL, providers: router.providers(), ...router.stats() })
-  return { plan, reflect, decide, status }
+  return { plan, reflect, decide, think, status }
 }
 
 export type MindService = ReturnType<typeof createMindService>
@@ -267,7 +340,7 @@ export function createMindMiddleware(service: MindService) {
   return async (request: HttpRequest, response: HttpResponse, next: () => void) => {
     const url = request.url?.split('?')[0]
     if (url === '/api/mind/status' && request.method === 'GET') return sendJson(response, 200, service.status())
-    if (url !== '/api/mind/plan' && url !== '/api/mind/reflect' && url !== '/api/mind/decide') return next()
+    if (url !== '/api/mind/plan' && url !== '/api/mind/reflect' && url !== '/api/mind/decide' && url !== '/api/mind/think') return next()
     if (request.method !== 'POST') return sendJson(response, 405, { error: 'method' })
     if (!sameOriginRequest(request)) return sendJson(response, 403, { error: 'origin' })
     let body: unknown
@@ -286,6 +359,12 @@ export function createMindMiddleware(service: MindService) {
       const parsed = decideRequestSchema.safeParse(body)
       if (!parsed.success) return sendJson(response, 400, { error: 'invalid' })
       const result = await service.decide(parsed.data)
+      return result.ok ? sendJson(response, 200, result.value) : sendJson(response, result.status, { error: result.reason })
+    }
+    if (url === '/api/mind/think') {
+      const parsed = thinkRequestSchema.safeParse(body)
+      if (!parsed.success) return sendJson(response, 400, { error: 'invalid' })
+      const result = await service.think(parsed.data)
       return result.ok ? sendJson(response, 200, result.value) : sendJson(response, result.status, { error: result.reason })
     }
     const parsed = reflectRequestSchema.safeParse(body)

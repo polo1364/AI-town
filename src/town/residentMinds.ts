@@ -31,6 +31,8 @@ export interface ResidentMind {
   reflectDay: number
   /** 最近一次「當下的決定」。 */
   lastDecision: { day: number; clock: string; text: string; changed: boolean } | null
+  /** AI 寫的最新一個念頭：想的是誰（aboutId）、下次見面想對他說什麼（say）。聊天時會帶進對話。 */
+  musing?: { day: number; clock: string; text: string; aboutId: string | null; say: string } | null
 }
 
 interface Saved { version: 1; lastLifeDay: number; minds: Record<string, ResidentMind> }
@@ -40,6 +42,10 @@ export interface MindActions {
   applyPlan(residentId: string, input: PlanInput): boolean
   applyDecision(residentId: string, input: DecisionInput): boolean
   share(residentId: string, input: WhisperInput): boolean
+  /** 把居民醞釀中的念頭寫進日誌；text 給 null 就用規則寫的那句。 */
+  applyThought?(residentId: string, text: string | null): boolean
+  /** 告訴模擬：內心話現在交不交給 AI 寫。 */
+  setAiThoughts?(on: boolean): void
 }
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -76,6 +82,8 @@ export class ResidentMinds {
   private lastActions = new Map<string, string>()
   private lastDecisionAt = new Map<string, number>()
   private pendingTriggers = new Map<string, string>()
+  /** 每位居民已經處理過的念頭（念頭冒出來的模擬時間），同一個不問第二次。 */
+  private musedAt = new Map<string, number>()
   private journalSeq = 0
   private offset = 0
   private lastLifeDay = 0
@@ -131,6 +139,7 @@ export class ResidentMinds {
     this.lastActions.clear()
     this.lastDecisionAt.clear()
     this.pendingTriggers.clear()
+    this.musedAt.clear()
     this.journalSeq = 0
     this.generation += 1
     let saved: Saved | null = null
@@ -184,6 +193,16 @@ export class ResidentMinds {
     }
   }
 
+  /**
+   * 居民此刻心裡想的事，給聊天用：聊天對象正好是他在想的人時，連想對他說的話一起給。
+   * 只算今天的念頭；隔天就淡了。
+   */
+  musingFor(residentId: string, partnerId: string, partnerName: string, timeMinutes: number): string {
+    const musing = this.minds.get(residentId)?.musing
+    if (!this.active || !musing || musing.day !== this.lifeDayAt(timeMinutes)) return ''
+    return clip(musing.aboutId === partnerId && musing.say ? `${musing.text}（想對${partnerName}說：${musing.say}）` : musing.text, 100)
+  }
+
   /** 剛聽到一件事（例如玩家的悄悄話）：盡快想想要不要改變行程。 */
   decideNow(residentId: string, trigger: string) {
     this.pendingTriggers.set(residentId, clip(trigger, 80))
@@ -206,7 +225,10 @@ export class ResidentMinds {
       const place = placeNames[resident.sceneId] ?? project.scenes.find(({ id }) => id === resident.sceneId)?.name ?? ''
       this.remember(resident.id, { ...stamp, kind: 'action', text: `在${place}${resident.currentAction}` })
     }
+    // 有可用的 AI 時，模擬把內心話留給 AI 寫；沒有就照規則直接寫。
+    if (Boolean(simulation.aiThoughts) !== this.active) actions.setAiThoughts?.(this.active)
     if (this.active) {
+      this.muse(simulation, project, actions, lifeDay)
       this.think(simulation, project, actions, lifeDay)
       this.decide(simulation, project, actions, lifeDay)
     } else this.pendingTriggers.clear()
@@ -247,6 +269,64 @@ export class ResidentMinds {
       const simDay = dayOf(simulation.timeMinutes) + (tomorrow ? 1 : 0)
       this.requestPlan(simulation, project, resident.id, targetLife, simDay, !tomorrow, actions, key)
     }
+  }
+
+  /** 居民心裡冒出念頭時，請 AI 依他剛經歷的事、記得的事和身邊的人寫出來。 */
+  private muse(simulation: TownSimulationState, project: MapProject, actions: MindActions, lifeDay: number) {
+    if (!actions.applyThought) return
+    for (const resident of simulation.residents) {
+      const pending = resident.pendingThought
+      if (!pending || this.musedAt.get(resident.id) === pending.at) continue
+      const key = `think:${resident.id}`
+      if (this.inFlight.has(key) || this.inFlight.size >= MAX_IN_FLIGHT) continue
+      this.musedAt.set(resident.id, pending.at)
+      this.requestThought(simulation, project, resident.id, lifeDay, actions, key)
+    }
+  }
+
+  private requestThought(simulation: TownSimulationState, project: MapProject, residentId: string, lifeDay: number, actions: MindActions, key: string) {
+    const mind = this.minds.get(residentId)
+    const resident = simulation.residents.find(({ id }) => id === residentId)
+    const definition = definitionOf(residentId)
+    const pending = resident?.pendingThought
+    if (!mind || !resident || !pending) return
+    const plan = activePlan(resident, simulation.timeMinutes)
+    const upcoming = plan ? plan.stops[(plan.index + (plan.started ? 1 : 0)) % plan.stops.length] : definition?.routine[(resident.routineIndex + 1) % definition.routine.length]
+    const stamp = clock(simulation.timeMinutes)
+    const generation = this.generation
+    this.inFlight.add(key)
+    void this.post('/api/mind/think', {
+      ai: aiOf(residentId),
+      resident: { id: residentId, name: resident.name, persona: personaOf(residentId) },
+      others: simulation.residents.filter(({ id }) => id !== residentId).slice(0, 8).map((other) => ({
+        id: other.id, name: other.name, persona: personaOf(other.id),
+        now: clip(`在${this.sceneName(project, other.sceneId)}${other.currentAction}`, 40),
+      })),
+      lifeDay, time: stamp,
+      doing: clip(`在${this.sceneName(project, resident.sceneId)}${resident.currentAction}`, 40),
+      next: upcoming ? clip(`${this.sceneName(project, upcoming.sceneId)}${upcoming.action}`, 40) : '',
+      triggers: pending.triggers.slice(0, 4).map((text) => clip(text, 80)),
+      nearby: pending.nearby.slice(0, 3).map((name) => clip(name, 8)),
+      recentThoughts: (resident.recentThoughts ?? []).filter((text) => text !== pending.text).slice(-8).map((text) => clip(text, 48)),
+      ...(mind.mood ? { mood: clip(mind.mood, 8) } : {}),
+      news: this.newsFor(simulation, project, residentId),
+      goals: mind.goals.slice(0, 3).map((goal) => clip(goal, 40)),
+      reflections: mind.reflections.slice(-3).map(({ text }) => clip(text, 80)),
+      // 聊天的記憶裡有對方實際說的話，是念頭最重要的來源。
+      memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-10).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 120)),
+      ...townSituation(simulation),
+    }).then(async (response) => {
+      if (!this.settle(key, generation, response)) return
+      const body = response.ok ? await response.json() as { thought?: string; aboutId?: string | null; say?: string } : null
+      const thought = clip(String(body?.thought ?? '').trim(), 48)
+      // AI 沒寫好：用規則寫的那句，念頭不會憑空消失。
+      if (!thought) { actions.applyThought?.(residentId, null); return }
+      if (!actions.applyThought?.(residentId, thought)) return
+      mind.thought = thought
+      mind.musing = { day: lifeDay, clock: stamp, text: thought, aboutId: typeof body?.aboutId === 'string' ? body.aboutId : null, say: clip(String(body?.say ?? ''), 30) }
+      this.dirty = true
+    }).catch(() => { this.inFlight.delete(key); if (generation === this.generation) actions.applyThought?.(residentId, null) })
+      .finally(() => { if (generation === this.generation) this.emit() })
   }
 
   /** 手上的事快做完、或剛聽到一件事時，想想要不要臨時改去做別的事。 */

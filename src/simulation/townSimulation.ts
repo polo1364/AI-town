@@ -10,7 +10,7 @@ import { personalityFor, traitsFrom, type Traits } from './personalities'
 import { isRainy, weatherAt, weatherInfo, type WeatherKind } from './weather'
 import { serviceIncidents, type Incident } from './incidents'
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, newsKnownBy, newsTextAt, type NewsItem } from './news'
-import { pickThought, THOUGHT_MEMORY, type Experience } from './thoughts'
+import { describeExperience, PATTERN_MEMORY, pickThought, THOUGHT_MEMORY, type Experience } from './thoughts'
 import {
   cleanThought, dayOf, validatePlan, validateStop,
   type DecisionEntry, type DecisionInput, type PlanInput, type PlannedStop, type ResidentPlan, type WhisperInput,
@@ -75,6 +75,10 @@ export interface ResidentState {
   leftElevatorAt?: number
   /** 最近想過的內心話，短時間內不重複。 */
   recentThoughts?: string[]
+  /** 正在醞釀的念頭：開著 AI 時先交給 AI 寫，等不到就用 text 這句規則寫的。 */
+  pendingThought?: PendingThought
+  /** 最近用過的內心話句型，換了名字也先不用。 */
+  recentPatterns?: string[]
   /** 已經想過的經歷（日誌流水號）。 */
   thoughtSeq?: number
 }
@@ -105,6 +109,8 @@ export interface TownSimulationState {
   moveInDay: number
   /** 連續幾天沒有人搬來；連續兩天落空，第三天一定有人來。 */
   moveInMisses: number
+  /** 內心話交給 AI 寫（有可用的 AI 時由畫面開啟）；沒開就全用規則。 */
+  aiThoughts?: boolean
   /** 噴泉旁布告欄上的公告，最新的在最後。 */
   board: BoardPost[]
   boardSeq: number
@@ -132,6 +138,19 @@ export interface TownSimulationState {
 }
 
 /** 布告欄上的一張公告；看過的人記在對應消息的 heard 裡。 */
+export interface PendingThought {
+  /** 念頭冒出來的模擬時間。 */
+  at: number
+  /** AI 沒回來時用的句子。 */
+  text: string
+  /** 觸發這個念頭的事（剛經歷的事），給 AI 參考。 */
+  triggers: string[]
+  /** 當時就在身邊的人。 */
+  nearby: string[]
+}
+/** 念頭等 AI 多久（模擬分鐘）；超過就用規則寫的句子。 */
+export const THOUGHT_WAIT_MINUTES = 30
+
 export interface BoardPost {
   id: number
   text: string
@@ -353,7 +372,8 @@ function experiencesOf(town: TownSimulationState, resident: ResidentState, now: 
       const opening = `${names.get(firstId)}和${names.get(secondId)}`
       const colon = entry.text.indexOf('：')
       const topic = entry.text.startsWith(opening) && colon > opening.length ? entry.text.slice(opening.length, colon) : '聊了一會兒'
-      list.push({ seq, kind: 'chat', with: other, topic, closeness: friendshipOf(town, resident.id, otherId) })
+      // 引號裡是先開口的人說的那句話。
+      list.push({ seq, kind: 'chat', with: other, topic, closeness: friendshipOf(town, resident.id, otherId), ...(quote ? { said: quote, mine } : {}) })
     } else if (entry.kind === 'quarrel' && other) list.push({ seq, kind: 'quarrel', with: other })
     else if (entry.kind === 'greet' && other) list.push({ seq, kind: 'greet', with: other })
     else if (entry.kind === 'service' && other) list.push(mine ? { seq, kind: 'served', by: other } : { seq, kind: 'serving', customer: other })
@@ -429,16 +449,46 @@ function personalThought(town: TownSimulationState, resident: ResidentState, pro
     friend: ranked[0] && ranked[0].friendship >= 40 ? ranked[0].name : undefined,
     rival: ranked.length > 1 && ranked[ranked.length - 1].friendship < 10 ? ranked[ranked.length - 1].name : undefined,
     news: news ? newsTextAt(news, now) : undefined,
-  }, recent, roll >>> 3)
+  }, recent, roll >>> 3, resident.recentPatterns)
   if (!picked) return
   const thought = picked.text
   resident.recentThoughts = [...recent, thought].slice(-THOUGHT_MEMORY)
+  resident.recentPatterns = [...(resident.recentPatterns ?? []), picked.key].slice(-PATTERN_MEMORY)
   // 想過的經歷就放下了，下次想別的。
   if (picked.seq !== undefined) resident.thoughtSeq = picked.seq
+  if (town.aiThoughts) {
+    resident.pendingThought = { at: now, text: thought, triggers: experiences.map(describeExperience), nearby: nearby.slice(0, 3).map(({ name }) => name) }
+    return
+  }
   const saved = town.timeMinutes
   town.timeMinutes = now
   logJournal(town, [resident.id], `${resident.name}心想：「${thought}」`, 'thought')
   town.timeMinutes = saved
+}
+
+const cleanMusing = (text: string) => [...text.replace(/[「」『』"]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, 48).join('')
+
+/**
+ * 把醞釀中的念頭寫進日誌（純函式）。text 是 AI 寫的內心話；給 null 或空字串就用規則寫的那句。
+ * 居民沒有醞釀中的念頭時原封不動回傳。
+ */
+export function applyResidentThought(state: TownSimulationState, residentId: string, text: string | null): { state: TownSimulationState; thought: string | null } {
+  const index = state.residents.findIndex(({ id }) => id === residentId)
+  const pending = index < 0 ? undefined : state.residents[index].pendingThought
+  if (!pending) return { state, thought: null }
+  const written = text ? cleanMusing(text) : ''
+  const thought = written || pending.text
+  const resident: ResidentState = { ...state.residents[index] }
+  delete resident.pendingThought
+  if (written) resident.recentThoughts = [...(resident.recentThoughts ?? []), written].slice(-THOUGHT_MEMORY)
+  const next: TownSimulationState = { ...state, residents: state.residents.map((other, at) => at === index ? resident : other) }
+  logJournal(next, [residentId], `${resident.name}心想：「${thought}」`, 'thought')
+  return { state: next, thought }
+}
+
+/** 開關「內心話交給 AI 寫」（純函式）。 */
+export function setAiThoughts(state: TownSimulationState, on: boolean): TownSimulationState {
+  return Boolean(state.aiThoughts) === on ? state : { ...state, aiThoughts: on }
 }
 
 /**
@@ -891,6 +941,14 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
 }
 
 function advanceResident(resident: ResidentState, definition: ResidentDefinition, project: MapProject, now: number, town: TownSimulationState) {
+  // AI 太久沒把念頭寫好（或已經關掉）：用規則寫的那句，不讓念頭憑空消失。
+  if (resident.pendingThought && (!town.aiThoughts || now - resident.pendingThought.at > THOUGHT_WAIT_MINUTES)) {
+    const saved = town.timeMinutes
+    town.timeMinutes = now
+    logJournal(town, [resident.id], `${resident.name}心想：「${resident.pendingThought.text}」`, 'thought')
+    town.timeMinutes = saved
+    delete resident.pendingThought
+  }
   // 聊天中的居民停在原地；聊完由 finishInteractions 還原原本的活動。
   if (resident.interaction) return
   const phase = nightAt(now) ? 'night' : 'day'

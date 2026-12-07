@@ -6,7 +6,7 @@ import { activeSpeech, friendshipLabel, friendshipOf } from '../simulation/inter
 import { aiDialogue, chatKey } from './aiDialogue'
 import { residentMinds, type MindActions } from './residentMinds'
 import { BOARD_ORIGIN, newsKnownBy, newsTextAt } from '../simulation/news'
-import { applyResidentDecision, applyResidentPlan, boardPosts, createTownSimulation, queueMayorNotice, tellResident, tickTownSimulation, type TownSimulationState } from '../simulation/townSimulation'
+import { applyResidentDecision, applyResidentPlan, applyResidentThought, boardPosts, createTownSimulation, queueMayorNotice, setAiThoughts, tellResident, tickTownSimulation, type TownSimulationState } from '../simulation/townSimulation'
 import { weatherAt, weatherInfo, type WeatherKind } from '../simulation/weather'
 import { activeIncidents } from '../simulation/incidents'
 import { parseTownCommand, runTownCommand } from './townCommands'
@@ -140,6 +140,12 @@ export default function TownApp({ project }: { project: MapProject }) {
       setSimulation((current) => tellResident(current, projectRef.current, residentId, input, 'share').state)
       return true
     },
+    applyThought(residentId, text) {
+      if (!applyResidentThought(simulationRef.current, residentId, text).thought) return false
+      setSimulation((current) => applyResidentThought(current, residentId, text).state)
+      return true
+    },
+    setAiThoughts(on) { setSimulation((current) => setAiThoughts(current, on)) },
   }), [])
 
   const sampledAtRef = useRef(performance.now())
@@ -266,6 +272,7 @@ export default function TownApp({ project }: { project: MapProject }) {
     residentMinds.load(projectRef.current.projectId, restored?.simulation)
     const unsubscribeMinds = residentMinds.subscribe(() => setMindVersion((value) => value + 1))
     void residentMinds.checkAvailability()
+    aiDialogue.mindSource = (residentId, partnerId, partnerName, timeMinutes) => residentMinds.musingFor(residentId, partnerId, partnerName, timeMinutes)
     aiDialogue.onLines = (lines) => {
       const current = simulationRef.current
       residentMinds.rememberChat(lines, Object.fromEntries(current.residents.map(({ id, name }) => [id, name])), current.timeMinutes)
@@ -273,7 +280,7 @@ export default function TownApp({ project }: { project: MapProject }) {
     const saveMinds = () => residentMinds.save(true)
     window.addEventListener('pagehide', saveMinds)
     return () => {
-      unsubscribe(); unsubscribeMinds(); aiDialogue.reset(); aiDialogue.onLines = null
+      unsubscribe(); unsubscribeMinds(); aiDialogue.reset(); aiDialogue.onLines = null; aiDialogue.mindSource = null
       window.removeEventListener('pagehide', saveMinds); saveMinds()
     }
   }, [restored])

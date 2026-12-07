@@ -29,6 +29,8 @@ export const talkRequestSchema = z.object({
   example: z.tuple([z.string().max(40), z.string().max(40)]),
   /** A 想告訴 B 的消息（可省略）。 */
   news: z.string().max(60).optional(),
+  /** 兩位此刻各自心裡在想的事（可省略；沒有的那位給空字串）。 */
+  minds: z.tuple([z.string().max(100), z.string().max(100)]).optional(),
   /** 現在的天氣（可省略），例如「外面下著小雨」。 */
   weather: z.string().max(40).optional(),
   /** 小鎮此刻正在處理的事件（可省略），例如「花房的廚房冒出濃煙」。 */
@@ -81,6 +83,9 @@ export function buildTalkPrompt(request: TalkRequest): string {
     `話題方向：${request.topic}`,
     `參考語氣（可以完全改寫）：A「${request.example[0]}」B「${request.example[1]}」`,
     ...(request.news ? [`A 想告訴 B 一個消息：「${request.news}」（對話要自然地講到這件事，B 對這個消息有自己的反應）`] : []),
+    ...(request.minds?.[0] ? [`A 此刻心裡想的：${request.minds[0]}`] : []),
+    ...(request.minds?.[1] ? [`B 此刻心裡想的：${request.minds[1]}`] : []),
+    ...(request.minds?.some(Boolean) ? ['（心裡想的事可以自然地帶進對話，尤其是想對對方說的話；對方聽了要有自己的回應。不必照念，也不用全部講出來。）'] : []),
     request.recent.length ? `最近小鎮發生的事：\n${request.recent.map((text) => `- ${text}`).join('\n')}` : '最近小鎮沒有特別的事。',
   ].join('\n')
 }
