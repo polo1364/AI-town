@@ -3,13 +3,14 @@ import { elevatorMinutes, homeCapacity, NOTICE_BOARD_ID, TOWN_GATE_SPAWN, towerL
 import type { HalfGridPoint, MapObject, MapProject, MapScene } from '../domain/mapProject'
 import { buildWalkGrid, findPath, isReachable, type WalkGrid } from '../preview/navigation'
 import {
-  DEFAULT_SEED, finishInteractions, initialFriendships, logJournal, pairKey, random, rollImpulse, startInteractions, traitsOf,
+  DEFAULT_SEED, finishInteractions, friendshipOf, initialFriendships, logJournal, pairKey, random, rollImpulse, startInteractions, traitsOf,
   type ImpulseStop, type JournalEntry, type ResidentInteraction, type ResidentStats, type Speech,
 } from './interactions'
 import { personalityFor, traitsFrom, type Traits } from './personalities'
 import { isRainy, weatherAt, weatherInfo, type WeatherKind } from './weather'
 import { serviceIncidents, type Incident } from './incidents'
-import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, type NewsItem } from './news'
+import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, newsKnownBy, newsTextAt, type NewsItem } from './news'
+import { pickThought, THOUGHT_MEMORY, type Experience } from './thoughts'
 import {
   cleanThought, dayOf, validatePlan, validateStop,
   type DecisionEntry, type DecisionInput, type PlanInput, type PlannedStop, type ResidentPlan, type WhisperInput,
@@ -72,6 +73,10 @@ export interface ResidentState {
   elevatorAt?: number
   /** 剛走出電梯的時間（電梯門會開一下）。 */
   leftElevatorAt?: number
+  /** 最近想過的內心話，短時間內不重複。 */
+  recentThoughts?: string[]
+  /** 已經想過的經歷（日誌流水號）。 */
+  thoughtSeq?: number
 }
 
 export interface TownSimulationState {
@@ -330,14 +335,106 @@ export function stayMinutes(town: Pick<TownSimulationState, 'traits'>, residentI
 
 const hashOf = (text: string) => { let hash = 2166136261; for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619); return hash >>> 0 }
 
-/** 沒有 AI 時的內心獨白：到了新地方偶爾想點什麼（不用亂數，不影響小鎮其他事情）。 */
-function personalThought(town: TownSimulationState, resident: ResidentState, now: number) {
+/** 居民最近（兩小時內）親身經歷、還沒想過的事，新的在前。從日誌讀出來，不另外存一份。 */
+function experiencesOf(town: TownSimulationState, resident: ResidentState, now: number): Experience[] {
+  const names = new Map(town.residents.map(({ id, name }) => [id, name]))
+  const since = resident.thoughtSeq ?? 0
+  const list: Experience[] = []
+  for (const entry of town.journal) {
+    if (entry.seq <= since || now - entry.time > 120 || list.length >= 3) break
+    if (!entry.residentIds.includes(resident.id)) continue
+    const [firstId, secondId] = entry.residentIds
+    const mine = firstId === resident.id
+    const otherId = mine ? secondId : firstId
+    const other = names.get(otherId) ?? ''
+    const quote = entry.text.match(/：「(.*)」$/)?.[1] ?? ''
+    const { seq } = entry
+    if (entry.kind === 'chat' && other) {
+      const opening = `${names.get(firstId)}和${names.get(secondId)}`
+      const colon = entry.text.indexOf('：')
+      const topic = entry.text.startsWith(opening) && colon > opening.length ? entry.text.slice(opening.length, colon) : '聊了一會兒'
+      list.push({ seq, kind: 'chat', with: other, topic, closeness: friendshipOf(town, resident.id, otherId) })
+    } else if (entry.kind === 'quarrel' && other) list.push({ seq, kind: 'quarrel', with: other })
+    else if (entry.kind === 'greet' && other) list.push({ seq, kind: 'greet', with: other })
+    else if (entry.kind === 'service' && other) list.push(mine ? { seq, kind: 'served', by: other } : { seq, kind: 'serving', customer: other })
+    else if (entry.kind === 'news' && entry.text.includes('告訴') && quote) {
+      if (mine && other) list.push({ seq, kind: 'told', to: other })
+      else list.push({ seq, kind: 'heard', from: other || '有人', text: quote })
+    } else if (entry.kind === 'board' && entry.text.includes('看到：') && quote) list.push({ seq, kind: 'notice', text: quote })
+    else if (entry.kind === 'scheme' && mine && entry.text.includes('造謠自己')) list.push({ seq, kind: 'slandered' })
+    else if (entry.kind === 'incident') {
+      const title = entry.text.match(/^\S+ (.+?)！/)?.[1]
+      if (!title) continue
+      list.push(entry.residentIds[entry.residentIds.length - 1] === resident.id ? { seq, kind: 'responder', title } : { seq, kind: 'victim' })
+    }
+  }
+  return list
+}
+
+/** 內心話裡怎麼稱呼一個地方：戶外就是「街上」，不會說自己要去「晨光小鎮」。 */
+const placeNameOf = (project: MapProject, sceneId: string) => {
+  const scene = project.scenes.find(({ id }) => id === sceneId)
+  return scene?.kind === 'outdoor' ? '街上' : scene?.name
+}
+
+/** 接下來要去的地方（跟現在不同才算）。 */
+function nextPlaceOf(resident: ResidentState, project: MapProject, now: number): string | undefined {
+  if (now % 1440 >= 1140) return undefined
+  const routine = definitionOf(resident.id)?.routine ?? []
+  const plan = activePlan(resident, now)
+  // 臨時起意的事做完，會回到原本那一站；不然就是下一站。
+  const step = resident.impulse ? 0 : 1
+  const stop = resident.nextUp ?? (plan ? plan.stops[(plan.index + step) % plan.stops.length] : routine.length ? routine[(resident.routineIndex + step) % routine.length] : undefined)
+  if (!stop || stop.sceneId === resident.sceneId) return undefined
+  return placeNameOf(project, stop.sceneId)
+}
+
+/**
+ * 沒有 AI 時的內心獨白：到了新地方偶爾想點什麼（不用亂數，不影響小鎮其他事情）。
+ * 想的內容從居民真的遇到的事來：剛剛跟誰聊了什麼、聽到什麼、身邊有誰、接下來要去哪，再依性格反應（見 thoughts.ts）。
+ */
+function personalThought(town: TownSimulationState, resident: ResidentState, project: MapProject, now: number) {
   if (!town.personalities) return
   const roll = hashOf(`${resident.id}:${now}`)
   if (roll % 3 !== 0) return
-  const thoughts = personalityFor(resident.id, town.personalities[resident.id]).thoughts
-  if (!thoughts.length) return
-  const thought = thoughts[(roll >>> 3) % thoughts.length]
+  const others = town.residents.filter(({ id }) => id !== resident.id)
+    .map((other) => ({ other, name: other.name, friendship: friendshipOf(town, resident.id, other.id) }))
+  const ranked = [...others].sort((left, right) => right.friendship - left.friendship)
+  const experiences = experiencesOf(town, resident, now)
+  const met = new Set(experiences.flatMap((event) => 'with' in event ? [event.with] : 'from' in event ? [event.from] : 'to' in event ? [event.to] : []))
+  const distance = ({ position }: ResidentState) => Math.abs(position.x - resident.position.x) + Math.abs(position.y - resident.position.y)
+  const nearby = others
+    .filter(({ other, name }) => other.sceneId === resident.sceneId && other.phase === 'day' && !met.has(name) && distance(other) <= 14)
+    .sort((left, right) => distance(left.other) - distance(right.other))
+    .map(({ name, friendship }) => ({ name, friendship }))
+  const known = newsKnownBy(town, resident.id, now).filter(({ aboutId }) => aboutId !== resident.id)
+  const soon = known.find(({ at }) => at !== null && at > now && at - now <= 180)
+  const news = known.find((item) => item !== soon)
+  const personality = personalityFor(resident.id, town.personalities[resident.id])
+  const recent = resident.recentThoughts ?? []
+  const picked = pickThought({
+    minuteOfDay: ((now % 1440) + 1440) % 1440,
+    activity: resident.activity,
+    action: resident.currentAction,
+    place: placeNameOf(project, resident.sceneId) ?? '這裡',
+    outdoors: project.scenes.find(({ id }) => id === resident.sceneId)?.kind === 'outdoor',
+    home: resident.sceneId === resident.homeSceneId,
+    weather: town.weather,
+    traits: traitsOf(town, resident.id),
+    own: personality.thoughts,
+    experiences,
+    nearby,
+    nextPlace: nextPlaceOf(resident, project, now),
+    upcoming: soon ? { text: newsTextAt(soon, now), inMinutes: soon.at! - now } : undefined,
+    friend: ranked[0] && ranked[0].friendship >= 40 ? ranked[0].name : undefined,
+    rival: ranked.length > 1 && ranked[ranked.length - 1].friendship < 10 ? ranked[ranked.length - 1].name : undefined,
+    news: news ? newsTextAt(news, now) : undefined,
+  }, recent, roll >>> 3)
+  if (!picked) return
+  const thought = picked.text
+  resident.recentThoughts = [...recent, thought].slice(-THOUGHT_MEMORY)
+  // 想過的經歷就放下了，下次想別的。
+  if (picked.seq !== undefined) resident.thoughtSeq = picked.seq
   const saved = town.timeMinutes
   town.timeMinutes = now
   logJournal(town, [resident.id], `${resident.name}心想：「${thought}」`, 'thought')
@@ -789,7 +886,7 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
     resident.facing = destination.facing
     resident.activityUntil = now + stayMinutes(town, resident.id, stop)
     // 睡著的人每小時會原地「重新抵達」一次；夜裡不寫內心話，免得一整晚的夢話把日誌洗掉。
-    if (resident.id !== MAYOR_ID && resident.phase === 'day') personalThought(town, resident, now)
+    if (resident.id !== MAYOR_ID && resident.phase === 'day') personalThought(town, resident, project, now)
   }
 }
 

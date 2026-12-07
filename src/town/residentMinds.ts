@@ -1,6 +1,6 @@
 import type { MapProject } from '../domain/mapProject'
 import { townSituation } from '../simulation/incidents'
-import { newsKnownBy } from '../simulation/news'
+import { newsKnownBy, newsTextAt } from '../simulation/news'
 import { dayOf, type DecisionInput, type PlanInput, type WhisperInput } from '../simulation/plans'
 import { allResidentDefinitions, definitionOf } from '../simulation/residents'
 import { activePlan, type TownSimulationState } from '../simulation/townSimulation'
@@ -290,7 +290,7 @@ export class ResidentMinds {
       const source = item.heard[residentId]?.from
       const where = item.sceneId ? `地點：${this.sceneName(project, item.sceneId)}；` : ''
       const when = item.at !== null ? `時間：第${this.lifeDayAt(item.at)}天 ${clock(item.at)}；` : ''
-      return clip(`${item.text}（${where}${when}${source === 'player' ? '有人悄悄告訴我' : `聽${names[source ?? ''] ?? '鄰居'}說的`}）`, 80)
+      return clip(`${newsTextAt(item, simulation.timeMinutes)}（${where}${when}${source === 'player' ? '有人悄悄告訴我' : `聽${names[source ?? ''] ?? '鄰居'}說的`}）`, 80)
     })
   }
 

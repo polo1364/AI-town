@@ -1,5 +1,6 @@
 import { friendshipLabel, friendshipOf, pairKey } from '../simulation/interactions'
 import { townSituation } from '../simulation/incidents'
+import { newsTextAt } from '../simulation/news'
 import type { TownSimulationState } from '../simulation/townSimulation'
 import { aiOf, personaOf, placeNames } from './personas'
 import { townFetch } from './townFetch'
@@ -168,7 +169,8 @@ export class AiDialogueDirector {
     this.latestByResident.set(second.id, key)
     const value = friendshipOf(simulation, first.id, second.id)
     const newsId = first.interaction?.newsId
-    const newsText = newsId === undefined ? null : simulation.news.find(({ id }) => id === newsId)?.text ?? null
+    const newsItem = newsId === undefined ? undefined : simulation.news.find(({ id }) => id === newsId)
+    const newsText = newsItem ? newsTextAt(newsItem, simulation.timeMinutes) : null
     const recent = simulation.journal
       .filter(({ residentIds }) => residentIds.includes(first.id) || residentIds.includes(second.id))
       .slice(1, 5)

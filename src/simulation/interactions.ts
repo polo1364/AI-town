@@ -1,6 +1,6 @@
 import type { HalfGridPoint, MapObject } from '../domain/mapProject'
 import { apartmentFloors, apartmentUnits, leisureSpots } from '../domain/townProject'
-import { createNews, newsKnownBy, shareNews, type NewsItem } from './news'
+import { createNews, newsKnownBy, newsTextAt, shareNews, type NewsItem } from './news'
 import { maliceOf, NEUTRAL_TRAITS, personalityFor, type Traits } from './personalities'
 import { isRainy, type WeatherKind } from './weather'
 import { newcomerOf, type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop } from './residents'
@@ -359,15 +359,17 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
   if (!told) { teller = b; told = keeps(b.id) ? null : shareNews(state, b.id, a.id) }
   // 聽到的是說自己壞話的謠言。
   let slandered = false
+  // 轉述時照今天的日子說（昨天聽到的「明天」，今天要說成「今天」）。
+  const toldText = told ? newsTextAt(told, state.timeMinutes) : ''
   if (told) {
     first = teller
     second = teller === a ? b : a
     slandered = !!told.rumor && told.aboutId === second.id
     topic = intro
-      ? { label: intro.topic.label, lines: [`初次見面！對了，你聽說了嗎？${told.text}`, '謝謝你告訴我，以後請多指教！'] }
+      ? { label: intro.topic.label, lines: [`初次見面！對了，你聽說了嗎？${toldText}`, '謝謝你告訴我，以後請多指教！'] }
       : slandered
-        ? { label: '聽到關於自己的謠言', lines: [`你聽說了嗎？${told.text}`, '什麼？！這是誰亂傳的，太過分了！'] }
-        : { label: '聊到最近的消息', lines: [`你聽說了嗎？${told.text}`, told.sceneId || told.at !== null ? '真的嗎？我也想去看看！' : '真的嗎？好有趣！'] }
+        ? { label: '聽到關於自己的謠言', lines: [`你聽說了嗎？${toldText}`, '什麼？！這是誰亂傳的，太過分了！'] }
+        : { label: '聊到最近的消息', lines: [`你聽說了嗎？${toldText}`, told.sceneId || told.at !== null ? '真的嗎？我也想去看看！' : '真的嗎？好有趣！'] }
   }
   const duration = 8 + Math.floor(random(state) * 7)
   const half = duration / 2
@@ -419,7 +421,7 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
   state.pairCooldowns = { ...state.pairCooldowns, [pairKey(a.id, b.id)]: now + CHAT_COOLDOWN }
   if (told) {
     countStat(state, first.id, 'told')
-    logJournal(state, [first.id, second.id], `${first.name}告訴${second.name}：「${told.text}」`, 'news')
+    logJournal(state, [first.id, second.id], `${first.name}告訴${second.name}：「${toldText}」`, 'news')
     if (told.rumor && told.aboutId) {
       const origin = everyone.find(({ id }) => id === told.origin)
       if (slandered) {

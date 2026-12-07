@@ -5,7 +5,7 @@ import { apartmentFloors, apartmentUnits, homeCapacity, isTowerScene, towerLevel
 import { activeSpeech, friendshipLabel, friendshipOf } from '../simulation/interactions'
 import { aiDialogue, chatKey } from './aiDialogue'
 import { residentMinds, type MindActions } from './residentMinds'
-import { BOARD_ORIGIN, newsKnownBy } from '../simulation/news'
+import { BOARD_ORIGIN, newsKnownBy, newsTextAt } from '../simulation/news'
 import { applyResidentDecision, applyResidentPlan, boardPosts, createTownSimulation, queueMayorNotice, tellResident, tickTownSimulation, type TownSimulationState } from '../simulation/townSimulation'
 import { weatherAt, weatherInfo, type WeatherKind } from '../simulation/weather'
 import { activeIncidents } from '../simulation/incidents'
@@ -371,7 +371,7 @@ export default function TownApp({ project }: { project: MapProject }) {
         const key = `${item.id}:${residentId}`
         if (heard.from !== BOARD_ORIGIN || boardReadersRef.current.has(key)) continue
         boardReadersRef.current.add(key)
-        residentMinds.decideNow(residentId, `在布告欄看到公告：「${item.text}」`)
+        residentMinds.decideNow(residentId, `在布告欄看到公告：「${newsTextAt(item, heard.at)}」`)
       }
     }
   }, [simulation.news])
@@ -501,7 +501,7 @@ export default function TownApp({ project }: { project: MapProject }) {
               const source = from === 'player' ? '你悄悄告訴的' : from === selected.id ? '自己想分享的' : `聽${simulation.residents.find(({ id }) => id === from)?.name ?? '鄰居'}說的`
               const where = item.sceneId ? ` · ${project.scenes.find(({ id }) => id === item.sceneId)?.name ?? ''}` : ''
               const when = item.at !== null ? ` · ${clockLabel(item.at)}` : ''
-              return <li key={item.id} data-news-id={item.id}>{item.text}<small>{source}{where}{when} · {Object.keys(item.heard).length} 人知道</small></li>
+              return <li key={item.id} data-news-id={item.id}>{newsTextAt(item, simulation.timeMinutes)}<small>{source}{where}{when} · {Object.keys(item.heard).length} 人知道</small></li>
             })}</ul></div>}
             {selected.id === MAYOR_ID ? <button className="mayor-order-open" onClick={openBoard}>給鎮長下指令</button>
             : <form className="resident-whisper" onSubmit={(event) => { event.preventDefault(); sendWhisper(selected.id) }}>
@@ -587,7 +587,7 @@ export default function TownApp({ project }: { project: MapProject }) {
               {simulation.pendingNotices.map(({ input, queuedAt }) => <li key={`pending-${queuedAt}-${input.text}`} data-pending="true">{input.text}<small>鎮長正拿去貼</small></li>)}
               {[...posts].reverse().map((post) => {
                 const readers = Object.keys(simulation.news.find(({ id }) => id === post.newsId)?.heard ?? {}).filter((id) => id !== post.by).length
-                return <li key={post.id} data-post-id={post.id}>{post.text}<small>{clockLabel(post.postedAt)} 貼上 · {readers ? `${readers} 位居民知道了` : '還沒有人看到'}</small></li>
+                return <li key={post.id} data-post-id={post.id}>{newsTextAt({ text: post.text, createdAt: post.postedAt }, simulation.timeMinutes)}<small>{Math.floor(post.postedAt / 1440) < Math.floor(simulation.timeMinutes / 1440) ? '昨天 ' : ''}{clockLabel(post.postedAt)} 貼上 · {readers ? `${readers} 位居民知道了` : '還沒有人看到'}</small></li>
               })}
             </ul></div>}
           </section>}

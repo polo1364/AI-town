@@ -43,6 +43,27 @@ export function isFresh(item: NewsItem, now: number) {
   return now < item.createdAt + NEWS_LIFETIME && (item.at === null || now < item.at + EVENT_AFTERGLOW)
 }
 
+const DAY_WORDS: Record<string, readonly [number, string]> = {
+  大後天: [3, ''], 後天: [2, ''], 明天: [1, ''], 明日: [1, ''], 明早: [1, '早上'], 明晚: [1, '晚上'],
+  今天: [0, ''], 今日: [0, ''], 今早: [0, '早上'], 今晚: [0, '晚上'], 昨天: [-1, ''], 昨日: [-1, ''], 昨晚: [-1, '晚上'], 前天: [-2, ''],
+}
+const DAY_NAMES: Record<number, string> = { 3: '大後天', 2: '後天', 1: '明天', 0: '今天', [-1]: '昨天', [-2]: '前天' }
+const DAY_WORD = /(?<!聰)(?:大後天|後天|明天|明日|明早|明晚|今天|今日|今早|今晚|昨天|昨日|昨晚|前天)/g
+
+/**
+ * 消息裡的「今天、明天、後天」是照說出口那天寫的；過了幾天再看、再轉述，要換成當天的說法
+ * （第一天貼的「明天休市」，第二天看是「今天休市」）。
+ */
+export function newsTextAt(item: Pick<NewsItem, 'text' | 'createdAt'>, now: number): string {
+  const passed = Math.floor(now / 1440) - Math.floor(item.createdAt / 1440)
+  if (passed <= 0) return item.text
+  return item.text.replace(DAY_WORD, (word) => {
+    const [offset, part] = DAY_WORDS[word]
+    const day = offset - passed
+    return `${DAY_NAMES[day] ?? `${-day} 天前`}${part}`
+  })
+}
+
 /** 某位居民知道、而且還新鮮的消息，最新的在前面。 */
 export function newsKnownBy(state: Pick<NewsState, 'news'>, residentId: string, now: number): NewsItem[] {
   return state.news.filter((item) => item.heard[residentId] && isFresh(item, now)).sort((left, right) => right.id - left.id)
