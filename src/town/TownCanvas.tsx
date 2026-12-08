@@ -1,5 +1,5 @@
 import Konva from 'konva'
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text } from 'react-konva'
 import { assets, getAsset, getAssetSource, hasTownSprite } from '../assets/manifest'
 import { useAssetImage } from '../canvas/assetImage'
@@ -18,6 +18,8 @@ import { WeatherLayer, type WeatherSnapshot } from './WeatherLayer'
 import { SWAY_AMPLITUDE, swayingObjectIds } from './ambientMotion'
 import { poseSpotsOf } from './actionPoses'
 import { ResidentSprite } from './ResidentSprite'
+import { OcclusionPatch } from './OcclusionPatch'
+import { occludersOf } from './occlusion'
 import type { ResidentMotionClock, ResidentPose } from './residentMotion'
 import { skyColor, townTimePhase } from './timeOfDay'
 
@@ -83,7 +85,7 @@ const TownObject = memo(function TownObject({ object, destination, scale, exit =
     // 側邊的圍籬是從正面看過去的一排柱子：把圖轉 90 度會變成一把梯子，所以改成只取圖左端那根柱子，由遠到近排下來。
     const length = footprint.height * 12
     const postWidth = width * FENCE_POST.width
-    return <Group x={centerX} y={centerY} onClick={enter} onTap={enter} onMouseEnter={(event) => hover(event, true)} onMouseLeave={(event) => hover(event, false)}>
+    return <Group name={`town-object-${object.id}`} x={centerX} y={centerY} onClick={enter} onTap={enter} onMouseEnter={(event) => hover(event, true)} onMouseLeave={(event) => hover(event, false)}>
       {image && Array.from({ length: Math.ceil(length / FENCE_POST_STEP) - 1 }, (_, index) => <KonvaImage key={index} image={image}
         crop={{ x: image.width * FENCE_POST.x, y: 0, width: image.width * FENCE_POST.width, height: image.height }}
         x={-postWidth / 2} y={-length / 2 + index * FENCE_POST_STEP} width={postWidth} height={height} />)}
@@ -93,7 +95,7 @@ const TownObject = memo(function TownObject({ object, destination, scale, exit =
   const height = visual.height * 12
   const door = doorArt[object.assetId]
   const sway = swayEnabled ? SWAY_AMPLITUDE[object.assetId] : undefined
-  return <Group onClick={enter} onTap={enter} onMouseEnter={(event) => hover(event, true)} onMouseLeave={(event) => hover(event, false)}>
+  return <Group name={`town-object-${object.id}`} onClick={enter} onTap={enter} onMouseEnter={(event) => hover(event, true)} onMouseLeave={(event) => hover(event, false)}>
     {door ? <AnimatedDoor closedSrc={getAssetSource(asset, 0)} openSrc={getAssetSource(getAsset(door.open), 0)} hasOpenArt={hasTownSprite(door.open) && hasTownSprite(object.assetId)}
       x={x} y={y} width={width} height={height} open={open} mode={door.mode} />
       // 樹和花叢以底部為軸被風吹斜，AmbientLayer 會持續更新 skewX。
@@ -240,6 +242,8 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
   const timePhase = townTimePhase(motionClock.timeMinutes)
   const floorDecorations = objects.filter(({ assetId }) => floorDecorationIds.has(assetId))
   const sceneObjects = objects.filter(({ assetId }) => !floorDecorationIds.has(assetId))
+  // 會擋住人的物件：居民走到它們後面時，補畫回居民身上。
+  const occluders = useMemo(() => occludersOf(scene.objects.filter(({ assetId }) => !floorDecorationIds.has(assetId)), visualPixels), [scene.objects])
   const swaying = useMemo(() => swayingObjectIds(scene.objects.filter(({ visible, assetId }) => visible && !floorDecorationIds.has(assetId)), visualPixels), [scene.objects])
   const renderObject = (object: MapObject) => {
     const portal = scene.portals.find(({ id }) => id === object.id)
@@ -275,8 +279,11 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
         {sceneObjects.filter(({ id }) => swaying.has(id)).map(renderObject)}
       </AmbientLayer>
       <Layer name="town-residents" imageSmoothingEnabled>
-        {/* 選中的居民畫在最上面：名牌和對話泡泡不會被別人擋住。 */}
-        {[...visibleResidents].sort((left, right) => Number(left.id === selectedId) - Number(right.id === selectedId)).map((resident) => <ResidentSprite key={`${resident.id}:${scene.id}`} resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} spots={poseSpots} />)}
+        {/* 由後往前畫（腳越下面越前面），每個人後面補畫擋在他前面的物件；選中的居民畫在最上面，名牌和對話泡泡不會被別人擋住。 */}
+        {[...visibleResidents].sort((left, right) => Number(left.id === selectedId) - Number(right.id === selectedId) || left.position.y - right.position.y || left.id.localeCompare(right.id)).map((resident) => <Fragment key={`${resident.id}:${scene.id}`}>
+          <ResidentSprite resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} spots={poseSpots} />
+          <OcclusionPatch residentId={resident.id} occluders={occluders} height={scene.kind === 'indoor' ? 72 : 36} />
+        </Fragment>)}
         {/* 布告欄名牌永遠點得到：有居民站在布告欄前看公告時，點板子會點到居民。 */}
         {scene.kind === 'outdoor' && onOpenBoard && objects.filter(({ assetId }) => assetId === 'town-notice-board').map((object) => {
           const label = boardLabelBox(object, view.scale, board.length)

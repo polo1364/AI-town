@@ -119,10 +119,11 @@ function interior(sceneId: string, name: string): MapScene {
     pieces.push(machine)
     add('pastries', 'town-pastry-case', '甜點展示櫃', 0, 4, '挑選甜點', { x: 5, y: 9 }, 'left')
     add('round-rug', 'town-round-rug', '窗邊雙人桌地毯', 8, 11)
-    add('table-a', 'town-dining-table', '窗邊雙人桌', 9, 12, '喝咖啡', { x: 16, y: 10 }, 'down')
+    // 兩張桌子各有自己的位子（站在桌子後面、面向桌面）。
+    add('table-a', 'town-dining-table', '窗邊雙人桌', 9, 12, '喝咖啡', { x: 11, y: 11 }, 'down')
     add('chair-a1', 'town-cafe-chair', '窗邊桌椅', 9, 17)
     add('chair-a2', 'town-cafe-chair', '窗邊桌椅', 11, 17)
-    add('table-b', 'town-dining-table', '中央雙人桌', 19, 12, '喝咖啡', { x: 16, y: 10 }, 'down')
+    add('table-b', 'town-dining-table', '中央雙人桌', 19, 12, '喝咖啡', { x: 21, y: 11 }, 'down')
     add('chair-b1', 'town-cafe-chair', '中央桌椅', 19, 17)
     add('chair-b2', 'town-cafe-chair', '中央桌椅', 21, 17)
     add('sofa', 'town-couch', '窗邊沙發', 0, 15, '休息', { x: 8, y: 16 }, 'left')

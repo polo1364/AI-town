@@ -59,6 +59,21 @@ function runUntil(state: TownSimulationState, project: MapProject, predicate: (s
 }
 
 describe('autonomous town residents', () => {
+  it('咖啡館兩張桌子各有位子，客人會分散到兩張桌子（滿了才併桌）', () => {
+    const project = createTownProject('cafe-tables')
+    const cafe = project.scenes.find(({ id }) => id === 'cafe-interior')!
+    const spots = cafe.objects.filter(({ assetId, interaction }) => assetId === 'town-dining-table' && interaction).map(({ interaction }) => `${interaction!.standAt.x},${interaction!.standAt.y}`)
+    expect(new Set(spots).size).toBe(2)
+    let state = createTownSimulation(project, { seed: 7, minutesPerSecond: 1 })
+    const minutes = new Map<string, number>()
+    for (let minute = 0; minute < 1440 * 3; minute += 1) {
+      state = tickTownSimulation(state, project, 1)
+      const seated = state.residents.filter(({ sceneId, activity }) => sceneId === cafe.id && activity !== 'walking').map(({ position }) => `${position.x},${position.y}`).filter((spot) => spots.includes(spot))
+      for (const spot of new Set(seated)) minutes.set(spot, (minutes.get(spot) ?? 0) + 1)
+    }
+    for (const spot of spots) expect(minutes.get(spot) ?? 0, spot).toBeGreaterThan(30)
+  })
+
   it('存檔裡站在現在不能站的地方（例如吧台上）：走到最近能站的地方繼續過日子', () => {
     const project = createTownProject('blocked-spot')
     const state = createTownSimulation(project, { seed: 7, minutesPerSecond: 1 })

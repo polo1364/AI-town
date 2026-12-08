@@ -887,7 +887,10 @@ function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineSt
   }
   const taken = (object: MapObject) => SINGLE_USE.has(object.assetId) && others.some((other) => other.id !== resident.id && other.sceneId === scene.id
     && ((other.destination?.kind === 'activity' && other.destination.objectId === object.id) || samePoint(other.position, object.interaction!.standAt)))
-  interactions.sort((left, right) => Number(taken(left)) - Number(taken(right)) || rank(left) - rank(right) || left.id.localeCompare(right.id))
+  // 同樣適合的地方（例如咖啡館的兩張桌子），挑人比較少的那一個，不要全擠在同一處。
+  const crowd = (object: MapObject) => others.filter((other) => other.id !== resident.id && other.sceneId === scene.id
+    && ((other.destination?.kind === 'activity' && other.destination.objectId === object.id) || samePoint(other.position, object.interaction!.standAt))).length
+  interactions.sort((left, right) => Number(taken(left)) - Number(taken(right)) || rank(left) - rank(right) || crowd(left) - crowd(right) || left.id.localeCompare(right.id))
   for (const object of interactions) {
     const interaction = object.interaction!
     const path = findPath(grid, resident.position, interaction.standAt).path
