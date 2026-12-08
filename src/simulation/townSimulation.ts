@@ -996,7 +996,11 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   }
   const grid = walkGrid(scene)
   if (!canStand(grid, resident.position)) {
-    waitSafely(resident, now, '所在位置被阻擋，等待道路恢復')
+    // 地圖改過（例如家具的範圍變大），原本站的地方不能站了：先走到最近能站的地方，再重新安排。
+    const nearest = nearbyPoints(grid, resident.position)[0]
+    if (nearest) resident.position = nearest
+    waitSafely(resident, now, nearest ? '換個地方站' : '所在位置被阻擋，等待道路恢復')
+    if (nearest) resident.retryAtMinutes = now
     return
   }
   if (resident.destination && !destinationValid(project, scene, resident.destination)) {

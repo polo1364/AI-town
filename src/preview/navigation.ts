@@ -13,6 +13,9 @@ export interface PathResult {
   visited: HalfGridPoint[]
 }
 
+/** 室內牆面的地形。 */
+export const WALL_TILE = 'town-room-wall'
+
 export function buildWalkGrid(
   scene: MapScene,
   manifest: readonly AssetDefinition[],
@@ -21,6 +24,16 @@ export function buildWalkGrid(
   const height = scene.height * 2
   const walkable = Array.from({ length: height }, () => Array<boolean>(width).fill(true))
   const assetsById = new Map(manifest.map((asset) => [asset.id, asset]))
+  // 室內的牆面（地圖上方那幾排）不能走：一格牆是 2×2 個半格。
+  for (const layer of scene.tileLayers) {
+    for (const [key, tile] of Object.entries(layer.tiles)) {
+      if (tile !== WALL_TILE) continue
+      const [x, y] = key.split(',').map(Number)
+      for (let dy = 0; dy < 2; dy += 1) for (let dx = 0; dx < 2; dx += 1) {
+        if (walkable[y * 2 + dy]?.[x * 2 + dx] !== undefined) walkable[y * 2 + dy][x * 2 + dx] = false
+      }
+    }
+  }
 
   for (const object of scene.objects) {
     const asset = assetsById.get(object.assetId)

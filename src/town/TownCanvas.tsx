@@ -275,7 +275,8 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
         {sceneObjects.filter(({ id }) => swaying.has(id)).map(renderObject)}
       </AmbientLayer>
       <Layer name="town-residents" imageSmoothingEnabled>
-        {visibleResidents.map((resident) => <ResidentSprite key={`${resident.id}:${scene.id}`} resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} spots={poseSpots} />)}
+        {/* 選中的居民畫在最上面：名牌和對話泡泡不會被別人擋住。 */}
+        {[...visibleResidents].sort((left, right) => Number(left.id === selectedId) - Number(right.id === selectedId)).map((resident) => <ResidentSprite key={`${resident.id}:${scene.id}`} resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} spots={poseSpots} />)}
         {/* 布告欄名牌永遠點得到：有居民站在布告欄前看公告時，點板子會點到居民。 */}
         {scene.kind === 'outdoor' && onOpenBoard && objects.filter(({ assetId }) => assetId === 'town-notice-board').map((object) => {
           const label = boardLabelBox(object, view.scale, board.length)

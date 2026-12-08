@@ -66,7 +66,8 @@ describe('resident self-made daily plans', () => {
     const until = find(state, 'lin').activityUntil
     state = applyResidentPlan(state, project, 'lin', libraryDay()).state
     expect(find(state, 'lin').plan).toMatchObject({ index: 0, started: false })
-    state = tickUntil(state, (current) => current.timeMinutes >= until - 1)
+    // 小鎮一步走 2 分鐘：停在做完前的最後一步。
+    state = tickUntil(state, (current) => current.timeMinutes >= until - 2)
     expect(find(state, 'lin').currentAction).toBe('沖泡咖啡')
     state = tickUntil(state, (current) => find(current, 'lin').activity === 'walking', 30)
     expect(find(state, 'lin').targetSceneId).toBe('library-interior')

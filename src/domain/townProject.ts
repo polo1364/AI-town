@@ -1,4 +1,5 @@
 import { getAsset } from '../assets/manifest'
+import { objectVisualBounds } from '../canvas/objectVisualBounds'
 import type { HalfGridPoint, MapObject, MapProject, MapScene } from './mapProject'
 
 export const townBuildings = [
@@ -72,6 +73,25 @@ function paintOrder(objects: MapObject[]): MapObject[] {
   return objects.sort((a, b) => Number(floor(b)) - Number(floor(a)) || bottom(a) - bottom(b))
 }
 
+/**
+ * 室內家具原本只有最下面兩排擋路，人會走到吧台檯面、床尾、椅背、櫃子上面（居民畫在家具前面，看起來就是站在家具上）。
+ * 這裡把「腳踩下去會落在家具畫面裡」的格子都擋起來：格子中央往內縮 4 像素，腳底在家具圖的範圍內就不能站。
+ */
+export function blockFurnitureArt(scene: MapScene): MapScene {
+  if (scene.kind !== 'indoor') return scene
+  for (const piece of scene.objects) {
+    if (piece.collision.length === 0 || piece.rotation !== 0) continue
+    const art = objectVisualBounds(getAsset(piece.assetId), piece.rotation)
+    // 腳的位置是格子的 (x*12+6, y*12+12) 像素；家具圖的範圍以半格為單位。
+    const left = Math.floor(art.x - 1 / 6) + 1
+    const right = Math.ceil(art.x + art.width - 5 / 6) - 1
+    const top = Math.floor(art.y - 2 / 3) + 1
+    const bottom = Math.floor(art.y + art.height) - 1
+    if (right >= left && bottom >= top) piece.collision.push({ x: left, y: top, width: right - left + 1, height: bottom - top + 1 })
+  }
+  return scene
+}
+
 function interior(sceneId: string, name: string): MapScene {
   const residential = sceneId === 'home-hill' || sceneId === 'home-river' || sceneId === 'home-pine'
   const width = residential ? 13 : 14
@@ -92,7 +112,8 @@ function interior(sceneId: string, name: string): MapScene {
   }
 
   if (sceneId === 'cafe-interior') {
-    add('counter', 'town-coffee-counter', '手沖吧台', 4, 4, '沖泡咖啡', { x: 14, y: 6 }, 'down')
+    // 吧台靠著牆，後面沒有走道：咖啡師站在吧台前、咖啡機旁邊沖咖啡。
+    add('counter', 'town-coffee-counter', '手沖吧台', 4, 4, '沖泡咖啡', { x: 19, y: 9 }, 'up')
     const machine = object(`${sceneId}-machine`, 'town-coffee-machine', '吧台上的咖啡機', 18, 4)
     machine.collision = []
     pieces.push(machine)
@@ -557,9 +578,11 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
     schemaVersion: 1, projectId, name: '晨光小鎮', gridSize: 24, assetPackIds: ['morning-town-v1', 'original-cafe-v1'],
     scenes: [
       outdoor,
-      ...townBuildings.filter(({ sceneId }) => sceneId !== 'apartment-lobby').map(({ sceneId, name }) => interior(sceneId, name)),
-      ...apartmentFloors.map(({ level, name }) => apartmentScene(level, name)),
-      ...apartmentUnits.map(apartmentUnit),
+      ...[
+        ...townBuildings.filter(({ sceneId }) => sceneId !== 'apartment-lobby').map(({ sceneId, name }) => interior(sceneId, name)),
+        ...apartmentFloors.map(({ level, name }) => apartmentScene(level, name)),
+        ...apartmentUnits.map(apartmentUnit),
+      ].map(blockFurnitureArt),
     ],
   }
 }

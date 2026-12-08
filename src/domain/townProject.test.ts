@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { assets } from '../assets/manifest'
+import { assets, getAsset } from '../assets/manifest'
+import { objectVisualBounds } from '../canvas/objectVisualBounds'
 import { buildWalkGrid, findPath } from '../preview/navigation'
 import { mapProjectSchema } from './mapProjectSchema'
 import { validateProject } from '../validation/projectValidation'
 import { apartmentFloors, apartmentUnits, createTownProject, leisureSpots, OLD_TOWN_HEIGHT, TOWN_GATE_SPAWN, TOWN_HEIGHT, townBuildings } from './townProject'
 
 describe('independent morning town', () => {
+  it('室內不會站在牆上，也不會站在吧台、床尾、椅背或櫃子的畫面上', () => {
+    for (const room of createTownProject('test-town').scenes.filter(({ kind }) => kind === 'indoor')) {
+      const grid = buildWalkGrid(room, assets)
+      const wall = Object.entries(room.tileLayers[0].tiles).filter(([, tile]) => tile === 'town-room-wall').map(([cell]) => cell.split(',').map(Number))
+      for (const [x, y] of wall) expect(grid.walkable[y * 2][x * 2], `${room.id} 牆 ${x},${y}`).toBe(false)
+      const onArt: string[] = []
+      for (let y = 0; y < grid.height; y += 1) for (let x = 0; x < grid.width; x += 1) {
+        if (!grid.walkable[y][x]) continue
+        // 腳底的位置（像素）。
+        const footX = x * 12 + 6
+        const footY = y * 12 + 12
+        for (const piece of room.objects.filter(({ collision }) => collision.length > 0)) {
+          const art = objectVisualBounds(getAsset(piece.assetId), piece.rotation)
+          const left = (piece.position.x + art.x) * 12
+          const top = (piece.position.y + art.y) * 12
+          if (footX > left + 4 && footX < left + art.width * 12 - 4 && footY > top + 4 && footY <= top + art.height * 12) onArt.push(`${x},${y} ${piece.id}`)
+        }
+      }
+      expect(onArt, room.id).toEqual([])
+    }
+  })
+
   it('keeps residents out of the river and the lake except on the bridges and the pier', () => {
     const outside = createTownProject('test-town').scenes[0]
     const grid = buildWalkGrid(outside, assets)

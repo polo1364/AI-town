@@ -6,6 +6,7 @@ import { useAssetImage } from '../canvas/assetImage'
 import type { WalkGrid } from '../preview/navigation'
 import { activeSpeech } from '../simulation/interactions'
 import { aiDialogue } from './aiDialogue'
+import { residentColor, roleLabels } from './residentLabels'
 import { actionPoseFor, BED_COVER_FROM, POSE_CELL, POSE_CELL_SIZE, POSE_PIVOT, poseAtlasOf, poseSpotKey, SIT_BACK_CUT, type ActionPose, type PoseSpot } from './actionPoses'
 import type { ResidentState } from '../simulation/townSimulation'
 import { LAKE } from '../domain/townProject'
@@ -58,8 +59,19 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   const height = indoor ? 72 : 36
   const width = height * 2 / 3
   const bubbleFontSize = Math.max(11, 10.5 / scale)
+  // 選取時頭上的名牌：代表色小圓點＋名字＋職業，貼在頭頂上方；字在螢幕上大小固定。
+  const tagFontSize = Math.max(11, 11 / scale)
+  const tagRoleSize = tagFontSize * 0.82
+  const tagRole = roleLabels[resident.role] ?? ''
+  const tagPad = tagFontSize * 0.6
+  const tagDot = tagFontSize * 0.5
+  const tagGap = tagFontSize * 0.35
+  const tagNameWidth = [...resident.name].length * tagFontSize
+  const tagWidth = tagPad * 2 + tagDot + tagGap + tagNameWidth + (tagRole ? tagGap + [...tagRole].length * tagRoleSize : 0)
+  const tagHeight = tagFontSize * 1.75
+  const tagTop = -height - 2 / scale - tagHeight
   // 選取時頭上已有名牌，泡泡往上疊，避免互相遮住。
-  const bubbleLift = selected ? Math.max(12, 11 / scale) + 14 / scale : 6 / scale
+  const bubbleLift = selected ? tagHeight + 7 / scale : 6 / scale
 
   useEffect(() => {
     const group = groupRef.current
@@ -238,9 +250,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift])
 
   const hit = Math.max(width, 44 / scale)
-  const labelFontSize = Math.max(12, 11 / scale)
-  const labelWidth = Math.max(76, labelFontSize * (resident.name.length + 2))
-  const labelHeight = labelFontSize + 8 / scale
+  const color = residentColor(resident.id)
   return <Group name={`resident-${resident.id}`} ref={groupRef} {...initialPosition.current} onClick={() => onSelect(resident.id)} onTap={() => onSelect(resident.id)}>
     <Circle ref={shadowRef} radius={height * 0.2} scaleY={0.3} fill="#4d593a" opacity={0.2} listening={false} />
     {selected && <Circle radius={height * 0.28} scaleY={0.35} stroke="#fff1b8" strokeWidth={3} listening={false} />}
@@ -254,10 +264,13 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       <Rect ref={bubbleBoxRef} fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} cornerRadius={bubbleFontSize * 0.7} shadowColor="#5e4b2c" shadowOpacity={0.18} shadowBlur={4 / scale} shadowOffsetY={1.5 / scale} shadowForStrokeEnabled={false} />
       <Text ref={bubbleTextRef} fontSize={bubbleFontSize} lineHeight={1.25} fontFamily="Microsoft JhengHei" fill="#5c4a2c" />
     </Group>
-    {selected && <>
-      <Rect x={-labelWidth / 2} y={-height - labelHeight - 4 / scale} width={labelWidth} height={labelHeight} fill="#5b7247" stroke="#ebf2d2" strokeWidth={1 / scale} listening={false} />
-      <Text x={-labelWidth / 2} y={-height - labelHeight} width={labelWidth} text={resident.name} align="center" fill="#fff9e8" fontSize={labelFontSize} fontFamily="Microsoft JhengHei" listening={false} />
-    </>}
+    {selected && <Group y={tagTop} listening={false} name="resident-name-tag">
+      <Rect x={-tagWidth / 2} width={tagWidth} height={tagHeight} cornerRadius={tagHeight / 2} fill="#fffaf0" stroke={color} strokeWidth={1.5 / scale}
+        shadowColor="#4b3a1f" shadowOpacity={0.22} shadowBlur={3 / scale} shadowOffsetY={1 / scale} shadowForStrokeEnabled={false} />
+      <Circle x={-tagWidth / 2 + tagPad + tagDot / 2} y={tagHeight / 2} radius={tagDot / 2} fill={color} />
+      <Text x={-tagWidth / 2 + tagPad + tagDot + tagGap} y={(tagHeight - tagFontSize) / 2 + tagFontSize * 0.04} text={resident.name} fontSize={tagFontSize} fontStyle="bold" fill="#4a3b22" fontFamily="Microsoft JhengHei" />
+      {tagRole && <Text x={-tagWidth / 2 + tagPad + tagDot + tagGap + tagNameWidth + tagGap} y={(tagHeight - tagRoleSize) / 2 + tagRoleSize * 0.04} text={tagRole} fontSize={tagRoleSize} fill="#8a7650" fontFamily="Microsoft JhengHei" />}
+    </Group>}
   </Group>
 }
 

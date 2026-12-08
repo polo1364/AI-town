@@ -59,6 +59,22 @@ function runUntil(state: TownSimulationState, project: MapProject, predicate: (s
 }
 
 describe('autonomous town residents', () => {
+  it('存檔裡站在現在不能站的地方（例如吧台上）：走到最近能站的地方繼續過日子', () => {
+    const project = createTownProject('blocked-spot')
+    const state = createTownSimulation(project, { seed: 7, minutesPerSecond: 1 })
+    const cafe = project.scenes.find(({ id }) => id === 'cafe-interior')!
+    const grid = buildWalkGrid(cafe, assets)
+    const counterTop = { x: 14, y: 6 }
+    expect(grid.walkable[counterTop.y][counterTop.x]).toBe(false)
+    const lin = state.residents.find(({ id }) => id === 'lin')!
+    Object.assign(lin, { sceneId: cafe.id, position: { ...counterTop }, destination: null, path: [], activity: 'working', activityUntil: state.timeMinutes, interaction: null })
+    let next = tickTownSimulation(state, project, 1)
+    const moved = next.residents.find(({ id }) => id === 'lin')!
+    expect(grid.walkable[moved.position.y][moved.position.x]).toBe(true)
+    for (let minute = 0; minute < 30; minute += 1) next = tickTownSimulation(next, project, 1)
+    expect(next.residents.find(({ id }) => id === 'lin')!.currentAction).not.toContain('等待道路恢復')
+  })
+
   it('住在一起的人不會擠在同一張床上：一個睡床，其他人睡沙發或別處', () => {
     const project = createTownProject('shared-bed')
     let state = createTownSimulation(project, { seed: 7, minutesPerSecond: 1 })
