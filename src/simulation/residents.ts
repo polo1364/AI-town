@@ -397,16 +397,33 @@ export function castNameOf(originalId: string): string {
   if (self.role === original.role) return self.name
   return castDefinitions().find(({ role }) => role === original.role)?.name ?? roleLabels[original.role]
 }
-let renamed: { pattern: RegExp; names: Map<string, string> } | null = null
+type Renamer = { pattern: RegExp; names: Map<string, string> }
+function renamerFor(nameOf: (id: string) => string): Renamer {
+  const names = new Map(baseDefinitions.filter(({ id }) => id !== MAYOR_ID).map(({ id, name }) => [name, nameOf(id)] as const).filter(([from, to]) => from !== to))
+  const keys = [...names.keys()].sort((left, right) => right.length - left.length)
+  return { names, pattern: keys.length ? new RegExp(keys.join('|'), 'g') : /$^/g }
+}
+const applyRenamer = (text: string, { names, pattern }: Renamer) => names.size ? text.replace(pattern, (name) => names.get(name) ?? name) : text
+
+let renamed: Renamer | null = null
 export function renameText(text: string): string {
   if (!Object.keys(currentCast).length) return text
-  if (!renamed) {
-    const names = new Map(baseDefinitions.filter(({ id }) => id !== MAYOR_ID).map(({ id, name }) => [name, castNameOf(id)] as const).filter(([from, to]) => from !== to))
-    const keys = [...names.keys()].sort((left, right) => right.length - left.length)
-    renamed = { names, pattern: keys.length ? new RegExp(keys.join('|'), 'g') : /$^/g }
-  }
-  const { names, pattern } = renamed
-  return names.size ? text.replace(pattern, (name) => names.get(name) ?? name) : text
+  renamed ??= renamerFor(castNameOf)
+  return applyRenamer(text, renamed)
+}
+
+/** 同上，但照一份還沒開始的設定（開新遊戲面板正在改的名字和職業）。 */
+export function renameTextWith(text: string, cast: Cast): string {
+  const clean = cleanCast(cast)
+  if (!Object.keys(clean).length) return text
+  const nameIn = (id: string) => clean[id]?.name ?? baseById.get(id)!.name
+  const roleIn = (id: string) => clean[id]?.role ?? baseById.get(id)!.role
+  return applyRenamer(text, renamerFor((id) => {
+    const role = baseById.get(id)!.role
+    if (roleIn(id) === role) return nameIn(id)
+    const holder = baseDefinitions.find((definition) => roleIn(definition.id) === role)
+    return holder ? nameIn(holder.id) : roleLabels[role]
+  }))
 }
 
 /** 每一位居民原本的設定（只拿 id 時用）。 */

@@ -5,7 +5,7 @@ import { duplicateNames, loadSetup, NAME_POOL, randomCast, rerollCast, saveSetup
 import { themeOutcome, townMetrics } from './endings'
 import { newOccupations } from './occupations'
 import {
-  castDefinitions, cleanCast, definitionOf, FIXED_ROLES, MAYOR_ID, newcomerDefinitions, newcomerOf, OCCUPATION_ROLES, originalOf, renameText, residentDefinitions, setCast,
+  castDefinitions, cleanCast, definitionOf, FIXED_ROLES, MAYOR_ID, newcomerDefinitions, newcomerOf, OCCUPATION_ROLES, originalOf, renameText, renameTextWith, residentDefinitions, setCast,
 } from './residents'
 import { themeRules, townThemeFor } from './themes'
 import { ORIGINAL_PERSONALITIES, ORIGINAL_PERSONALITY_ID, personalityFor } from './personalities'
@@ -76,6 +76,12 @@ describe('職業與名字', () => {
     expect(shop.prompt).toContain('小花的山谷雜貨鋪')
     expect(shop.prompt).not.toContain('阿辰')
     expect(themeRules(shop)!.thoughts!.join('')).toContain('小花最近看起來好累')
+    // 開新遊戲面板：照正在改的設定換名字，和開始後一樣。
+    const draft = { chen: { role: 'chef' as const }, yu: { name: '小花', role: 'market' as const }, zheng: { name: '阿雄' } }
+    setCast({})
+    expect(renameTextWith('找阿辰聊聊，記得告訴阿正。阿雨的花很美', draft)).toBe('找小花聊聊，記得告訴阿雄。花藝師的花很美')
+    expect(renameTextWith('阿辰的雜貨鋪', {})).toBe('阿辰的雜貨鋪')
+    setCast({ chen: { role: 'chef' }, yu: { name: '小花', role: 'market' }, zheng: { name: '阿雄' }, mayor: { name: '林鎮長' } })
     const mystery = townThemeFor({ id: 'mystery' }, castDefinitions())!
     expect(mystery.notice).toContain('告訴阿雄')
     const state = createTownSimulation(project, { seed: 3, cast: { chen: { role: 'chef' }, yu: { name: '小花', role: 'market' } }, theme: shop, gameDays: 3 })

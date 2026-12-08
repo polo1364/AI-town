@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getTownSprite } from '../assets/manifest'
 import { GAME_LENGTHS } from '../simulation/endings'
 import { ORIGINAL_PERSONALITY_ID, PERSONALITIES, PERSONALITY_GROUPS, personalityFor, randomPersonalities, traitTags } from '../simulation/personalities'
-import { FIXED_ROLES, MAYOR_ID, NAME_MAX_LENGTH, newcomerDefinitions, OCCUPATION_ROLES, residentDefinitions, serviceDefinitions, type ResidentDefinition, type ResidentRole } from '../simulation/residents'
+import { FIXED_ROLES, MAYOR_ID, NAME_MAX_LENGTH, newcomerDefinitions, OCCUPATION_ROLES, renameTextWith, residentDefinitions, serviceDefinitions, type ResidentDefinition, type ResidentRole } from '../simulation/residents'
 import { AI_NAMES, type AiProvider } from '../../server/aiPricing.ts'
 import { castNameIn, castRoleIn, duplicateNames, randomAis, randomCast, rerollCast, SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
 import { CUSTOM_THEME_ID, CUSTOM_THEME_LIMIT, cleanThemeText, THEME_GROUPS, themePreset } from '../simulation/themes'
@@ -59,7 +59,7 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
   }
   const themeSummary = themeId === null ? '沒有特別的事，居民照平常的日子過。'
     : themeId === CUSTOM_THEME_ID ? (cleanThemeText(customText) ? `這幾天大家都在意「${cleanThemeText(customText)}」，各有各的想法。` : '寫一句話，例如「大家都想學做菜」。')
-      : themePreset(themeId)?.summary ?? ''
+      : renameTextWith(themePreset(themeId)?.summary ?? '', setup.cast)
   const customEmpty = themeId === CUSTOM_THEME_ID && !cleanThemeText(customText)
 
   const row = (definition: ResidentDefinition, later: boolean) => {
