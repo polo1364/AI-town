@@ -1,3 +1,6 @@
+import { neutralTalk, newOccupationOf } from './occupations'
+import { allResidentDefinitions, castVersion, definitionOf, originalOf, type ResidentRole } from './residents'
+
 /**
  * 居民的性格資料庫。每次開新遊戲可以替每位居民挑一種性格，或一鍵隨機。
  *
@@ -499,12 +502,43 @@ export const ORIGINAL_PERSONALITIES: Readonly<Record<string, Personality>> = {
 const byId = new Map(PERSONALITIES.map((personality) => [personality.id, personality]))
 
 /** 依居民與選擇找出性格；找不到就用原本的個性（沒有原本的就用開朗熱心）。 */
-export function personalityFor(residentId: string, personalityId: string | undefined): Personality {
+/** role：要看哪一種職業的台詞（預設是這場遊戲裡他的職業；開新遊戲面板傳正在挑的職業）。 */
+export function personalityFor(residentId: string, personalityId: string | undefined, role: ResidentRole | undefined = definitionOf(residentId)?.role): Personality {
   if (personalityId && personalityId !== ORIGINAL_PERSONALITY_ID) {
     const found = byId.get(personalityId)
     if (found) return found
   }
-  return ORIGINAL_PERSONALITIES[residentId] ?? PERSONALITIES[0]
+  const base = ORIGINAL_PERSONALITIES[residentId] ?? PERSONALITIES[0]
+  return role && role !== originalOf(residentId)?.role ? withJobTalk(residentId, base, role) : base
+}
+
+/** 這種職業選「原本的個性」時說的話：新職業用自己的台詞；原本居民的職業用那位居民原本的台詞（原本是壞人的換成一般的版本）。 */
+function jobTalk(role: ResidentRole): Pick<Personality, 'summary' | 'lines' | 'thoughts'> | undefined {
+  const template = newOccupationOf(role)?.talk ?? neutralTalk[role]
+  if (template) return template
+  const owner = allResidentDefinitions.find((definition) => definition.role === role)
+  return owner ? ORIGINAL_PERSONALITIES[owner.id] : undefined
+}
+
+const jobTalkCache = new Map<string, { version: number; personality: Personality }>()
+/**
+ * 開新遊戲換了職業、又選「原本的個性」：個性（特質）還是自己的，台詞、內心話、介紹換成新職業的。
+ * 原本是壞人的，心機話照樣留著。
+ */
+function withJobTalk(residentId: string, base: Personality, role: ResidentRole): Personality {
+  const key = `${residentId}:${role}`
+  const cached = jobTalkCache.get(key)
+  if (cached?.version === castVersion()) return cached.personality
+  const talk = jobTalk(role)
+  const villain = isVillain(base)
+  const personality: Personality = !talk ? base : {
+    ...base,
+    summary: talk.summary,
+    lines: villain ? [...talk.lines, ...base.lines] : talk.lines,
+    thoughts: villain ? [...talk.thoughts, ...base.thoughts] : talk.thoughts,
+  }
+  jobTalkCache.set(key, { version: castVersion(), personality })
+  return personality
 }
 
 export const isPersonalityId = (id: unknown): id is string => typeof id === 'string' && (id === ORIGINAL_PERSONALITY_ID || byId.has(id))

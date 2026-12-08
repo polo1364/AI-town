@@ -8,6 +8,7 @@ import {
   castDefinitions, cleanCast, definitionOf, FIXED_ROLES, MAYOR_ID, newcomerDefinitions, newcomerOf, OCCUPATION_ROLES, originalOf, renameText, residentDefinitions, setCast,
 } from './residents'
 import { themeRules, townThemeFor } from './themes'
+import { ORIGINAL_PERSONALITIES, ORIGINAL_PERSONALITY_ID, personalityFor } from './personalities'
 import { createTownSimulation, tickTownSimulation } from './townSimulation'
 
 const project = createTownProject('occupation-test')
@@ -88,6 +89,50 @@ describe('職業與名字', () => {
     expect(workOf('lin')).toContain('花木')
     expect(placeUseOf('home-river')).toBe('溪畔小屋，小花、阿辰、阿凱的家')
     expect(personaOf('chen')).toContain('雜貨鋪')
+  })
+})
+
+describe('原本的個性跟著職業說話', () => {
+  it('換了職業：台詞、內心話、介紹換成新職業的，特質還是自己的；沒換職業照舊', () => {
+    setCast({ lin: { role: 'chef' }, an: { role: 'market' }, yu: { role: 'dealer' }, hu: { role: 'farmer' } })
+    const lin = personalityFor('lin', ORIGINAL_PERSONALITY_ID)
+    expect(lin.traits).toEqual(ORIGINAL_PERSONALITIES.lin.traits)
+    expect(lin.lines).toEqual(newOccupations.find(({ role }) => role === 'chef')!.talk.lines)
+    expect(lin.thoughts.join('')).not.toContain('咖啡')
+    expect(lin.summary).toContain('廚師')
+    // 原本居民的職業：照那位居民原本的台詞。
+    expect(personalityFor('an', ORIGINAL_PERSONALITY_ID).lines).toEqual(ORIGINAL_PERSONALITIES.chen.lines)
+    // 原本是壞人的職業，換人做說的是一般的話。
+    expect(personalityFor('yu', ORIGINAL_PERSONALITY_ID).lines.flat().join('')).not.toContain('壞話')
+    // 壞人換了職業，心機話還在。
+    const hu = personalityFor('hu', ORIGINAL_PERSONALITY_ID)
+    expect(hu.lines).toEqual(expect.arrayContaining([...ORIGINAL_PERSONALITIES.hu.lines]))
+    expect(hu.lines.flat().join('')).toContain('高麗菜')
+    expect(personalityFor('chen', ORIGINAL_PERSONALITY_ID)).toBe(ORIGINAL_PERSONALITIES.chen)
+    // 挑了別的性格就照那種性格。
+    expect(personalityFor('lin', 'hothead').id).toBe('hothead')
+    // 開新遊戲面板：看正在挑的職業。
+    expect(personalityFor('chen', ORIGINAL_PERSONALITY_ID, 'coach').summary).toContain('健身教練')
+  })
+
+  it('每個職業都有台詞和內心話', () => {
+    for (const role of OCCUPATION_ROLES) {
+      const talk = personalityFor('xia', ORIGINAL_PERSONALITY_ID, role)
+      expect(talk.lines.length, role).toBeGreaterThan(0)
+      expect(talk.thoughts.length, role).toBeGreaterThan(0)
+    }
+  })
+
+  it('沒開 AI 時，換了職業的人聊天說的是新職業的話', () => {
+    let state = createTownSimulation(project, { seed: 11, personalities: {}, cast: Object.fromEntries(residentDefinitions.filter(({ id }) => id !== MAYOR_ID).map(({ id }) => [id, { role: 'farmer' as const }])) })
+    const farmerLines = new Set(newOccupations.find(({ role }) => role === 'farmer')!.talk.lines.flat())
+    const spoken = new Set<string>()
+    for (let minute = 0; minute < 1440 * 2; minute += 2) {
+      state = tickTownSimulation(state, project, 2)
+      for (const resident of state.residents) if (resident.speech) spoken.add(resident.speech.text)
+    }
+    expect([...spoken].some((text) => farmerLines.has(text))).toBe(true)
+    expect([...spoken].some((text) => text === '今天想試試新的拉花圖案。')).toBe(false)
   })
 })
 

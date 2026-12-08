@@ -64,10 +64,10 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
 
   const row = (definition: ResidentDefinition, later: boolean) => {
     const choice = setup.personalities[definition.id] ?? ORIGINAL_PERSONALITY_ID
-    const personality = personalityFor(definition.id, choice)
+    const role = castRoleIn(setup.cast, definition.id) ?? definition.role
+    const personality = personalityFor(definition.id, choice, role)
     const typed = setup.cast[definition.id]?.name ?? definition.name
     const label = castNameIn(setup.cast, definition.id)
-    const role = castRoleIn(setup.cast, definition.id) ?? definition.role
     const fixed = FIXED_ROLES.includes(definition.role)
     const usedRoles = new Map(SETUP_RESIDENT_IDS.filter((id) => id !== definition.id).map((id) => [castRoleIn(setup.cast, id), id] as const))
     return <li key={definition.id} className="new-game-resident" data-resident-id={definition.id}>
