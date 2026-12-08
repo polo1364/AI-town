@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import TownApp from './town/TownApp.tsx'
+import { UpdatePrompt } from './town/UpdatePrompt'
 import { createTownProject } from './domain/townProject'
 import { installDisplayResolution } from './canvas/displayResolution'
 
@@ -14,5 +15,6 @@ const project = createTownProject('morning-town')
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <TownApp project={project} />
+    <UpdatePrompt />
   </StrictMode>,
 )

@@ -712,3 +712,8 @@
 @media (prefers-reduced-motion: reduce) {
   .episode-card, .episode-card h2, .town-subtitles p { animation: none; }
 }
+
+/* PWA：新版本、可離線的提示 */
+.town-update-prompt { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 10px 12px 10px 16px; border: 1px solid #cabd97; background: #fffbef; color: #6d5d3c; font-size: 14px; box-shadow: 3px 3px 0 #ded0ad; }
+.town-update-prompt button { flex: none; height: 34px; padding: 5px 12px; border: 1px solid #809264; background: #e1e9cf; color: #4f6337; font-size: 13px; box-shadow: 0 2px 0 #c6d2b2; cursor: pointer; }
+.town-update-prompt .town-update-later { border-color: #d0c5a3; background: #fffbef; color: #887650; box-shadow: 0 2px 0 #e2d7ba; }
