@@ -18,7 +18,7 @@ import {
   type DecisionEntry, type DecisionInput, type PlanInput, type PlannedStop, type ResidentPlan, type WhisperInput,
 } from './plans'
 import {
-  definitionOf, MAYOR_ID, newcomerDefinitions, newcomerOf, residentDefinitions, serviceDefinitions,
+  cleanCast, definitionOf, MAYOR_ID, newcomerDefinitions, setCast, type Cast, newcomerOf, residentDefinitions, serviceDefinitions,
   type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop,
 } from './residents'
 
@@ -127,6 +127,8 @@ export interface TownSimulationState {
   gameDays?: number | null
   /** 這場遊戲的主題（開新遊戲時選的）；沒有就是平常的日子。 */
   theme?: TownTheme
+  /** 開新遊戲時改的名字和職業（讀檔時要先套回去）。 */
+  cast?: Cast
   /** 跟主題有關的事發生了幾次（結局評主題用）。 */
   themeProgress?: Record<string, number>
   /** 影集：已經收尾的每一集（集名、精彩片段、下集預告）。 */
@@ -193,6 +195,8 @@ export interface SimulationOptions {
   weather?: boolean
   /** 這場遊戲的主題：開場鎮長會貼一張公告，AI 思考時也會想到它。 */
   theme?: TownTheme | null
+  /** 每個人改的名字和職業。 */
+  cast?: Cast
   /** 開啟後警察阿正、消防員阿勇一開始就住在局裡，小鎮偶爾發生失竊、火警、有人受傷等事件（小鎮畫面會開啟；測試預設關閉）。 */
   incidents?: boolean
 }
@@ -236,7 +240,8 @@ function nearbyPoints(grid: WalkGrid, origin: HalfGridPoint): HalfGridPoint[] {
 
 const DECISION_LOG_LIMIT = 120
 
-const residentFrom = (definition: ResidentDefinition, sceneId: string, position: HalfGridPoint, timeMinutes: number): ResidentState => ({
+const residentFrom = (base: ResidentDefinition, sceneId: string, position: HalfGridPoint, timeMinutes: number): ResidentState => residentOf(definitionOf(base.id) ?? base, sceneId, position, timeMinutes)
+const residentOf = (definition: ResidentDefinition, sceneId: string, position: HalfGridPoint, timeMinutes: number): ResidentState => ({
   id: definition.id, name: definition.name, role: definition.role, spriteId: definition.spriteId,
   homeSceneId: definition.homeSceneId, sceneId, position: { ...position },
   activity: 'waiting', currentAction: '準備開始今天的生活', targetSceneId: null, facing: 'down',
@@ -270,6 +275,9 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
     ? options.startTimeMinutes! : 480
   const minutesPerSecond = Number.isFinite(options.minutesPerSecond) && options.minutesPerSecond! > 0
     ? options.minutesPerSecond! : 2
+  // 名字和職業：每場遊戲重新設定，之後的作息、搬來的新居民都照這個。
+  const cast = cleanCast(options.cast)
+  setCast(cast)
   const outdoor = project.scenes.find((scene) => scene.kind === 'outdoor') ?? project.scenes[0]
   const candidates = outdoor ? nearbyPoints(walkGrid(outdoor), outdoor.spawnPoints[0]?.position ?? { x: 0, y: 0 }) : []
   const startingPositions: HalfGridPoint[] = []
@@ -298,6 +306,7 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
     ...(options.incidents ? { incidentsEnabled: true, incidentRngState: (seed ^ 0x27d4eb2f) >>> 0, incidents: [], incidentSeq: 0, nextIncidentCheck: 0, incidentsHandled: {} } : {}),
     ...(options.weather ? { weatherEnabled: true, weatherSeed: (seed ^ 0x5bd1e995) >>> 0, weather: themedWeather(options.theme ?? undefined, timeMinutes, weatherAt((seed ^ 0x5bd1e995) >>> 0, timeMinutes)) } : {}),
     ...(options.theme ? { theme: options.theme } : {}),
+    ...(Object.keys(cast).length ? { cast } : {}),
   }
   // 有主題的話，一開場鎮長就拿著第一張公告往布告欄走。
   return options.theme ? queueMayorNotice(state, project, { text: options.theme.notice }).state : state

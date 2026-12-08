@@ -4,7 +4,7 @@ import { createNews, newsKnownBy, newsTextAt, shareNews, type NewsItem } from '.
 import { maliceOf, NEUTRAL_TRAITS, personalityFor, type Traits } from './personalities'
 import { isRainy, type WeatherKind } from './weather'
 import { themeRules } from './themes'
-import { newcomerOf, type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop } from './residents'
+import { newcomerOf, renameText, type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop } from './residents'
 
 /**
  * 居民之間的隨機互動：偶遇閒聊、店內招呼、路過打招呼、臨時起意的拜訪，以及隨互動累積的友好度。
@@ -297,7 +297,7 @@ export function chooseTopic(state: SocialState, a: SocialResident, b: SocialResi
   // 這場遊戲挑了性格的話，各自的性格也會帶出自己的話題。
   if (state.personalities) {
     for (const [self, other] of [[a, b], [b, a]] as const) {
-      for (const lines of personalityFor(self.id, state.personalities[self.id]).lines) add({ label: '聊起心裡話', lines: [lines[0], lines[1]] }, self, other)
+      for (const lines of personalityFor(self.id, state.personalities[self.id]).lines) add({ label: '聊起心裡話', lines: [renameText(lines[0]), renameText(lines[1])] }, self, other)
     }
   }
   return pick(state, options)

@@ -2,6 +2,11 @@ export type ResidentRole = 'coffee' | 'florist' | 'market' | 'librarian' | 'arti
   | 'baker' | 'postal' | 'caretaker' | 'teacher' | 'musician' | 'fisher' | 'mayor'
   | 'police' | 'firefighter' | 'crafter' | 'ranger'
   | 'dealer' | 'drifter' | 'blogger' | 'pastry'
+  // 開新遊戲可以挑的新職業
+  | 'chef' | 'doctor' | 'gardener' | 'carpenter' | 'tailor' | 'photographer' | 'writer'
+  | 'farmer' | 'student' | 'tea' | 'courier' | 'engineer' | 'coach'
+import { HOME, newOccupationOf, newOccupations } from './occupations'
+
 export type ResidentActivity = 'walking' | 'working' | 'resting' | 'visiting' | 'waiting' | 'chatting'
 
 export interface RoutineStop {
@@ -31,6 +36,15 @@ const own = (
   sceneId: string, activity: RoutineStop['activity'], action: string,
   durationMinutes: number, ...preferredActions: string[]
 ): RoutineStop => ({ ...stop(sceneId, activity, action, durationMinutes, ...preferredActions), keepAction: true })
+
+export const roleLabels: Record<ResidentRole, string> = {
+  coffee: '咖啡師', florist: '花藝師', market: '店主', librarian: '圖書員', artist: '畫家', resident: '居民',
+  baker: '麵包師', postal: '郵差', caretaker: '大樓管理員', teacher: '退休老師', musician: '音樂家', fisher: '漁夫',
+  mayor: '鎮長', police: '警察', firefighter: '消防員', crafter: '手作職人', ranger: '巡山員',
+  dealer: '古董商', drifter: '無業遊民', blogger: '部落客', pastry: '甜點師',
+  chef: '廚師', doctor: '醫生', gardener: '園丁', carpenter: '木匠', tailor: '裁縫', photographer: '攝影師', writer: '作家',
+  farmer: '農夫', student: '學生', tea: '茶藝師', courier: '快遞員', engineer: '水電工', coach: '健身教練',
+}
 
 /** 鎮長（玩家扮演的居民）。 */
 export const MAYOR_ID = 'mayor'
@@ -288,13 +302,112 @@ export const serviceDefinitions: readonly NewcomerDefinition[] = [
 /** 小鎮最多住幾個人（原本六位加上全部新居民）。 */
 export const TOWN_CAPACITY = residentDefinitions.length + newcomerDefinitions.length
 
-const definitionsById = new Map<string, ResidentDefinition | NewcomerDefinition>(
-  [...residentDefinitions, ...newcomerDefinitions, ...serviceDefinitions].map((definition) => [definition.id, definition]),
-)
+const baseDefinitions: readonly ResidentDefinition[] = [...residentDefinitions, ...newcomerDefinitions, ...serviceDefinitions]
+const baseById = new Map<string, ResidentDefinition | NewcomerDefinition>(baseDefinitions.map((definition) => [definition.id, definition]))
+/** 每個人原本的設定（沒套用開新遊戲改的名字和職業）。 */
+export const originalOf = (id: string): ResidentDefinition | undefined => baseById.get(id)
 
-/** 原本的居民或新居民的設定。 */
-export const definitionOf = (id: string): ResidentDefinition | undefined => definitionsById.get(id)
-export const newcomerOf = (id: string): NewcomerDefinition | undefined => newcomerDefinitions.find((definition) => definition.id === id)
+/**
+ * 開新遊戲時每個人改的名字和職業。鎮長、警察、消防員的職業固定，只能改名字；
+ * 其他人可以換成任何一種職業（原本居民的職業，或新的職業），作息跟著職業走。
+ */
+export interface CastChoice { name?: string; role?: ResidentRole }
+export type Cast = Record<string, CastChoice>
+export const FIXED_ROLES: readonly ResidentRole[] = ['mayor', 'police', 'firefighter']
+export const NAME_MAX_LENGTH = 6
+/** 可以挑的職業：原本居民的職業（固定的三種除外），再加上新職業。 */
+export const OCCUPATION_ROLES: readonly ResidentRole[] = [
+  ...new Set(baseDefinitions.map(({ role }) => role).filter((role) => !FIXED_ROLES.includes(role))),
+  ...newOccupations.map(({ role }) => role),
+]
+export const isOccupationRole = (value: unknown): value is ResidentRole => OCCUPATION_ROLES.includes(value as ResidentRole)
+export const cleanName = (value: unknown) => typeof value === 'string' ? value.replace(/[\s\p{C}]+/gu, '').slice(0, NAME_MAX_LENGTH) : ''
+
+/** 只留下有效的改動：名字去掉空白、職業要能挑、固定職業的人不換職業。 */
+export function cleanCast(cast: unknown): Cast {
+  const clean: Cast = {}
+  if (!cast || typeof cast !== 'object') return clean
+  for (const [id, choice] of Object.entries(cast as Record<string, CastChoice>)) {
+    const original = baseById.get(id)
+    if (!original || !choice || typeof choice !== 'object') continue
+    const name = cleanName(choice.name)
+    const role = !FIXED_ROLES.includes(original.role) && isOccupationRole(choice.role) && choice.role !== original.role ? choice.role : undefined
+    const entry: CastChoice = {}
+    if (name && name !== original.name) entry.name = name
+    if (role) entry.role = role
+    if (entry.name || entry.role) clean[id] = entry
+  }
+  return clean
+}
+
+/** 這種職業的作息，套到住在 home 的人身上：新職業用範本；原本居民的職業照那位居民的作息，他家換成這個人的家。 */
+export function occupationRoutine(role: ResidentRole, home: string): readonly RoutineStop[] {
+  const template = newOccupationOf(role)
+  if (template) return template.routine.map((stop) => stop.sceneId === HOME ? { ...stop, sceneId: home } : stop)
+  const owner = baseDefinitions.find((definition) => definition.role === role)
+  if (!owner) return []
+  return owner.routine.map((stop) => stop.sceneId === owner.homeSceneId ? { ...stop, sceneId: home } : stop)
+}
+
+let currentCast: Cast = {}
+const castCache = new Map<string, ResidentDefinition | NewcomerDefinition>()
+/** 這場遊戲的名字與職業（開新遊戲、讀檔時設定）。 */
+export function setCast(cast: Cast | undefined) {
+  currentCast = cleanCast(cast)
+  castCache.clear()
+  castVersionValue += 1
+  renamed = null
+}
+export const currentCastChoices = (): Cast => currentCast
+/** 換一次名字或職業就加一，讓別處的快取知道要重算。 */
+export const castVersion = () => castVersionValue
+let castVersionValue = 0
+
+function withCast<T extends ResidentDefinition>(definition: T): T {
+  const cached = castCache.get(definition.id)
+  if (cached) return cached as T
+  const choice = currentCast[definition.id]
+  const name = choice?.name ?? definition.name
+  const role = choice?.role ?? definition.role
+  const result = !choice ? definition : {
+    ...definition, name, role,
+    routine: choice.role ? occupationRoutine(choice.role, definition.homeSceneId) : definition.routine,
+    // 新居民第一次見面的自我介紹也跟著換。
+    ...('hello' in definition ? { hello: choice.role ? `我是剛搬來的${name}，在鎮上當${roleLabels[role]}，請多指教！` : String(definition.hello).replaceAll(definition.name, name) } : {}),
+  }
+  castCache.set(definition.id, result)
+  return result
+}
+
+/** 原本的居民或新居民的設定（套用這場遊戲的名字和職業）。 */
+export const definitionOf = (id: string): ResidentDefinition | undefined => { const base = baseById.get(id); return base && withCast(base) }
+export const newcomerOf = (id: string): NewcomerDefinition | undefined => { const base = newcomerDefinitions.find((definition) => definition.id === id); return base && withCast(base) }
 /** 警察或消防員的設定。 */
-export const serviceOf = (id: string): NewcomerDefinition | undefined => serviceDefinitions.find((definition) => definition.id === id)
-export const allResidentDefinitions: readonly ResidentDefinition[] = [...residentDefinitions, ...newcomerDefinitions, ...serviceDefinitions]
+export const serviceOf = (id: string): NewcomerDefinition | undefined => { const base = serviceDefinitions.find((definition) => definition.id === id); return base && withCast(base) }
+/** 每一位居民（套用這場遊戲的名字和職業）。 */
+export const castDefinitions = (): ResidentDefinition[] => baseDefinitions.map((definition) => withCast(definition))
+/**
+ * 寫死在主題、結局、台詞裡的名字（例如「阿正」「阿辰的雜貨鋪」）指的是那個職業的人：
+ * 換成這場遊戲裡做那個職業的人的名字；沒人做就用職業的稱呼。鎮長的「鎮長」是稱呼，不換。
+ */
+export function castNameOf(originalId: string): string {
+  const original = baseById.get(originalId)
+  if (!original) return ''
+  const self = withCast(original)
+  if (self.role === original.role) return self.name
+  return castDefinitions().find(({ role }) => role === original.role)?.name ?? roleLabels[original.role]
+}
+let renamed: { pattern: RegExp; names: Map<string, string> } | null = null
+export function renameText(text: string): string {
+  if (!Object.keys(currentCast).length) return text
+  if (!renamed) {
+    const names = new Map(baseDefinitions.filter(({ id }) => id !== MAYOR_ID).map(({ id, name }) => [name, castNameOf(id)] as const).filter(([from, to]) => from !== to))
+    const keys = [...names.keys()].sort((left, right) => right.length - left.length)
+    renamed = { names, pattern: keys.length ? new RegExp(keys.join('|'), 'g') : /$^/g }
+  }
+  const { names, pattern } = renamed
+  return names.size ? text.replace(pattern, (name) => names.get(name) ?? name) : text
+}
+
+/** 每一位居民原本的設定（只拿 id 時用）。 */
+export const allResidentDefinitions: readonly ResidentDefinition[] = baseDefinitions

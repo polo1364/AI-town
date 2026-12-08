@@ -13,10 +13,10 @@ import { parseTownCommand, runTownCommand } from './townCommands'
 import { TownCanvas } from './TownCanvas'
 import { AiSettingsPanel } from './AiSettingsPanel'
 import { MOTION_SAMPLE_INTERVAL_MS } from './residentMotion'
-import { allResidentDefinitions, MAYOR_ID, newcomerOf } from '../simulation/residents'
+import { castDefinitions, definitionOf, MAYOR_ID, newcomerOf, originalOf, setCast } from '../simulation/residents'
 import { endingDue } from '../simulation/endings'
 import { personalityFor, traitTags, uniquePersonalities } from '../simulation/personalities'
-import { AI_TAGS, aiOf, setAiChoices, setPersonaChoices } from './personas'
+import { AI_TAGS, aiOf, setAiChoices, setPersonaChoices, workOf } from './personas'
 import { residentColor, roleLabels } from './residentLabels'
 import { DigestLine, TownToday } from './TownToday'
 import { createMarker, LANDMARKS } from './textMarks'
@@ -61,7 +61,12 @@ const dailyLives: Record<string, string> = {
   mayor: '由你扮演。平常會自己巡視小鎮、整理布告欄、和居民聊天；你偶爾交代他做點事，他就照著去做。',
 }
 /** 給鎮長的指令範例，點一下就填進去。 */
-const ORDER_EXAMPLES = ['去咖啡館看看', '小琳去書屋看書', '大家到噴泉集合', '跟阿辰說番茄很好吃', '下午三點廣場有市集', '徵求新鄰居']
+const orderExamples = () => {
+  const name = (id: string, fallback: string) => definitionOf(id)?.name ?? fallback
+  return ['去咖啡館看看', `${name('lin', '小琳')}去書屋看書`, '大家到噴泉集合', `跟${name('chen', '阿辰')}說番茄很好吃`, '下午三點廣場有市集', '徵求新鄰居']
+}
+/** 居民簿上的「平常的一天」：開新遊戲換了職業的人，照新職業的工作描述。 */
+const dailyLifeOf = (id: string) => definitionOf(id)?.role !== originalOf(id)?.role ? `${workOf(id)}。` : dailyLives[id]
 /** 搬來一天內的居民在居民簿上標「新搬來」。 */
 const NEW_BADGE_MINUTES = 1440
 
@@ -75,14 +80,17 @@ function startTown(project: MapProject, setup: GameSetup) {
   const personalities = uniquePersonalities(SETUP_RESIDENT_IDS, setup.personalities)
   setPersonaChoices(personalities)
   setAiChoices(setup.ais)
-  const theme = townThemeFor(setup.theme, allResidentDefinitions)
-  return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities, gameDays: setup.gameDays, theme })
+  // 先套用名字和職業，主題裡的名字和每個人的主題目標才會對。
+  setCast(setup.cast)
+  const theme = townThemeFor(setup.theme, castDefinitions())
+  return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities, gameDays: setup.gameDays, theme, cast: setup.cast })
 }
 
 /** 接著上次存下來的小鎮：把那場遊戲的性格和 AI 分配套回去。 */
 function resumeTown(simulation: TownSimulationState, setup: GameSetup) {
   setPersonaChoices(simulation.personalities ?? uniquePersonalities(SETUP_RESIDENT_IDS, setup.personalities))
   setAiChoices(setup.ais)
+  setCast(simulation.cast)
   return simulation
 }
 
@@ -574,7 +582,7 @@ export default function TownApp({ project }: { project: MapProject }) {
         </button>)}</div>
         {selected && <div className="resident-story"><span>認識 {selected.name}{<em className="resident-ai-badge" data-ai={aiOf(selected.id)} title="這位居民的想法和說的話由這一家 AI 寫（有設定金鑰時）">{aiOf(selected.id) === 'claude' ? '[C] Claude' : '[D] DeepSeek'}</em>}</span>
           {selectedPersonality && <p className="resident-personality"><b>{selectedPersonality.emoji} {selectedPersonality.name}</b>{selectedPersonality.summary}{traitTags(selectedPersonality.traits).map((tag) => <i key={tag}>{tag}</i>)}</p>}
-          <p>{dailyLives[selected.id]}</p><small>家在 {project.scenes.find(({ id }) => id === selected.homeSceneId)?.name ?? '小鎮'}{selected.arrivedAt !== undefined && ` · 第 ${Math.floor(selected.arrivedAt / 1440) + 1} 天從${newcomerOf(selected.id)?.origin ?? '外地'}搬來`}</small>
+          <p>{dailyLifeOf(selected.id)}</p><small>家在 {project.scenes.find(({ id }) => id === selected.homeSceneId)?.name ?? '小鎮'}{selected.arrivedAt !== undefined && ` · 第 ${Math.floor(selected.arrivedAt / 1440) + 1} 天從${newcomerOf(selected.id)?.origin ?? '外地'}搬來`}</small>
           <div className="resident-friends" aria-label={`${selected.name}的鄰里關係`}><b>最要好的鄰居</b>{simulation.residents.filter(({ id }) => id !== selected.id)
             .map((other) => ({ other, value: friendshipOf(simulation, selected.id, other.id) }))
             .sort((left, right) => right.value - left.value).slice(0, 3)
@@ -676,12 +684,12 @@ export default function TownApp({ project }: { project: MapProject }) {
               <div><input id="mayor-order-text" ref={boardInputRef} maxLength={40} value={boardDraft} placeholder="例如：大家到噴泉集合" onChange={(event) => setBoardDraft(event.target.value)} />
                 <button type="submit" disabled={!boardDraft.trim()}>交代</button></div>
             </form>
-            <div className="mayor-orders-examples" aria-label="指令範例">{ORDER_EXAMPLES.map((example) => <button key={example} type="button" onClick={() => { setBoardDraft(example); boardInputRef.current?.focus() }}>{example}</button>)}</div>
+            <div className="mayor-orders-examples" aria-label="指令範例">{orderExamples().map((example) => <button key={example} type="button" onClick={() => { setBoardDraft(example); boardInputRef.current?.focus() }}>{example}</button>)}</div>
             {boardReply && <p className="mayor-orders-reply" role="status" data-ok={boardReply.ok}>{boardReply.text}{boardReply.residentIds.length > 0 && boardReply.residentIds.length <= 3 && boardReply.residentIds.map((id) => {
               const resident = simulation.residents.find((item) => item.id === id)
               return resident && <button key={id} type="button" onClick={() => selectResident(id)}>看{resident.name}</button>
             })}</p>}
-            <p className="mayor-orders-help">沒點名就是鎮長自己去；點名居民（「小琳去書屋」）由鎮長請他們去；「跟○○說…」鎮長會去轉告；其他內容鎮長會貼到噴泉旁的布告欄。</p>
+            <p className="mayor-orders-help">沒點名就是鎮長自己去；點名居民（「○○去書屋」）由鎮長請他們去；「跟○○說…」鎮長會去轉告；其他內容鎮長會貼到噴泉旁的布告欄。</p>
             {(posts.length > 0 || simulation.pendingNotices.length > 0) && <div className="mayor-orders-board"><small>布告欄上的公告</small><ul aria-label="布告欄上的公告">
               {simulation.pendingNotices.map(({ input, queuedAt }) => <li key={`pending-${queuedAt}-${input.text}`} data-pending="true">{input.text}<small>鎮長正拿去貼</small></li>)}
               {[...posts].reverse().map((post) => {

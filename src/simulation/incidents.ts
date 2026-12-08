@@ -105,7 +105,7 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
   const people = state.residents.filter((resident) => !busy(resident) && resident.id !== MAYOR_ID && resident.role !== 'police' && resident.role !== 'firefighter')
   const police = onDuty(state, 'zheng')
   const firefighter = onDuty(state, 'yong')
-  const ranger = onDuty(state, 'sen')
+  const ranger = state.residents.find((resident) => resident.role === 'ranger')
   const id = (state.incidentSeq ?? 0) + 1
   const base = { id, reportedAt: state.timeMinutes, status: 'reported' as const }
   const options: Array<{ weight: number; make: () => Incident | null }> = []

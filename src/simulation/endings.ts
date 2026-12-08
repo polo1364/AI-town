@@ -1,7 +1,7 @@
 import { friendshipOf, initialFriendships, type ResidentStats } from './interactions'
 import { NEUTRAL_TRAITS, type Traits } from './personalities'
 import { dayOf } from './plans'
-import { allResidentDefinitions, MAYOR_ID } from './residents'
+import { allResidentDefinitions, MAYOR_ID, renameText } from './residents'
 import type { TownSimulationState } from './townSimulation'
 
 /**
@@ -159,6 +159,12 @@ export interface ThemeOutcome { emoji: string; title: string; text: string }
  * 沒有主題就回傳 null。
  */
 export function themeOutcome(state: TownSimulationState, metrics: TownMetrics, nameOf: (id: string) => string = (id) => id): ThemeOutcome | null {
+  const outcome = rawThemeOutcome(state, metrics, nameOf)
+  // 結局裡寫死的「阿正」「阿辰」換成這場遊戲做那個職業的人。
+  return outcome && { ...outcome, title: renameText(outcome.title), text: renameText(outcome.text) }
+}
+
+function rawThemeOutcome(state: TownSimulationState, metrics: TownMetrics, nameOf: (id: string) => string): ThemeOutcome | null {
   const theme = state.theme
   if (!theme) return null
   const progress = state.themeProgress ?? {}

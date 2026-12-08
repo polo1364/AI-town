@@ -455,8 +455,21 @@ test('a new game lets every resident get a personality and ends with a town endi
   const dialog = page.getByRole('dialog', { name: '開新遊戲' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByLabel('小琳的性格', { exact: true })).toHaveValue('original')
+  await expect(dialog.getByLabel('小琳的名字', { exact: true })).toHaveValue('小琳')
   await dialog.getByRole('button', { name: '🎲 全部隨機' }).click()
-  await expect(dialog.getByLabel('小琳的性格', { exact: true })).not.toHaveValue('original')
+  // 全部隨機也會換名字和職業：鎮長是「某鎮長」，警察的職業不變。
+  await expect(dialog.getByLabel('小琳的名字', { exact: true })).not.toHaveValue('小琳')
+  await expect(dialog.getByLabel('鎮長的名字', { exact: true })).toHaveValue(/^.鎮長$/)
+  await expect(dialog.locator('[data-resident-id="zheng"] .new-game-job')).toHaveText('警察')
+  const linName = await dialog.getByLabel('小琳的名字', { exact: true }).inputValue()
+  const linJob = await dialog.getByLabel(`${linName}的職業`, { exact: true }).locator('option:checked').textContent()
+  await expect(dialog.getByLabel(`${linName}的性格`, { exact: true })).not.toHaveValue('original')
+  // 名字可以自己改；撞名的話不能開始。
+  await dialog.getByLabel('阿辰的名字', { exact: true }).fill(linName)
+  await expect(dialog.getByRole('button', { name: '開始新遊戲' })).toBeDisabled()
+  await dialog.getByLabel('阿辰的名字', { exact: true }).fill('阿辰')
+  await expect(dialog.getByRole('button', { name: '開始新遊戲' })).toBeEnabled()
+  await dialog.screenshot({ path: `${captureDirectory}/new-game-cast.png` })
   // 一種性格一場只給一個人：隨機時別人抽到急性子，就先讓那個人換回原本的個性。
   const holder = await dialog.locator('select').evaluateAll((selects) => (selects as HTMLSelectElement[]).find((select) => select.value === 'hothead')?.getAttribute('aria-label') ?? null)
   if (holder && holder !== '阿辰的性格') await dialog.getByLabel(holder, { exact: true }).selectOption('original')
@@ -471,6 +484,11 @@ test('a new game lets every resident get a personality and ends with a town endi
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('town-setup:v1') ?? '{}'))
   expect(saved.gameDays).toBe(3)
   expect(saved.personalities.chen).toBe('hothead')
+  expect(saved.cast.lin.name).toBe(linName)
+
+  // 居民簿和地圖上用新的名字和職業。
+  await page.getByRole('tab', { name: '居民簿', exact: false }).click()
+  await expect(page.getByRole('button', { name: `觀看${linName}`, exact: true })).toContainText(linJob!.replace(/（.*）$/, ''))
 
   await page.getByRole('tab', { name: '居民簿', exact: false }).click()
   // 居民簿裡每個人標著由哪一家 AI 思考：[C] 是 Claude、[D] 是 DeepSeek，跟新遊戲的分配一致（地圖上的人物不標）。

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { getTownSprite } from '../assets/manifest'
 import { GAME_LENGTHS } from '../simulation/endings'
 import { ORIGINAL_PERSONALITY_ID, PERSONALITIES, PERSONALITY_GROUPS, personalityFor, randomPersonalities, traitTags } from '../simulation/personalities'
-import { MAYOR_ID, newcomerDefinitions, residentDefinitions, serviceDefinitions, type ResidentDefinition } from '../simulation/residents'
+import { FIXED_ROLES, MAYOR_ID, NAME_MAX_LENGTH, newcomerDefinitions, OCCUPATION_ROLES, residentDefinitions, serviceDefinitions, type ResidentDefinition, type ResidentRole } from '../simulation/residents'
 import { AI_NAMES, type AiProvider } from '../../server/aiPricing.ts'
-import { randomAis, SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
+import { castNameIn, castRoleIn, duplicateNames, randomAis, randomCast, rerollCast, SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
 import { CUSTOM_THEME_ID, CUSTOM_THEME_LIMIT, cleanThemeText, THEME_GROUPS, themePreset } from '../simulation/themes'
 import { townFetch } from './townFetch'
 import { roleLabels } from './residentLabels'
@@ -33,17 +33,21 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
   const choose = (id: string, personality: string) => setSetup((current) => ({ ...current, personalities: { ...current.personalities, [id]: personality } }))
   /** 每種性格這場已經給了誰（同一種性格一場只能給一個人）。 */
   const owners = new Map(Object.entries(setup.personalities).filter(([, value]) => value !== ORIGINAL_PERSONALITY_ID).map(([residentId, value]) => [value, residentId]))
-  const nameOf = (id: string) => allDefinitions.find((definition) => definition.id === id)?.name ?? ''
+  const nameOf = (id: string) => castNameIn(setup.cast, id) || (allDefinitions.find((definition) => definition.id === id)?.name ?? '')
   const randomOne = (id: string) => {
-    // 只從還沒有人用的性格裡挑。
-    const pool = PERSONALITIES.filter(({ id: option }) => !owners.has(option))
-    if (pool.length) choose(id, pool[Math.floor(Math.random() * pool.length)].id)
+    // 只從還沒有人用的性格裡挑；名字和職業也一起重抽。
+    const pool = PERSONALITIES.filter(({ id: option }) => !owners.has(option) || owners.get(option) === id)
+    const personality = pool.length ? pool[Math.floor(Math.random() * pool.length)].id : undefined
+    setSetup((current) => ({ ...current, ...(personality ? { personalities: { ...current.personalities, [id]: personality } } : {}), cast: rerollCast(current.cast, id) }))
   }
-  const randomAll = () => setSetup((current) => ({ ...current, personalities: randomPersonalities(SETUP_RESIDENT_IDS), ais: randomAis(SETUP_RESIDENT_IDS, available) }))
+  const randomAll = () => setSetup((current) => ({ ...current, personalities: randomPersonalities(SETUP_RESIDENT_IDS), ais: randomAis(SETUP_RESIDENT_IDS, available), cast: randomCast() }))
+  const rename = (id: string, name: string) => setSetup((current) => ({ ...current, cast: { ...current.cast, [id]: { ...current.cast[id], name } } }))
+  const changeJob = (id: string, role: ResidentRole) => setSetup((current) => ({ ...current, cast: { ...current.cast, [id]: { ...current.cast[id], role } } }))
+  const duplicates = duplicateNames(setup.cast)
   const aiOf = (id: string): AiProvider => setup.ais[id] ?? 'claude'
   const toggleAi = (id: string) => setSetup((current) => ({ ...current, ais: { ...current.ais, [id]: (current.ais[id] ?? 'claude') === 'claude' ? 'deepseek' : 'claude' } }))
   const splitAis = () => setSetup((current) => ({ ...current, ais: randomAis(SETUP_RESIDENT_IDS, available) }))
-  const resetAll = () => setSetup((current) => ({ ...current, personalities: Object.fromEntries(SETUP_RESIDENT_IDS.map((id) => [id, ORIGINAL_PERSONALITY_ID])) }))
+  const resetAll = () => setSetup((current) => ({ ...current, personalities: Object.fromEntries(SETUP_RESIDENT_IDS.map((id) => [id, ORIGINAL_PERSONALITY_ID])), cast: {} }))
 
   // 這場的主題：平常的日子、預設主題，或自己打一句話。
   const [customText, setCustomText] = useState(initial.theme?.id === CUSTOM_THEME_ID ? initial.theme.text ?? '' : '')
@@ -61,14 +65,30 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
   const row = (definition: ResidentDefinition, later: boolean) => {
     const choice = setup.personalities[definition.id] ?? ORIGINAL_PERSONALITY_ID
     const personality = personalityFor(definition.id, choice)
+    const typed = setup.cast[definition.id]?.name ?? definition.name
+    const label = castNameIn(setup.cast, definition.id)
+    const role = castRoleIn(setup.cast, definition.id) ?? definition.role
+    const fixed = FIXED_ROLES.includes(definition.role)
+    const usedRoles = new Map(SETUP_RESIDENT_IDS.filter((id) => id !== definition.id).map((id) => [castRoleIn(setup.cast, id), id] as const))
     return <li key={definition.id} className="new-game-resident" data-resident-id={definition.id}>
       <span className="new-game-portrait"><img src={getTownSprite(definition.spriteId)} alt="" /></span>
       <div className="new-game-who">
-        <strong>{definition.name}<small>{roleLabels[definition.role]}{definition.id === MAYOR_ID ? '（你）' : ''}{later ? ' · 之後搬來' : ''}</small>
-          <button type="button" className="new-game-ai" data-ai={aiOf(definition.id)} aria-label={`${definition.name}由 ${AI_NAMES[aiOf(definition.id)]} 負責思考，按一下換成另一家`} title="這位居民的想法和說的話由哪一家 AI 寫" onClick={() => toggleAi(definition.id)}>
+        <strong>
+          <input className="new-game-name" aria-label={`${definition.name}的名字`} maxLength={NAME_MAX_LENGTH} value={typed} placeholder={definition.name}
+            aria-invalid={duplicates.includes(label)} onChange={(event) => rename(definition.id, event.target.value)} />
+          {fixed
+            ? <small className="new-game-job" title="鎮長、警察、消防員的職業固定，只能改名字">{roleLabels[role]}</small>
+            : <select className="new-game-job" aria-label={`${label}的職業`} value={role} onChange={(event) => changeJob(definition.id, event.target.value as ResidentRole)}>
+              {OCCUPATION_ROLES.map((option) => {
+                const holder = usedRoles.get(option)
+                return <option key={option} value={option}>{roleLabels[option]}{holder ? `（${nameOf(holder)}也是）` : ''}</option>
+              })}
+            </select>}
+          {(definition.id === MAYOR_ID || later) && <small>{definition.id === MAYOR_ID ? '（你）' : '之後搬來'}</small>}
+          <button type="button" className="new-game-ai" data-ai={aiOf(definition.id)} aria-label={`${label}由 ${AI_NAMES[aiOf(definition.id)]} 負責思考，按一下換成另一家`} title="這位居民的想法和說的話由哪一家 AI 寫" onClick={() => toggleAi(definition.id)}>
             {aiOf(definition.id) === 'claude' ? '🟠 Claude' : '🐋 DeepSeek'}
           </button></strong>
-        <select aria-label={`${definition.name}的性格`} value={choice} onChange={(event) => choose(definition.id, event.target.value)}>
+        <select aria-label={`${label}的性格`} value={choice} onChange={(event) => choose(definition.id, event.target.value)}>
           <option value={ORIGINAL_PERSONALITY_ID}>🏡 原本的個性</option>
           {PERSONALITY_GROUPS.map((group) => <optgroup key={group.label} label={group.label}>
             {group.ids.map((id) => byPersonalityId.get(id)).filter((option) => option !== undefined).map((option) => {
@@ -81,7 +101,7 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
         <p>{personality.summary}</p>
         <span className="new-game-tags">{traitTags(personality.traits).map((tag) => <i key={tag}>{tag}</i>)}</span>
       </div>
-      <button type="button" className="new-game-dice" aria-label={`隨機挑${definition.name}的性格`} title="隨機挑一個" onClick={() => randomOne(definition.id)}>🎲</button>
+      <button type="button" className="new-game-dice" aria-label={`隨機挑${label}的名字、職業和性格`} title="隨機換名字、職業和性格" onClick={() => randomOne(definition.id)}>🎲</button>
     </li>
   }
 
@@ -89,12 +109,12 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
     <section ref={dialogRef} className="new-game-panel" role="dialog" aria-modal="true" aria-labelledby="new-game-title" onMouseDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }}>
       <header>
-        <div><h2 id="new-game-title">開新遊戲</h2><small>替每位居民挑一種性格（每種性格一場只能給一個人），每位居民會自動分配給 Claude 或 DeepSeek 來思考（也可以點名字旁的標籤自己換）。性格會改變他們怎麼過日子：多常聊天、會不會吵架、愛不愛傳話⋯⋯小鎮最後的結局也會不一樣。</small></div>
+        <div><h2 id="new-game-title">開新遊戲</h2><small>每位居民都能改名字、換職業（鎮長、警察、消防員的職業固定），再挑一種性格（每種性格一場只能給一個人），每位居民會自動分配給 Claude 或 DeepSeek 來思考（也可以點名字旁的標籤自己換）。性格會改變他們怎麼過日子：多常聊天、會不會吵架、愛不愛傳話⋯⋯小鎮最後的結局也會不一樣。</small></div>
         <button type="button" className="town-modal-close" aria-label="關閉開新遊戲" onClick={onClose}>×</button>
       </header>
       <div className="new-game-tools">
         <button type="button" className="new-game-random-all" onClick={randomAll}>🎲 全部隨機</button>
-        <button type="button" onClick={resetAll}>🏡 全部用原本的個性</button>
+        <button type="button" onClick={resetAll}>🏡 全部恢復原本的設定</button>
         <button type="button" onClick={splitAis} title={available.length === 1 ? `只設定了 ${AI_NAMES[available[0]]}，全部分給它` : 'Claude 和 DeepSeek 各分一半，隨機決定誰用哪一家'}>🤖 重新分配 AI</button>
         <div className="new-game-length" role="radiogroup" aria-label="要玩幾天">
           <span>玩幾天</span>
@@ -128,7 +148,8 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
       <footer>
         <small>{setup.gameDays ? `第 ${setup.gameDays} 天晚上 10 點揭曉小鎮的結局。` : '不設結局，小鎮會一直過下去。'}開新遊戲會讓小鎮從第 1 天重新開始，居民的記憶也會清空。</small>
         <button type="button" onClick={onClose}>取消</button>
-        <button type="button" className="new-game-start" disabled={customEmpty} title={customEmpty ? '先寫好主題，或選別的' : undefined} onClick={() => onStart(setup)}>開始新遊戲</button>
+        {duplicates.length > 0 && <small className="new-game-warning" role="alert">「{duplicates.join('、')}」重複了，換個名字吧。</small>}
+        <button type="button" className="new-game-start" disabled={customEmpty || duplicates.length > 0} title={customEmpty ? '先寫好主題，或選別的' : duplicates.length ? '名字不能重複' : undefined} onClick={() => onStart(setup)}>開始新遊戲</button>
       </footer>
     </section>
   </div>

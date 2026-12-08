@@ -1,7 +1,8 @@
 /** 給 AI 看的居民個性、工作與各地點的用途。 */
 import { apartmentFloors, apartmentUnits } from '../domain/townProject'
 import { ORIGINAL_PERSONALITY_ID, personalityFor } from '../simulation/personalities'
-import { newcomerDefinitions, serviceDefinitions } from '../simulation/residents'
+import { newOccupationOf } from '../simulation/occupations'
+import { allResidentDefinitions, castDefinitions, definitionOf, newcomerDefinitions, originalOf, renameText, serviceDefinitions, type ResidentRole } from '../simulation/residents'
 import type { AiProvider } from '../../server/aiPricing.ts'
 
 export const personas: Record<string, string> = {
@@ -30,11 +31,40 @@ export function setPersonaChoices(personalities: Record<string, string> | undefi
 
 /** 給 AI 的個性描述：身分（第一句）＋這場遊戲挑的性格；原本的個性就照原本的描述。最多 80 字。 */
 export function personaOf(residentId: string): string {
-  const base = personas[residentId] ?? '小鎮的居民'
+  const base = identityOf(residentId)
   const choice = chosen[residentId]
   if (!choice || choice === ORIGINAL_PERSONALITY_ID) return base.slice(0, 80)
   const identity = base.split('，')[0]
   return `${identity}，${personalityFor(residentId, choice).persona}`.slice(0, 80)
+}
+
+/** 這種職業原本是誰在做（換了職業的人，身分和工作描述照那位居民的）。 */
+const ownerOf = (role: ResidentRole) => allResidentDefinitions.find((definition) => definition.role === role)
+
+/** 這個人的身分與個性描述：開新遊戲換了職業的話，換成那個職業的描述。 */
+function identityOf(residentId: string): string {
+  const role = definitionOf(residentId)?.role
+  if (!role || role === originalOf(residentId)?.role) return personas[residentId] ?? '小鎮的居民'
+  const owner = ownerOf(role)
+  return newOccupationOf(role)?.identity ?? (owner && personas[owner.id]) ?? '小鎮的居民'
+}
+
+/** 給 AI 看的工作內容（跟著這場遊戲的職業）。 */
+export function workOf(residentId: string): string {
+  const role = definitionOf(residentId)?.role
+  if (!role || role === originalOf(residentId)?.role) return workDescriptions[residentId] ?? ''
+  const owner = ownerOf(role)
+  return newOccupationOf(role)?.work ?? (owner ? renameText(workDescriptions[owner.id] ?? '') : '')
+}
+
+/** 地點的用途；兩間小屋寫上這場遊戲住在那裡的人。 */
+export function placeUseOf(sceneId: string): string | undefined {
+  const use = placeUses[sceneId]
+  if (sceneId === 'home-hill' || sceneId === 'home-river') {
+    const names = castDefinitions().filter(({ homeSceneId, id }) => homeSceneId === sceneId && !newcomerDefinitions.some((newcomer) => newcomer.id === id)).map(({ name }) => name)
+    return `${use.split('，')[0]}，${names.join('、')}的家`
+  }
+  return use && renameText(use)
 }
 
 export const workDescriptions: Record<string, string> = {

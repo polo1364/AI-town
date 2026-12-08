@@ -122,13 +122,19 @@ const RoomWalls = memo(function RoomWalls({ width, height, wainscot }: { width: 
   </>
 })
 
+/** 地圖上牌子的字：螢幕上約 10 像素，放大地圖時不會跟著變大。 */
+const signFont = (scale: number) => Math.max(10, 10 / scale)
+
+/** 建築的名牌：小小的圓角牌子，寬度剛好包住名字，貼在屋頂上方，不擋住旁邊的樹和路。 */
 function BuildingLabel({ object, scale }: { object: MapObject; scale: number }) {
-  const fontSize = Math.max(12, 11 / scale)
-  const width = Math.max(112, (object.name.length + 1.5) * fontSize)
-  const height = fontSize + 10 / scale
+  const fontSize = signFont(scale)
+  const padding = fontSize * 0.55
+  const width = [...object.name].length * fontSize + padding * 2
+  const height = fontSize * 1.5
   const visual = objectVisualBounds(getAsset(object.assetId), object.rotation)
   const x = object.position.x * 12 - width / 2
-  const y = (object.position.y + visual.y) * 12 + (buildingTopPadding[object.assetId] ?? 0) - height - 3 / scale
+  // 貼著地圖最上緣的大樓：牌子往下壓在屋頂上，不要超出地圖看不到。
+  const y = Math.max(2 / scale, (object.position.y + visual.y) * 12 + (buildingTopPadding[object.assetId] ?? 0) - height - 1 / scale)
   // 名牌在每格重畫的環境動畫層上；陰影模糊很耗時，所以快取成一張小圖。
   const groupRef = useRef<Konva.Group>(null)
   useEffect(() => {
@@ -138,17 +144,19 @@ function BuildingLabel({ object, scale }: { object: MapObject; scale: number }) 
     return () => { group.clearCache() }
   }, [scale, object.name, x, y])
   return <Group ref={groupRef} listening={false}>
-    <Rect x={x} y={y} width={width} height={height} fill="#fff8e4ed" stroke="#b19b6e" strokeWidth={0.7 / scale} shadowColor="#776543" shadowOpacity={0.12} shadowBlur={2 / scale} shadowOffsetY={1 / scale} />
-    <Text x={x} y={y + 5 / scale} width={width} align="center" text={object.name} fill="#73603e" fontSize={fontSize} fontFamily="Microsoft JhengHei" />
+    <Rect x={x} y={y} width={width} height={height} cornerRadius={height / 2} fill="#fff8e4e6" stroke="#b19b6e" strokeWidth={0.6 / scale} />
+    <Text x={x} y={y + (height - fontSize) / 2 + fontSize * 0.05} width={width} align="center" text={object.name} fill="#6b5838" fontSize={fontSize} fontStyle="bold" fontFamily="Microsoft JhengHei" />
   </Group>
 }
 
 /** 布告欄上方的小牌子，提醒可以點它貼公告。 */
 function boardLabelBox(object: MapObject, scale: number, count: number) {
-  const fontSize = Math.max(10, 9.5 / scale)
-  const text = count ? `布告欄 · ${count} 張紙條` : '布告欄 · 點我貼公告'
-  const width = (text.length + 1.2) * fontSize * 0.92
-  const height = fontSize + 8 / scale
+  const fontSize = signFont(scale) * 0.92
+  const text = count ? `布告欄 · ${count} 張` : '布告欄 · 貼公告'
+  // 中文字一個字寬，數字、空白和點大約半個字寬。
+  const units = [...text].reduce((sum, char) => sum + (/[\u3000-\u9fff]/.test(char) ? 1 : 0.55), 0)
+  const width = units * fontSize + fontSize * 1.1
+  const height = fontSize * 1.5
   const visual = visualPixels(object)
   return { text, fontSize, width, height, x: visual.x + visual.width / 2 - width / 2, y: visual.y - height - 2 / scale }
 }
@@ -164,7 +172,7 @@ function BoardLabel({ object, scale, count }: { object: MapObject; scale: number
   }, [scale, text, x, y])
   return <Group ref={groupRef} listening={false}>
     <Rect x={x} y={y} width={width} height={height} cornerRadius={height / 2} fill="#fff4d6ee" stroke="#c9a35f" strokeWidth={0.7 / scale} />
-    <Text x={x} y={y + 4 / scale} width={width} align="center" text={text} fill="#7a5a2c" fontSize={fontSize} fontFamily="Microsoft JhengHei" />
+    <Text x={x} y={y + (height - fontSize) / 2 + fontSize * 0.05} width={width} align="center" text={text} fill="#7a5a2c" fontSize={fontSize} fontFamily="Microsoft JhengHei" />
   </Group>
 }
 
@@ -284,6 +292,8 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
           <ResidentSprite resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} spots={poseSpots} />
           <OcclusionPatch residentId={resident.id} occluders={occluders} height={scene.kind === 'indoor' ? 72 : 36} />
         </Fragment>)}
+        {/* 對話泡泡層：在所有居民上面，泡泡不會被站在前面的人擋住（每位居民的泡泡由 ResidentSprite 放進來）。 */}
+        <Group name="speech-overlay" listening={false} />
         {/* 布告欄名牌永遠點得到：有居民站在布告欄前看公告時，點板子會點到居民。 */}
         {scene.kind === 'outdoor' && onOpenBoard && objects.filter(({ assetId }) => assetId === 'town-notice-board').map((object) => {
           const label = boardLabelBox(object, view.scale, board.length)

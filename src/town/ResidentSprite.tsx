@@ -1,6 +1,6 @@
 import Konva from 'konva'
 import { memo, useEffect, useMemo, useRef } from 'react'
-import { Circle, Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva'
+import { Circle, Group, Image as KonvaImage, Rect, Text } from 'react-konva'
 import { getTownSprite } from '../assets/manifest'
 import { useAssetImage } from '../canvas/assetImage'
 import type { WalkGrid } from '../preview/navigation'
@@ -44,10 +44,10 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   const coverRef = useRef<Konva.Image>(null)
   const shadowRef = useRef<Konva.Circle>(null)
   const sleepRef = useRef<Konva.Text>(null)
-  const bubbleRef = useRef<Konva.Group>(null)
-  const bubbleBoxRef = useRef<Konva.Rect>(null)
-  const bubbleTailRef = useRef<Konva.Line>(null)
-  const bubbleTextRef = useRef<Konva.Text>(null)
+  const bubbleRef = useRef<Konva.Group | null>(null)
+  const bubbleBoxRef = useRef<Konva.Rect | null>(null)
+  const bubbleTailRef = useRef<Konva.Line | null>(null)
+  const bubbleTextRef = useRef<Konva.Text | null>(null)
   const poseRef = useRef<ResidentPose | null>(poseCache.get(resident.id) ?? null)
   const crowdRef = useRef(0)
   const slidRef = useRef(false)
@@ -76,6 +76,25 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   useEffect(() => {
     const group = groupRef.current
     if (!group) return
+    // 對話泡泡不放在居民自己身上，而是放在所有居民上面的「泡泡層」：站在前面的人不會把別人的話擋住。
+    // 泡泡每一格跟著居民的位置走。
+    const overlay = group.getLayer()?.findOne<Konva.Group>('.speech-overlay')
+    const bubble = new Konva.Group({ visible: false, listening: false, name: 'resident-speech' })
+    const bubbleTail = new Konva.Line({ closed: true, fill: '#fffdf4', stroke: '#b9a678', strokeWidth: 1 / scale, lineJoin: 'round' })
+    const bubbleBox = new Konva.Rect({ fill: '#fffdf4', stroke: '#b9a678', strokeWidth: 1 / scale, cornerRadius: bubbleFontSize * 0.7, shadowColor: '#5e4b2c', shadowOpacity: 0.18, shadowBlur: 4 / scale, shadowOffsetY: 1.5 / scale, shadowForStrokeEnabled: false })
+    const bubbleText = new Konva.Text({ fontSize: bubbleFontSize, lineHeight: 1.25, fontFamily: 'Microsoft JhengHei', fill: '#5c4a2c' })
+    bubble.add(bubbleTail, bubbleBox, bubbleText)
+    ;(overlay ?? group).add(bubble)
+    bubbleRef.current = bubble
+    bubbleTailRef.current = bubbleTail
+    bubbleBoxRef.current = bubbleBox
+    bubbleTextRef.current = bubbleText
+    const followBubble = () => {
+      if (!overlay) return
+      const shown = Boolean(bubble.getAttr('speechText')) && bubble.getAttr('speechText') !== '__reset__' && group.isVisible()
+      if (bubble.visible() !== shown) bubble.visible(shown)
+      if (shown && (bubble.x() !== group.x() || bubble.y() !== group.y())) bubble.position(group.position())
+    }
     const paint = () => {
       const currentResident = motionSnapshot.current.residents.get(resident.id) ?? resident
       const currentClock = motionSnapshot.current.clock
@@ -241,13 +260,22 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     bubbleRef.current?.setAttr('speechText', '__reset__')
     // 圖片或尺寸換了：動作姿勢也要重擺一次。
     group.setAttr('poseKey', null)
-    paint()
+    const step = () => {
+      const changed = paint()
+      followBubble()
+      return changed
+    }
+    step()
     // Only these six small sprites update each display frame. The map and React
     // tree retain the normal simulation sampling rate, with no per-frame state.
-    const animation = new Konva.Animation(paint, group.getLayer())
+    const animation = new Konva.Animation(step, group.getLayer())
     animation.start()
-    return () => { animation.stop() }
-  }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift])
+    return () => {
+      animation.stop()
+      bubble.destroy()
+      if (bubbleRef.current === bubble) bubbleRef.current = bubbleTailRef.current = bubbleBoxRef.current = bubbleTextRef.current = null
+    }
+  }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift, scale])
 
   const hit = Math.max(width, 44 / scale)
   const color = residentColor(resident.id)
@@ -259,11 +287,6 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     {image && <KonvaImage ref={spriteRef} x={-width / 2} y={-height} width={width} height={height} image={image} crop={initialCrop} listening={false} />}
     {bedImage && <KonvaImage ref={coverRef} image={bedImage} visible={false} listening={false} name="resident-bed-cover" />}
     <Text ref={sleepRef} visible={false} text="z Z" fill="#6f7fa8" fontStyle="bold" fontFamily="Microsoft JhengHei" listening={false} name="resident-zzz" />
-    <Group ref={bubbleRef} visible={false} listening={false} name="resident-speech">
-      <Line ref={bubbleTailRef} closed fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} lineJoin="round" />
-      <Rect ref={bubbleBoxRef} fill="#fffdf4" stroke="#b9a678" strokeWidth={1 / scale} cornerRadius={bubbleFontSize * 0.7} shadowColor="#5e4b2c" shadowOpacity={0.18} shadowBlur={4 / scale} shadowOffsetY={1.5 / scale} shadowForStrokeEnabled={false} />
-      <Text ref={bubbleTextRef} fontSize={bubbleFontSize} lineHeight={1.25} fontFamily="Microsoft JhengHei" fill="#5c4a2c" />
-    </Group>
     {selected && <Group y={tagTop} listening={false} name="resident-name-tag">
       <Rect x={-tagWidth / 2} width={tagWidth} height={tagHeight} cornerRadius={tagHeight / 2} fill="#fffaf0" stroke={color} strokeWidth={1.5 / scale}
         shadowColor="#4b3a1f" shadowOpacity={0.22} shadowBlur={3 / scale} shadowOffsetY={1 / scale} shadowForStrokeEnabled={false} />

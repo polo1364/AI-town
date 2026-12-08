@@ -158,7 +158,7 @@ function interior(sceneId: string, name: string): MapScene {
   } else if (sceneId === 'home-hill') {
     add('bed', 'town-bed', '靠牆拼布床', 0, 3, '休息', { x: 6, y: 8 }, 'left')
     add('kitchen', 'town-kitchen', '沿牆流理台', 17, 3, '準備晚餐', { x: 15, y: 8 }, 'right')
-    add('easel', 'town-easel', '小沐的畫架', 0, 9, '作畫', { x: 5, y: 14 }, 'left')
+    add('easel', 'town-easel', '廣場的畫架', 0, 9, '作畫', { x: 5, y: 14 }, 'left')
     add('sofa', 'town-couch', '面向餐桌的沙發', 7, 5, '休息', { x: 14, y: 7 }, 'left')
     add('dining', 'town-dining-table', '餐桌', 6, 9, '用餐', { x: 13, y: 11 }, 'left')
     add('chair', 'town-cafe-chair', '餐椅', 6, 14)

@@ -6,7 +6,7 @@
  * - 開場時由鎮長貼成第一張公告；
  * - 給每位居民一個跟主題有關的小目標。
  */
-import type { ResidentRole } from './residents'
+import { castVersion, renameText, type ResidentRole } from './residents'
 
 export interface ThemeChoice {
   /** 預設主題的 id，或 CUSTOM_THEME_ID（用 text）。 */
@@ -225,7 +225,11 @@ export function townThemeFor(choice: ThemeChoice | null | undefined, residents: 
   if (preset) {
     let next = 0
     const goals = Object.fromEntries(residents.map(({ id, role }) => [id, preset.roles[role] ?? preset.generic[next++ % preset.generic.length]]))
-    return { id: preset.id, name: preset.name, emoji: preset.emoji, prompt: preset.prompt, notice: preset.notice, goals }
+    // 主題裡寫死的名字換成這場遊戲做那個職業的人。
+    return {
+      id: preset.id, name: renameText(preset.name), emoji: preset.emoji, prompt: renameText(preset.prompt), notice: renameText(preset.notice),
+      goals: Object.fromEntries(Object.entries(goals).map(([id, goal]) => [id, renameText(goal)])),
+    }
   }
   const text = cleanThemeText(choice.text ?? '')
   return {
@@ -464,7 +468,21 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
 }
 
-export const themeRules = (theme: Pick<TownTheme, 'id'> | undefined): ThemeRules | undefined => theme ? THEME_RULES[theme.id] : undefined
+const renamedRules = new Map<string, { version: number; rules: ThemeRules }>()
+/** 主題的規則；聊天話題和內心話裡寫死的名字換成這場遊戲做那個職業的人。 */
+export function themeRules(theme: Pick<TownTheme, 'id'> | undefined): ThemeRules | undefined {
+  const rules = theme ? THEME_RULES[theme.id] : undefined
+  if (!theme || !rules) return rules
+  const cached = renamedRules.get(theme.id)
+  if (cached?.version === castVersion()) return cached.rules
+  const next: ThemeRules = {
+    ...rules,
+    ...(rules.topics ? { topics: rules.topics.map(({ label, lines }) => ({ label: renameText(label), lines: [renameText(lines[0]), renameText(lines[1])] as const })) } : {}),
+    ...(rules.thoughts ? { thoughts: rules.thoughts.map(renameText) } : {}),
+  }
+  renamedRules.set(theme.id, { version: castVersion(), rules: next })
+  return next
+}
 
 /** 沒有 AI 時，內心話會想到的主題句；自己寫的主題用通用的說法。 */
 export function themeThoughtsFor(theme: Pick<TownTheme, 'id' | 'name'> | undefined): readonly string[] {

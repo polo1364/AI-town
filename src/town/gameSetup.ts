@@ -1,7 +1,10 @@
 import { isPersonalityId, ORIGINAL_PERSONALITY_ID, uniquePersonalities } from '../simulation/personalities'
 import { isAiProvider, type AiProvider } from '../../server/aiPricing.ts'
 import { GAME_LENGTHS } from '../simulation/endings'
-import { newcomerDefinitions, residentDefinitions, serviceDefinitions } from '../simulation/residents'
+import {
+  cleanCast, FIXED_ROLES, MAYOR_ID, newcomerDefinitions, OCCUPATION_ROLES, originalOf, residentDefinitions, serviceDefinitions,
+  type Cast, type ResidentRole,
+} from '../simulation/residents'
 import { CUSTOM_THEME_ID, cleanThemeText, isThemeChoice, type ThemeChoice } from '../simulation/themes'
 
 /** 新遊戲的設定：每位居民的性格與要玩幾天。存在瀏覽器裡，重新整理後沿用。 */
@@ -13,6 +16,68 @@ export interface GameSetup {
   ais: Record<string, AiProvider>
   /** 這場的主題；null 是平常的日子。 */
   theme: ThemeChoice | null
+  /** 每個人改的名字和職業（沒改就沒有）。 */
+  cast: Cast
+}
+
+/** 隨機取名用的暱稱（不含原本居民的名字，免得兩個人撞名）。 */
+export const NAME_POOL = [
+  '小涵', '小芸', '阿凱', '阿翔', '小柔', '阿福', '小晴', '阿哲', '小萱', '阿杰', '小瑜', '阿豪', '小雯', '阿德', '小婷', '阿宏',
+  '小慧', '阿明', '小玉', '阿華', '小蓉', '阿誠', '小筑', '阿光', '小真', '阿彬', '小薰', '阿輝', '小魚', '阿土', '小蘋', '阿松',
+  '小橘', '阿山', '小妍', '阿達', '小柚', '阿吉', '小蝶', '阿全', '小蓮', '阿峰', '小可', '阿威', '小桃', '阿源', '小鈴', '阿寶',
+] as const
+const MAYOR_SURNAMES = ['林', '陳', '王', '張', '李', '黃', '吳', '劉', '蔡', '楊', '許', '鄭', '謝', '郭', '洪'] as const
+/** 鎮上一定要有人顧的店：隨機分配時，這幾種職業一定給一開始就住在鎮上的人。 */
+const ESSENTIAL_ROLES: readonly ResidentRole[] = ['coffee', 'florist', 'market', 'librarian']
+
+const pickFrom = <T,>(items: readonly T[], random: () => number) => items[Math.floor(random() * items.length) % items.length]
+function shuffle<T>(items: readonly T[], random: () => number): T[] {
+  const result = [...items]
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(random() * (index + 1)) % (index + 1)
+    ;[result[index], result[swap]] = [result[swap], result[index]]
+  }
+  return result
+}
+const canChangeJob = (id: string) => { const role = originalOf(id)?.role; return role !== undefined && !FIXED_ROLES.includes(role) }
+
+/** 這個人在這份設定裡叫什麼、做什麼。 */
+export const castNameIn = (cast: Cast, id: string) => cast[id]?.name?.trim() || (originalOf(id)?.name ?? '')
+export const castRoleIn = (cast: Cast, id: string): ResidentRole | undefined => cast[id]?.role ?? originalOf(id)?.role
+
+/**
+ * 全部隨機：每個人一個不重複的新名字；鎮長是「某鎮長」。
+ * 鎮長、警察、消防員的職業不變；其他人各拿一種不重複的職業，咖啡館、花店、雜貨鋪、書屋一定有一開始就在鎮上的人顧。
+ */
+export function randomCast(random: () => number = Math.random, ids: readonly string[] = SETUP_RESIDENT_IDS): Cast {
+  const names = shuffle(NAME_POOL, random)
+  const cast: Cast = {}
+  for (const id of ids) cast[id] = { name: id === MAYOR_ID ? `${pickFrom(MAYOR_SURNAMES, random)}鎮長` : names.pop() }
+  const flexible = ids.filter(canChangeJob)
+  const locals = shuffle(flexible.filter((id) => residentDefinitions.some((definition) => definition.id === id)), random)
+  const others = shuffle(flexible.filter((id) => !locals.includes(id)), random)
+  const roles = shuffle(OCCUPATION_ROLES.filter((role) => !ESSENTIAL_ROLES.includes(role)), random)
+  ESSENTIAL_ROLES.forEach((role, index) => { if (locals[index]) cast[locals[index]].role = role })
+  for (const id of [...locals.slice(ESSENTIAL_ROLES.length), ...others]) cast[id].role = roles.pop() ?? originalOf(id)!.role
+  return cast
+}
+
+/** 單獨重抽一個人：換一個沒人用的名字；能換職業的話，挑一種現在沒人做的職業。 */
+export function rerollCast(cast: Cast, id: string, random: () => number = Math.random): Cast {
+  const others = SETUP_RESIDENT_IDS.filter((other) => other !== id)
+  const usedNames = new Set(others.map((other) => castNameIn(cast, other)))
+  const usedRoles = new Set(others.map((other) => castRoleIn(cast, other)))
+  const name = id === MAYOR_ID ? `${pickFrom(MAYOR_SURNAMES, random)}鎮長` : pickFrom(NAME_POOL.filter((option) => !usedNames.has(option) && option !== castNameIn(cast, id)), random)
+  const freeRoles = OCCUPATION_ROLES.filter((role) => !usedRoles.has(role) && role !== castRoleIn(cast, id))
+  const role = canChangeJob(id) && freeRoles.length ? pickFrom(freeRoles, random) : cast[id]?.role
+  return { ...cast, [id]: { ...(name ? { name } : { name: cast[id]?.name }), ...(role ? { role } : {}) } }
+}
+
+/** 名字重複的人（開始遊戲前要改掉）。 */
+export function duplicateNames(cast: Cast): string[] {
+  const seen = new Map<string, number>()
+  for (const id of SETUP_RESIDENT_IDS) { const name = castNameIn(cast, id).trim(); if (name) seen.set(name, (seen.get(name) ?? 0) + 1) }
+  return [...seen].filter(([, count]) => count > 1).map(([name]) => name)
 }
 
 const STORAGE_KEY = 'town-setup:v1'
@@ -42,6 +107,7 @@ export const defaultSetup = (): GameSetup => ({
   gameDays: DEFAULT_GAME_DAYS,
   ais: alternateAis(),
   theme: null,
+  cast: {},
 })
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
@@ -62,6 +128,7 @@ export function loadSetup(storage: Storage | null = defaultStorage()): GameSetup
       const ai = saved.ais?.[id]
       if (isAiProvider(ai)) setup.ais[id] = ai
     }
+    setup.cast = cleanCast(saved.cast)
     if (isThemeChoice(saved.theme)) setup.theme = saved.theme.id === CUSTOM_THEME_ID ? { id: CUSTOM_THEME_ID, text: cleanThemeText(saved.theme.text ?? '') } : { id: saved.theme.id }
     if (saved.gameDays === null || (GAME_LENGTHS as readonly number[]).includes(saved.gameDays as number)) setup.gameDays = saved.gameDays ?? null
   } catch { /* 讀不到就用預設 */ }
