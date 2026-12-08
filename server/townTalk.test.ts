@@ -6,7 +6,7 @@ import { buildTalkPrompt, createTalkMiddleware, createTalkService, normalizeLine
 
 const request: TalkRequest = {
   speakers: [
-    { id: 'lin', name: '小琳', persona: '咖啡館店長' },
+    { id: 'lin', name: '小霖', persona: '咖啡館店長' },
     { id: 'chen', name: '阿辰', persona: '雜貨鋪老闆' },
   ],
   place: '溪畔小屋', time: '18:30', topic: '一起準備晚餐',
@@ -21,7 +21,7 @@ const reply = (lines: { speaker: 'A' | 'B'; text: string }[], stop_reason = 'end
 describe('town talk endpoint', () => {
   it('builds a prompt with both residents, the place, friendship and recent events', () => {
     const prompt = buildTalkPrompt(request)
-    expect(prompt).toContain('A：小琳（咖啡館店長）')
+    expect(prompt).toContain('A：小霖（咖啡館店長）')
     expect(prompt).toContain('B：阿辰（雜貨鋪老闆）')
     expect(prompt).toContain('溪畔小屋')
     expect(prompt).toContain('熟識（52/100）')

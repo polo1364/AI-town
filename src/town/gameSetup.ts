@@ -2,7 +2,7 @@ import { isPersonalityId, ORIGINAL_PERSONALITY_ID, uniquePersonalities } from '.
 import { isAiProvider, type AiProvider } from '../../server/aiPricing.ts'
 import { GAME_LENGTHS } from '../simulation/endings'
 import {
-  cleanCast, FIXED_ROLES, MAYOR_ID, newcomerDefinitions, OCCUPATION_ROLES, originalOf, residentDefinitions, serviceDefinitions,
+  cleanCast, FIXED_ROLES, genderOf, MAYOR_ID, newcomerDefinitions, OCCUPATION_ROLES, originalOf, residentDefinitions, serviceDefinitions,
   type Cast, type ResidentRole,
 } from '../simulation/residents'
 import { CUSTOM_THEME_ID, cleanThemeText, isThemeChoice, type ThemeChoice } from '../simulation/themes'
@@ -20,12 +20,18 @@ export interface GameSetup {
   cast: Cast
 }
 
-/** 隨機取名用的暱稱（不含原本居民的名字，免得兩個人撞名）。 */
-export const NAME_POOL = [
-  '小涵', '小芸', '阿凱', '阿翔', '小柔', '阿福', '小晴', '阿哲', '小萱', '阿杰', '小瑜', '阿豪', '小雯', '阿德', '小婷', '阿宏',
-  '小慧', '阿明', '小玉', '阿華', '小蓉', '阿誠', '小筑', '阿光', '小真', '阿彬', '小薰', '阿輝', '小魚', '阿土', '小蘋', '阿松',
-  '小橘', '阿山', '小妍', '阿達', '小柚', '阿吉', '小蝶', '阿全', '小蓮', '阿峰', '小可', '阿威', '小桃', '阿源', '小鈴', '阿寶',
+/** 隨機取名用的暱稱，分男生和女生（不含原本居民的名字，免得兩個人撞名）。 */
+export const FEMALE_NAMES = [
+  '小涵', '小芸', '小柔', '小晴', '小萱', '小瑜', '小雯', '小婷', '小慧', '小玉', '小蓉', '小筑', '小真', '小薰',
+  '小蘋', '小妍', '小蝶', '小蓮', '小桃', '小鈴', '美玲', '雅婷', '怡君', '佳慧',
 ] as const
+export const MALE_NAMES = [
+  '阿凱', '阿翔', '阿福', '阿哲', '阿杰', '阿豪', '阿德', '阿宏', '阿明', '阿華', '阿誠', '阿光', '阿彬', '阿輝',
+  '阿土', '阿松', '阿山', '阿達', '阿吉', '阿全', '阿峰', '阿威', '阿源', '阿寶',
+] as const
+export const NAME_POOL: readonly string[] = [...FEMALE_NAMES, ...MALE_NAMES]
+/** 這個角色可以抽的名字：看角色圖的性別。 */
+export const namesFor = (id: string): readonly string[] => genderOf(id) === 'female' ? FEMALE_NAMES : MALE_NAMES
 const MAYOR_SURNAMES = ['林', '陳', '王', '張', '李', '黃', '吳', '劉', '蔡', '楊', '許', '鄭', '謝', '郭', '洪'] as const
 /** 鎮上一定要有人顧的店：隨機分配時，這幾種職業一定給一開始就住在鎮上的人。 */
 const ESSENTIAL_ROLES: readonly ResidentRole[] = ['coffee', 'florist', 'market', 'librarian']
@@ -50,9 +56,9 @@ export const castRoleIn = (cast: Cast, id: string): ResidentRole | undefined => 
  * 鎮長、警察、消防員的職業不變；其他人各拿一種不重複的職業，咖啡館、花店、雜貨鋪、書屋一定有一開始就在鎮上的人顧。
  */
 export function randomCast(random: () => number = Math.random, ids: readonly string[] = SETUP_RESIDENT_IDS): Cast {
-  const names = shuffle(NAME_POOL, random)
+  const names = { female: shuffle(FEMALE_NAMES, random), male: shuffle(MALE_NAMES, random) }
   const cast: Cast = {}
-  for (const id of ids) cast[id] = { name: id === MAYOR_ID ? `${pickFrom(MAYOR_SURNAMES, random)}鎮長` : names.pop() }
+  for (const id of ids) cast[id] = { name: id === MAYOR_ID ? `${pickFrom(MAYOR_SURNAMES, random)}鎮長` : names[genderOf(id) ?? 'male'].pop() }
   const flexible = ids.filter(canChangeJob)
   const locals = shuffle(flexible.filter((id) => residentDefinitions.some((definition) => definition.id === id)), random)
   const others = shuffle(flexible.filter((id) => !locals.includes(id)), random)
@@ -67,7 +73,7 @@ export function rerollCast(cast: Cast, id: string, random: () => number = Math.r
   const others = SETUP_RESIDENT_IDS.filter((other) => other !== id)
   const usedNames = new Set(others.map((other) => castNameIn(cast, other)))
   const usedRoles = new Set(others.map((other) => castRoleIn(cast, other)))
-  const name = id === MAYOR_ID ? `${pickFrom(MAYOR_SURNAMES, random)}鎮長` : pickFrom(NAME_POOL.filter((option) => !usedNames.has(option) && option !== castNameIn(cast, id)), random)
+  const name = id === MAYOR_ID ? `${pickFrom(MAYOR_SURNAMES, random)}鎮長` : pickFrom(namesFor(id).filter((option) => !usedNames.has(option) && option !== castNameIn(cast, id)), random)
   const freeRoles = OCCUPATION_ROLES.filter((role) => !usedRoles.has(role) && role !== castRoleIn(cast, id))
   const role = canChangeJob(id) && freeRoles.length ? pickFrom(freeRoles, random) : cast[id]?.role
   return { ...cast, [id]: { ...(name ? { name } : { name: cast[id]?.name }), ...(role ? { role } : {}) } }

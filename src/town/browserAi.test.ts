@@ -8,7 +8,7 @@ const memory = () => {
   return { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value) }, items }
 }
 const talk = {
-  speakers: [{ id: 'lin', name: '小琳', persona: '咖啡館店長' }, { id: 'chen', name: '阿辰', persona: '雜貨鋪老闆' }],
+  speakers: [{ id: 'lin', name: '小霖', persona: '咖啡館店長' }, { id: 'chen', name: '阿辰', persona: '雜貨鋪老闆' }],
   place: '廣場', time: '10:00', topic: '天氣', friendship: { value: 40, label: '認識' }, recent: [], example: ['早安', '早安呀'],
 }
 

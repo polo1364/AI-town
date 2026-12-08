@@ -63,7 +63,7 @@ const dailyLives: Record<string, string> = {
 /** 給鎮長的指令範例，點一下就填進去。 */
 const orderExamples = () => {
   const name = (id: string, fallback: string) => definitionOf(id)?.name ?? fallback
-  return ['去咖啡館看看', `${name('lin', '小琳')}去書屋看書`, '大家到噴泉集合', `跟${name('chen', '阿辰')}說番茄很好吃`, '下午三點廣場有市集', '徵求新鄰居']
+  return ['去咖啡館看看', `${name('lin', '小霖')}去書屋看書`, '大家到噴泉集合', `跟${name('chen', '阿辰')}說番茄很好吃`, '下午三點廣場有市集', '徵求新鄰居']
 }
 /** 居民簿上的「平常的一天」：開新遊戲換了職業的人，照新職業的工作描述。 */
 const dailyLifeOf = (id: string) => definitionOf(id)?.role !== originalOf(id)?.role ? `${workOf(id)}。` : dailyLives[id]

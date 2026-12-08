@@ -93,7 +93,7 @@ describe('AI settings (top-right panel)', () => {
     const parse = vi.fn(async () => ({ stop_reason: 'end_turn', parsed_output: { lines: [{ speaker: 'A', text: '今天天氣真好呢！' }, { speaker: 'B', text: '對呀，一起去散步吧！' }] }, usage: { input_tokens: 1000, output_tokens: 400 } }))
     const service = createTalkService({ enabled: true, parse, store: settings.store })
     const talk: TalkRequest = {
-      speakers: [{ id: 'lin', name: '小琳', persona: '咖啡館店長' }, { id: 'chen', name: '阿辰', persona: '雜貨鋪老闆' }],
+      speakers: [{ id: 'lin', name: '小霖', persona: '咖啡館店長' }, { id: 'chen', name: '阿辰', persona: '雜貨鋪老闆' }],
       place: '廣場', time: '10:00', topic: '天氣', friendship: { value: 40, label: '認識' }, recent: [], example: ['早安', '早安呀'],
     }
     expect((await service.talk(talk)).ok).toBe(true)

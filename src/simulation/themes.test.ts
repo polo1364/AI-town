@@ -80,20 +80,20 @@ describe('這場的主題', () => {
   it('排行程、內心話、聊天、睡前回想的提示都有主題', () => {
     const theme = '週末要在噴泉廣場辦一場小鎮祭典。'
     const plan: PlanRequest = {
-      resident: { id: 'lin', name: '小琳', persona: '咖啡館店長', work: '' },
+      resident: { id: 'lin', name: '小霖', persona: '咖啡館店長', work: '' },
       places: [{ id: 'cafe-interior', name: '咖啡館', use: '喝咖啡' }, { id: 'town-square', name: '街上', use: '散步' }],
       others: [], lifeDay: 1, forToday: true, time: '08:00', reflections: [], goals: [], memories: [], usual: [], theme,
     }
     expect(buildPlanPrompt(plan)).toContain(`小鎮這陣子的大事：${theme}`)
     expect(buildPlanPrompt({ ...plan, theme: undefined })).not.toContain('小鎮這陣子的大事')
     const think: ThinkRequest = {
-      resident: { id: 'lin', name: '小琳', persona: '咖啡館店長' }, others: [], lifeDay: 1, time: '08:00', doing: '', next: '',
+      resident: { id: 'lin', name: '小霖', persona: '咖啡館店長' }, others: [], lifeDay: 1, time: '08:00', doing: '', next: '',
       triggers: [], nearby: [], recentThoughts: [], news: [], goals: [], reflections: [], memories: [], theme,
     }
     expect(buildThinkPrompt(think)).toContain(`小鎮這陣子的大事：${theme}`)
     expect(buildReflectPrompt({ resident: think.resident, lifeDay: 1, memories: ['08:00 開店'], previous: [], goals: [], theme })).toContain(`小鎮這陣子的大事：${theme}`)
     const talk: TalkRequest = {
-      speakers: [{ id: 'lin', name: '小琳', persona: '咖啡館店長' }, { id: 'chen', name: '阿辰', persona: '雜貨鋪老闆' }],
+      speakers: [{ id: 'lin', name: '小霖', persona: '咖啡館店長' }, { id: 'chen', name: '阿辰', persona: '雜貨鋪老闆' }],
       place: '咖啡館', time: '10:00', topic: '閒聊', friendship: { value: 40, label: '熟識' }, recent: [], example: ['你好', '你好'], theme,
     }
     expect(talkRequestSchema.safeParse(talk).success).toBe(true)

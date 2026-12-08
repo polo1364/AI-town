@@ -13,15 +13,15 @@ const texts = (context: ThoughtContext) => thoughtCandidates(context).map(({ tex
 
 describe('內心話', () => {
   it('剛經歷的事最容易浮上心頭', () => {
-    const candidates = thoughtCandidates({ ...base, experiences: [{ seq: 9, kind: 'chat', with: '小琳', topic: '聊散步路線', closeness: 30 }] })
+    const candidates = thoughtCandidates({ ...base, experiences: [{ seq: 9, kind: 'chat', with: '小霖', topic: '聊散步路線', closeness: 30 }] })
     const top = [...candidates].sort((left, right) => right.weight - left.weight)[0]
-    expect(top.text).toContain('小琳')
+    expect(top.text).toContain('小霖')
     expect(top.seq).toBe(9)
     expect(candidates.some(({ text }) => text.includes('聊散步路線'))).toBe(true)
   })
 
   it('同一件事，性格不同想的也不同', () => {
-    const chat = { seq: 1, kind: 'chat', with: '小琳', topic: '聊散步路線', closeness: 30 } as const
+    const chat = { seq: 1, kind: 'chat', with: '小霖', topic: '聊散步路線', closeness: 30 } as const
     const outgoing = texts({ ...base, traits: { ...NEUTRAL_TRAITS, social: 2 }, experiences: [chat] })
     const shy = texts({ ...base, traits: { ...NEUTRAL_TRAITS, social: -2 }, experiences: [chat] })
     expect(outgoing.some((text) => text.includes('還想再多聊'))).toBe(true)
@@ -32,18 +32,18 @@ describe('內心話', () => {
   })
 
   it('會想起聊天時聽到的那句話', () => {
-    const all = texts({ ...base, experiences: [{ seq: 3, kind: 'chat', with: '小琳', topic: '聊散步路線', closeness: 40, said: '沿著溪邊走到橋那裡最舒服。', mine: false }] })
-    expect(all).toContain('小琳說『沿著溪邊走到橋那裡最舒服』……還在腦子裡轉。')
+    const all = texts({ ...base, experiences: [{ seq: 3, kind: 'chat', with: '小霖', topic: '聊散步路線', closeness: 40, said: '沿著溪邊走到橋那裡最舒服。', mine: false }] })
+    expect(all).toContain('小霖說『沿著溪邊走到橋那裡最舒服』……還在腦子裡轉。')
   })
 
   it('同一種句型換了名字，短時間內也不再用', () => {
-    const first = pickThought({ ...base, own: [], friend: '小琳' }, [], 0)!
+    const first = pickThought({ ...base, own: [], friend: '小霖' }, [], 0)!
     const again = pickThought({ ...base, own: [], friend: '阿辰' }, [first.text], 0, [first.key])!
     expect(again.key).not.toBe(first.key)
   })
 
   it('跑很久也盡量不重複：同樣的情況連想幾十次，句子都不一樣', () => {
-    const context = { ...base, traits: { ...NEUTRAL_TRAITS, social: 2, warmth: 2, energy: 1 }, own: ['口頭禪一', '口頭禪二', '口頭禪三'], friend: '小琳', nextPlace: '咖啡館', outdoors: true }
+    const context = { ...base, traits: { ...NEUTRAL_TRAITS, social: 2, warmth: 2, energy: 1 }, own: ['口頭禪一', '口頭禪二', '口頭禪三'], friend: '小霖', nextPlace: '咖啡館', outdoors: true }
     const pool = new Set(texts(context)).size
     let recent: string[] = []
     let keys: string[] = []
@@ -64,7 +64,7 @@ describe('內心話', () => {
   })
 
   it('最近想過的不會馬上再想一次；全都想過了就從頭再來', () => {
-    const context = { ...base, friend: '小琳', news: '今天休市', nextPlace: '咖啡館', nearby: [{ name: '小夏', friendship: 20 }] }
+    const context = { ...base, friend: '小霖', news: '今天休市', nextPlace: '咖啡館', nearby: [{ name: '小夏', friendship: 20 }] }
     let recent: string[] = []
     for (let roll = 0; roll < 8; roll += 1) {
       const thought = pickThought(context, recent, roll * 7)!.text

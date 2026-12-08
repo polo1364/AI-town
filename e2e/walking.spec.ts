@@ -83,7 +83,7 @@ for (const [name, width, height, dpr] of [['desktop', 1440, 900, 1], ['mobile', 
 test('4× travel enters a room and settles into a stable facing pose', async ({ page }) => {
   const errors = captureUnhandledErrors(page)
   await openTown(page)
-  await page.getByRole('button', { name: '觀看小琳', exact: true }).click()
+  await page.getByRole('button', { name: '觀看小霖', exact: true }).click()
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   const lin = page.locator('.town-notebook [data-resident-id="lin"]')

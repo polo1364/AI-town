@@ -85,7 +85,7 @@ export const placeUses: Record<string, string> = {
   'florist-interior': '看花、買花、聞花香',
   'town-square': '街道和廣場，散步、在噴泉邊休息、寫生',
   'home-hill': '山坡小屋，阿雨、小安、小沐的家',
-  'home-river': '溪畔小屋，小琳、阿辰、小夏的家',
+  'home-river': '溪畔小屋，小霖、阿辰、小夏的家',
   'home-pine': '河對岸的松林小屋，給新搬來的人住的三人木屋',
   'apartment-lobby': '晨光大樓（五層樓電梯大樓）一樓大廳，有住戶信箱和管理員櫃台',
   'police-station': '鏡湖東岸的警察局，阿正值勤和住的地方，有失物招領',

@@ -6,6 +6,7 @@ import { useAssetImage } from '../canvas/assetImage'
 import type { WalkGrid } from '../preview/navigation'
 import { activeSpeech } from '../simulation/interactions'
 import { aiDialogue } from './aiDialogue'
+import { liftBubble } from './bubbleLayout'
 import { residentColor, roleLabels } from './residentLabels'
 import { actionPoseFor, BED_COVER_FROM, POSE_CELL, POSE_CELL_SIZE, POSE_PIVOT, poseAtlasOf, poseSpotKey, SIT_BACK_CUT, type ActionPose, type PoseSpot } from './actionPoses'
 import type { ResidentState } from '../simulation/townSimulation'
@@ -80,10 +81,13 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     // 泡泡每一格跟著居民的位置走。
     const overlay = group.getLayer()?.findOne<Konva.Group>('.speech-overlay')
     const bubble = new Konva.Group({ visible: false, listening: false, name: 'resident-speech' })
-    const bubbleTail = new Konva.Line({ closed: true, fill: '#fffdf4', stroke: '#b9a678', strokeWidth: 1 / scale, lineJoin: 'round' })
+    const bubbleTail = new Konva.Line({ name: 'bubble-tail', closed: true, fill: '#fffdf4', stroke: '#b9a678', strokeWidth: 1 / scale, lineJoin: 'round' })
     const bubbleBox = new Konva.Rect({ fill: '#fffdf4', stroke: '#b9a678', strokeWidth: 1 / scale, cornerRadius: bubbleFontSize * 0.7, shadowColor: '#5e4b2c', shadowOpacity: 0.18, shadowBlur: 4 / scale, shadowOffsetY: 1.5 / scale, shadowForStrokeEnabled: false })
     const bubbleText = new Konva.Text({ fontSize: bubbleFontSize, lineHeight: 1.25, fontFamily: 'Microsoft JhengHei', fill: '#5c4a2c' })
-    bubble.add(bubbleTail, bubbleBox, bubbleText)
+    // 框和字放在同一組：和別人的泡泡疊在一起時，整組往上移（見 BubbleLayer）。
+    const bubbleContent = new Konva.Group({ name: 'bubble-content' })
+    bubbleContent.add(bubbleBox, bubbleText)
+    bubble.add(bubbleTail, bubbleContent)
     ;(overlay ?? group).add(bubble)
     bubbleRef.current = bubble
     bubbleTailRef.current = bubbleTail
@@ -253,7 +257,9 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       box.setAttrs({ x: -boxWidth / 2, y: bottom - boxHeight, width: boxWidth, height: boxHeight })
       label.setAttrs({ x: -boxWidth / 2 + padding, y: bottom - boxHeight + padding * 0.8 })
       const tailSize = bubbleFontSize * 0.45
-      tail.points([-tailSize, bottom - tailSize, 0, bottom + tailSize, tailSize, bottom - tailSize])
+      // 記下泡泡的範圍，給泡泡層排開互相重疊的泡泡。
+      bubble.setAttrs({ bubbleWidth: boxWidth, bubbleHeight: boxHeight, bubbleBottom: bottom, tailSize, bubbleLift: -1 })
+      liftBubble(bubble, 0)
       return true
     }
     // 縮放或選取改變時重新排版泡泡。
@@ -308,3 +314,4 @@ export const ResidentSprite = memo(ResidentSpriteView, (previous, next) =>
   && previous.selected === next.selected
   && previous.scale === next.scale
   && previous.onSelect === next.onSelect)
+

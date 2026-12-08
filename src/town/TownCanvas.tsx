@@ -1,6 +1,6 @@
 import Konva from 'konva'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text } from 'react-konva'
+import { Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva'
 import { assets, getAsset, getAssetSource, hasTownSprite } from '../assets/manifest'
 import { useAssetImage } from '../canvas/assetImage'
 import { objectVisualBounds } from '../canvas/objectVisualBounds'
@@ -18,6 +18,7 @@ import { WeatherLayer, type WeatherSnapshot } from './WeatherLayer'
 import { SWAY_AMPLITUDE, swayingObjectIds } from './ambientMotion'
 import { poseSpotsOf } from './actionPoses'
 import { ResidentSprite } from './ResidentSprite'
+import { liftBubble, stackBubbles } from './bubbleLayout'
 import { OcclusionPatch } from './OcclusionPatch'
 import { occludersOf } from './occlusion'
 import type { ResidentMotionClock, ResidentPose } from './residentMotion'
@@ -293,7 +294,7 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
           <OcclusionPatch residentId={resident.id} occluders={occluders} height={scene.kind === 'indoor' ? 72 : 36} />
         </Fragment>)}
         {/* 對話泡泡層：在所有居民上面，泡泡不會被站在前面的人擋住（每位居民的泡泡由 ResidentSprite 放進來）。 */}
-        <Group name="speech-overlay" listening={false} />
+        <Group name="speech-overlay" listening={false}><BubbleLayout /></Group>
         {/* 布告欄名牌永遠點得到：有居民站在布告欄前看公告時，點板子會點到居民。 */}
         {scene.kind === 'outdoor' && onOpenBoard && objects.filter(({ assetId }) => assetId === 'town-notice-board').map((object) => {
           const label = boardLabelBox(object, view.scale, board.length)
@@ -310,4 +311,22 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
     {scene.kind === 'outdoor' && <div className="town-map-hint">點房屋進入 · 點居民觀看<span>拖曳移動地圖</span></div>}
     {children}
   </div>
+}
+
+/**
+ * 泡泡層的第一個東西：每次畫泡泡之前，先把互相重疊的泡泡往上排開（泡泡本身排在它後面，所以同一格就畫在新位置）。
+ */
+function BubbleLayout() {
+  return <Shape listening={false} name="bubble-layout" sceneFunc={(_context, shape) => {
+    const overlay = shape.getParent()
+    if (!overlay) return
+    const bubbles = overlay.getChildren((node) => node.name() === 'resident-speech' && node.isVisible() && node.getAttr('bubbleWidth') !== undefined) as Konva.Group[]
+    const slots = bubbles.map((bubble) => {
+      const width = bubble.getAttr('bubbleWidth') as number
+      const bottom = bubble.y() + (bubble.getAttr('bubbleBottom') as number)
+      return { id: String(bubble._id), left: bubble.x() - width / 2, right: bubble.x() + width / 2, top: bottom - (bubble.getAttr('bubbleHeight') as number), bottom }
+    })
+    const lifts = stackBubbles(slots, 3 / Math.max(0.01, overlay.getAbsoluteScale().x))
+    for (const bubble of bubbles) liftBubble(bubble, lifts.get(String(bubble._id)) ?? 0)
+  }} />
 }

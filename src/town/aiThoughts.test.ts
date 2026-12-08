@@ -29,9 +29,9 @@ describe('內心話交給 AI 寫（模擬端）', () => {
   it('AI 寫好就用 AI 的；沒寫好就用規則寫的那句', () => {
     const state = untilPending(fresh())
     const resident = pendingOf(state)!
-    const written = applyResidentThought(state, resident.id, '小琳剛才「那句話」\n是不是在暗示我什麼？')
-    expect(written.thought).toBe('小琳剛才 那句話 是不是在暗示我什麼？')
-    expect(thoughtsIn(written.state)[0].text).toBe(`${resident.name}心想：「小琳剛才 那句話 是不是在暗示我什麼？」`)
+    const written = applyResidentThought(state, resident.id, '小霖剛才「那句話」\n是不是在暗示我什麼？')
+    expect(written.thought).toBe('小霖剛才 那句話 是不是在暗示我什麼？')
+    expect(thoughtsIn(written.state)[0].text).toBe(`${resident.name}心想：「小霖剛才 那句話 是不是在暗示我什麼？」`)
     expect(written.state.residents.find(({ id }) => id === resident.id)!.pendingThought).toBeUndefined()
     const fallback = applyResidentThought(state, resident.id, null)
     expect(fallback.thought).toBe(resident.pendingThought!.text)
@@ -121,26 +121,26 @@ describe('內心話交給 AI 寫（居民的腦）', () => {
 
 describe('給 AI 的提示', () => {
   const request: ThinkRequest = {
-    resident: { id: 'lin', name: '小琳', persona: '咖啡館店長' },
+    resident: { id: 'lin', name: '小霖', persona: '咖啡館店長' },
     others: [{ id: 'chen', name: '阿辰', persona: '雜貨鋪老闆', now: '在山谷雜貨鋪整理貨架' }],
     lifeDay: 3, time: '14:20', doing: '在小麥咖啡館沖泡咖啡', next: '森林書屋找本好書',
     triggers: ['剛剛和阿辰聊今天進的貨，阿辰說：今天的番茄特別新鮮'], nearby: ['小夏'],
     recentThoughts: ['今天也要讓大家笑一個。'], mood: '愉快',
-    news: [], goals: ['練習葉子拉花'], reflections: [], memories: ['第3天 14:10 和阿辰聊天｜阿辰：今天的番茄特別新鮮 小琳：那我晚點去買'],
+    news: [], goals: ['練習葉子拉花'], reflections: [], memories: ['第3天 14:10 和阿辰聊天｜阿辰：今天的番茄特別新鮮 小霖：那我晚點去買'],
   }
 
   it('念頭的提示裡有剛發生的事、身邊的人、對方說過的話和最近想過的', () => {
     const prompt = buildThinkPrompt(request)
     expect(prompt).toContain('剛剛和阿辰聊今天進的貨，阿辰說：今天的番茄特別新鮮')
     expect(prompt).toContain('就在身邊的人：小夏')
-    expect(prompt).toContain('阿辰：今天的番茄特別新鮮 小琳：那我晚點去買')
+    expect(prompt).toContain('阿辰：今天的番茄特別新鮮 小霖：那我晚點去買')
     expect(prompt).toContain('最近想過的（不要重複）：\n- 今天也要讓大家笑一個。')
     expect(prompt).toContain('心情愉快')
   })
 
   it('聊天的提示會帶上兩個人各自心裡想的事', () => {
     const talk: TalkRequest = {
-      speakers: [{ id: 'lin', name: '小琳', persona: '咖啡館店長' }, { id: 'chen', name: '阿辰', persona: '雜貨鋪老闆' }],
+      speakers: [{ id: 'lin', name: '小霖', persona: '咖啡館店長' }, { id: 'chen', name: '阿辰', persona: '雜貨鋪老闆' }],
       place: '小麥咖啡館', time: '15:00', topic: '閒聊', friendship: { value: 52, label: '熟識' }, recent: [], example: ['你好呀。', '你好！'],
     }
     expect(buildTalkPrompt(talk)).not.toContain('心裡想的')

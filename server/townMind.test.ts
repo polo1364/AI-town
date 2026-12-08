@@ -5,7 +5,7 @@ import { buildDecidePrompt, buildPlanPrompt, buildReflectPrompt, createMindMiddl
 import { buildTalkPrompt } from './townTalk.ts'
 
 const plan: PlanRequest = {
-  resident: { id: 'lin', name: '小琳', persona: '咖啡館店長', work: '在小麥咖啡館煮咖啡' },
+  resident: { id: 'lin', name: '小霖', persona: '咖啡館店長', work: '在小麥咖啡館煮咖啡' },
   places: [
     { id: 'cafe-interior', name: '小麥咖啡館', use: '喝咖啡' },
     { id: 'library-interior', name: '森林書屋', use: '看書' },
@@ -17,7 +17,7 @@ const plan: PlanRequest = {
 }
 
 const reflect: ReflectRequest = {
-  resident: { id: 'lin', name: '小琳', persona: '咖啡館店長' }, lifeDay: 4,
+  resident: { id: 'lin', name: '小霖', persona: '咖啡館店長' }, lifeDay: 4,
   memories: ['09:00 小夏點了一杯咖啡', '15:00 和阿辰聊天｜阿辰：今天番茄很新鮮'], previous: [], goals: [],
 }
 
@@ -26,7 +26,7 @@ const usage = { input_tokens: 900, output_tokens: 200 }
 const decide: DecideRequest = {
   resident: { id: 'xia', name: '小夏', persona: '喜歡散步和下廚' },
   places: plan.places,
-  others: [{ id: 'lin', name: '小琳', persona: '咖啡館店長', now: '在小麥咖啡館沖泡咖啡' }],
+  others: [{ id: 'lin', name: '小霖', persona: '咖啡館店長', now: '在小麥咖啡館沖泡咖啡' }],
   lifeDay: 2, time: '14:10', doing: '在森林書屋閱讀', next: '山谷雜貨鋪採買',
   trigger: '剛剛有人悄悄告訴我：「下午三點廣場有市集」',
   news: ['下午三點廣場有市集（地點：小鎮街道；時間：第2天 15:00；有人悄悄告訴我）'], goals: [], reflections: [], memories: [],
@@ -40,7 +40,7 @@ const decision = (choice: 'continue' | 'change') => ({
 describe('resident mind endpoints', () => {
   it('builds prompts from the persona, places, neighbours, reflections, goals and memories', () => {
     const prompt = buildPlanPrompt(plan)
-    for (const part of ['我是小琳（咖啡館店長）', '第 4 天 21:30', '明天一整天', '- library-interior：森林書屋（看書）', '- chen：阿辰', '和阿辰聊天很開心', '練習葉子拉花', '小夏點了一杯咖啡']) {
+    for (const part of ['我是小霖（咖啡館店長）', '第 4 天 21:30', '明天一整天', '- library-interior：森林書屋（看書）', '- chen：阿辰', '和阿辰聊天很開心', '練習葉子拉花', '小夏點了一杯咖啡']) {
       expect(prompt).toContain(part)
     }
     expect(buildPlanPrompt({ ...plan, forToday: true })).toContain('今天接下來')
@@ -113,7 +113,7 @@ describe('resident mind endpoints', () => {
 
   it('decides on the spot: continue keeps the plan, change returns one checked stop', async () => {
     const prompt = buildDecidePrompt(decide)
-    for (const part of ['正在做：在森林書屋閱讀', '原本接下來要：山谷雜貨鋪採買', '下午三點廣場有市集', '- lin：小琳（咖啡館店長）— 在小麥咖啡館沖泡咖啡']) expect(prompt).toContain(part)
+    for (const part of ['正在做：在森林書屋閱讀', '原本接下來要：山谷雜貨鋪採買', '下午三點廣場有市集', '- lin：小霖（咖啡館店長）— 在小麥咖啡館沖泡咖啡']) expect(prompt).toContain(part)
     const change = await createMindService({ enabled: true, parse: async () => decision('change') }).decide(decide)
     expect(change).toEqual({ ok: true, value: { change: true, thought: '市集一定很熱鬧，想去逛逛！', stop: {
       sceneId: 'town-square', activity: 'visiting', action: '逛市集', minutes: 90, meetId: 'lin', note: '聽說有市集',
@@ -124,7 +124,7 @@ describe('resident mind endpoints', () => {
 
   it('puts the news being passed on into the chat prompt', () => {
     const prompt = buildTalkPrompt({
-      speakers: [{ id: 'xia', name: '小夏', persona: 'a' }, { id: 'lin', name: '小琳', persona: 'b' }],
+      speakers: [{ id: 'xia', name: '小夏', persona: 'a' }, { id: 'lin', name: '小霖', persona: 'b' }],
       place: '小鎮街道', time: '14:20', topic: '聊到最近的消息', friendship: { value: 40, label: '熟識' }, recent: [],
       example: ['你聽說了嗎？', '真的嗎？'], news: '下午三點廣場有市集',
     })

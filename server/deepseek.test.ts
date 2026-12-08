@@ -34,7 +34,7 @@ function fakeDeepSeek(content: (body: Record<string, unknown>) => unknown, statu
 }
 
 const talkRequest: TalkRequest = {
-  speakers: [{ id: 'lin', name: '小琳', persona: '咖啡館店長' }, { id: 'chen', name: '阿辰', persona: '雜貨鋪老闆' }],
+  speakers: [{ id: 'lin', name: '小霖', persona: '咖啡館店長' }, { id: 'chen', name: '阿辰', persona: '雜貨鋪老闆' }],
   place: '小麥咖啡館', time: '10:30', topic: '聊新的咖啡豆',
   friendship: { value: 52, label: '熟識' }, recent: [], example: ['這週的豆子帶點莓果香。', '聽起來很適合配甜點！'],
 }
@@ -148,9 +148,9 @@ describe('two AIs in one town', () => {
     const talk = createTalkService({ enabled: true, store: settings.store, parse: claude.parse, deepseekFetch: deepseek.fetch })
     const result = await talk.talk({ ...talkRequest, ais: ['claude', 'deepseek'] })
     expect(result).toMatchObject({ ok: true, lines: [{ speakerId: 'lin', text: '這週的豆子好香！' }, { speakerId: 'chen', text: '真的嗎？我也想喝一杯。' }] })
-    // Claude 只寫小琳開口那句；DeepSeek 看到小琳說了什麼，只寫阿辰的回答。
+    // Claude 只寫小霖開口那句；DeepSeek 看到小霖說了什麼，只寫阿辰的回答。
     expect(claude.prompts).toHaveLength(1)
-    expect(claude.prompts[0]).toContain('你是 A（小琳）')
+    expect(claude.prompts[0]).toContain('你是 A（小霖）')
     expect(deepseek.sent).toHaveLength(1)
     const deepseekPrompt = JSON.stringify(deepseek.sent[0].body.messages)
     expect(deepseekPrompt).toContain('這週的豆子好香！')

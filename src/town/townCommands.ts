@@ -1,8 +1,8 @@
 /**
  * 玩家（鎮長）偶爾下的指令怎麼看懂：
  * - 「去咖啡館看看」：鎮長自己去。
- * - 「小琳去咖啡館看書」「大家到噴泉集合」：鎮長請居民去做。
- * - 「跟小琳說明天來喝茶」：鎮長去找小琳，見面聊天時轉告。
+ * - 「小霖去咖啡館看書」「大家到噴泉集合」：鎮長請居民去做。
+ * - 「跟小霖說明天來喝茶」：鎮長去找小霖，見面聊天時轉告。
  * - 「徵求新鄰居」：鎮長邀請一位新居民搬來。
  * - 其他的都是公告：鎮長走到噴泉旁的布告欄貼上，路過的人看到會傳開。
  * 全部是純函式，方便測試。
@@ -111,7 +111,7 @@ export function parseTownCommand(raw: string, residents: ReadonlyArray<{ id: str
   // 明白寫「貼公告」「告訴大家」的，一律是公告。
   const prefixed = body.match(NOTICE_PREFIX)
   if (prefixed && body.length > prefixed[0].length) return notice(body.slice(prefixed[0].length), now)
-  // 「跟小琳說…」：鎮長去轉告。
+  // 「跟小霖說…」：鎮長去轉告。
   for (const target of others) {
     const name = escape(target.name)
     const tell = body.match(new RegExp(`^(?:(?:跟|和|對)${name}(?:說|講)|(?:告訴|轉告)${name}(?:說)?)\\s*[:：，,]?\\s*(.+)$`))
@@ -124,7 +124,7 @@ export function parseTownCommand(raw: string, residents: ReadonlyArray<{ id: str
     .filter(({ index }) => index >= 0)
   const verb = body.match(VERB)
   const verbIndex = verb?.index ?? -1
-  // 點名的人要出現在動詞前面（「小琳去咖啡館」），後面的名字是要找的人（「去找小琳」）。
+  // 點名的人要出現在動詞前面（「小霖去咖啡館」），後面的名字是要找的人（「去找小霖」）。
   const subjects = named.filter(({ index }) => verbIndex >= 0 && index < verbIndex)
   const self = verbIndex === 0 || (verbIndex > 0 && SELF.test(body) && !subjects.length)
   if (verb && (everyone || subjects.length || self)) {

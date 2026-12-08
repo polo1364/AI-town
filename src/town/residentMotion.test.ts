@@ -6,7 +6,7 @@ import { createTownProject } from '../domain/townProject'
 import { advanceResidentPose, crowdOffset, idleFrameCrop, IDLE_WALK_FRAME, sampleResidentMotion, sampleResidentRoute, steadyFacing, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 
 const resident = (overrides: Partial<ResidentState> = {}): ResidentState => ({
-  id: 'lin', name: '小琳', role: 'coffee', spriteId: 'npc-lin', homeSceneId: 'home-river',
+  id: 'lin', name: '小霖', role: 'coffee', spriteId: 'npc-lin', homeSceneId: 'home-river',
   sceneId: 'town-square', position: { x: 2, y: 2 }, activity: 'walking', currentAction: '走路',
   targetSceneId: 'cafe-interior', facing: 'down', routineIndex: 0, phase: 'day',
   path: [{ x: 3, y: 2 }, { x: 3, y: 3 }, { x: 3, y: 4 }], destination: null,

@@ -46,12 +46,21 @@ export const roleLabels: Record<ResidentRole, string> = {
   farmer: '農夫', student: '學生', tea: '茶藝師', courier: '快遞員', engineer: '水電工', coach: '健身教練',
 }
 
+/** 每個角色的性別（看角色圖的樣子）：隨機取名時只挑同性別的名字。 */
+export type Gender = 'male' | 'female'
+const GENDERS: Record<string, Gender> = {
+  lin: 'male', yu: 'female', chen: 'male', an: 'female', mu: 'male', xia: 'female', mayor: 'male',
+  bo: 'male', mei: 'female', tie: 'male', qin: 'female', le: 'male', hai: 'male', kui: 'female', sen: 'male',
+  zheng: 'male', yong: 'male', hu: 'male', bao: 'male', wei: 'female', mi: 'female',
+}
+export const genderOf = (id: string): Gender | undefined => GENDERS[id]
+
 /** 鎮長（玩家扮演的居民）。 */
 export const MAYOR_ID = 'mayor'
 
 export const residentDefinitions: readonly ResidentDefinition[] = [
   {
-    id: 'lin', name: '小琳', role: 'coffee', spriteId: 'npc-lin', homeSceneId: 'home-river',
+    id: 'lin', name: '小霖', role: 'coffee', spriteId: 'npc-lin', homeSceneId: 'home-river',
     routine: [
       stop('cafe-interior', 'working', '沖泡咖啡', 95, '沖泡咖啡', '咖啡'),
       stop('market-interior', 'visiting', '採買食材', 32, '採買', '貨架'),

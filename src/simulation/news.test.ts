@@ -67,7 +67,7 @@ describe('in-the-moment decisions', () => {
     const decided = applyResidentDecision(state, project, 'lin', library)
     expect(decided.stop).toMatchObject({ sceneId: 'library-interior', friendId: 'an' })
     state = decided.state
-    expect(state.journal[0].text).toBe('小琳改變主意，想找小安聊書：突然想去書屋找小安')
+    expect(state.journal[0].text).toBe('小霖改變主意，想找小安聊書：突然想去書屋找小安')
     expect(find(state, 'lin')).toMatchObject({ activity: 'working', nextUp: { action: '找小安聊書' } })
     state = tickUntil(state, (current) => find(current, 'lin').currentAction === '找小安聊書')
     expect(find(state, 'lin')).toMatchObject({ sceneId: 'library-interior', nextUp: null, seekingId: 'an' })

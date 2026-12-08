@@ -149,7 +149,7 @@ export const newOccupations: readonly OccupationTemplate[] = [
   },
   {
     role: 'engineer', talk: { summary: '什麼電線水管都難不倒的水電工。', lines: [['你家的燈是不是一閃一閃的？我來看看。', '對！你怎麼知道？'], ['出門前記得拔插頭，省電又安全。', '好，我回去就拔。']], thoughts: ['這條線路該換新的了。', '工具腰包裡什麼都有。'] },
-    identity: '鎮上的水電工，工具腰包叮噹響，什麼電線水管都難不倒他', work: '檢修大樓的水電、廣場的路燈',
+    identity: '鎮上的水電工，工具腰包叮噹響，什麼電線水管都修得好', work: '檢修大樓的水電、廣場的路燈',
     routine: [
       own('apartment-lobby', 'working', '檢修大樓水電', 60, '修理', '管理'),
       own('town-square', 'working', '檢查路燈線路', 50, '欣賞', '休息'),

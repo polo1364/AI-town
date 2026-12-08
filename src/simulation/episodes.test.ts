@@ -11,7 +11,7 @@ import { STORM_DAY, townThemeFor } from './themes'
 import { createTownSimulation, tickTownSimulation } from './townSimulation'
 
 const project = createTownProject('episode-test')
-const residents = [{ id: 'lin', name: '小琳' }, { id: 'chen', name: '阿辰' }, { id: 'xia', name: '小夏' }]
+const residents = [{ id: 'lin', name: '小霖' }, { id: 'chen', name: '阿辰' }, { id: 'xia', name: '小夏' }]
 const entry = (seq: number, time: number, kind: JournalEntry['kind'], text: string, residentIds = ['lin']): JournalEntry => ({ seq, time, kind, text, residentIds })
 const source = (patch: Partial<EpisodeSource> = {}): EpisodeSource => ({ timeMinutes: 600, journal: [], residents, friendships: {}, news: [], ...patch })
 
@@ -25,7 +25,7 @@ describe('影集：每天一集', () => {
   })
 
   it('一邊過一邊記下有戲的事，換一天就重新記', () => {
-    const journal = [entry(3, 620, 'quarrel', '小琳和阿辰吵了一架', ['lin', 'chen']), entry(2, 610, 'greet', '打招呼'), entry(1, 605, 'chat', '小琳和小夏聊天', ['lin', 'xia'])]
+    const journal = [entry(3, 620, 'quarrel', '小霖和阿辰吵了一架', ['lin', 'chen']), entry(2, 610, 'greet', '打招呼'), entry(1, 605, 'chat', '小霖和小夏聊天', ['lin', 'xia'])]
     const notes = noteEpisode(source({ journal, timeMinutes: 625 }))
     expect(notes.picks.map(({ kind }) => kind)).toEqual(['quarrel', 'chat'])
     expect(notes.seq).toBe(3)
@@ -47,7 +47,7 @@ describe('影集：每天一集', () => {
     const news = [{ text: '下午三點廣場有市集', at: 1440 + 900, origin: 'player' }]
     const teaser = teaserFor(source({ news }), 0, highlights)
     expect(teaser.lines[0]).toBe('明天 15:00，「下午三點廣場有市集」')
-    expect(teaser.lines[1]).toContain('小琳和阿辰')
+    expect(teaser.lines[1]).toContain('小霖和阿辰')
     const storm = townThemeFor({ id: 'storm' }, allResidentDefinitions)!
     expect(teaserFor(source({ theme: storm }), STORM_DAY - 1, []).title).toBe('暴風雨來襲')
     const final = teaserFor(source({ gameDays: 3 }), 1, [])
@@ -60,14 +60,14 @@ describe('影集：每天一集', () => {
     const theme = townThemeFor({ id: 'festival' }, allResidentDefinitions)!
     expect(episodeTitle({ theme }, 0)).toBe('籌備小鎮祭典')
     expect(closeEpisode(source({ timeMinutes: EPISODE_END_MINUTE - 1 }))).toBeNull()
-    const notes = { day: 0, seq: 1, picks: [{ seq: 1, time: 700, kind: 'quarrel', text: '小琳和阿辰吵了一架', residentIds: ['lin', 'chen'], score: 6 }] }
+    const notes = { day: 0, seq: 1, picks: [{ seq: 1, time: 700, kind: 'quarrel', text: '小霖和阿辰吵了一架', residentIds: ['lin', 'chen'], score: 6 }] }
     const record = closeEpisode(source({ timeMinutes: EPISODE_END_MINUTE, theme, episodeNotes: notes }))!
     expect(record.title).toBe('籌備小鎮祭典')
-    expect(record.nextTitle).toBe('小琳與阿辰')
+    expect(record.nextTitle).toBe('小霖與阿辰')
     expect(closeEpisode(source({ timeMinutes: EPISODE_END_MINUTE + 30, episodes: [record] }))).toBeNull()
     const state = { episodes: [record] }
-    expect(episodeTitle(state, 1)).toBe('小琳與阿辰')
-    expect(recapOf(record)).toEqual(['小琳和阿辰吵了一架'])
+    expect(episodeTitle(state, 1)).toBe('小霖與阿辰')
+    expect(recapOf(record)).toEqual(['小霖和阿辰吵了一架'])
     const written = withEpisodeCopy(state, 0, { recap: ['旁白一'], teaser: '他們會和好嗎……', nextTitle: '道歉的勇氣' })
     expect(episodeTitle(written, 1)).toBe('道歉的勇氣')
     expect(recapOf(written.episodes[0])).toEqual(['旁白一'])
@@ -91,8 +91,8 @@ describe('影集：每天一集', () => {
   })
 
   it('AI 旁白：提示裡有片段和預告，回來的集名去掉「第幾集」、剪短', () => {
-    const prompt = buildEpisodePrompt({ day: 2, title: '祭典前夜', highlights: ['小琳和阿辰吵了一架'], teaser: ['明天 15:00 有市集'], final: true, theme: '籌備祭典' })
-    expect(prompt).toContain('- 小琳和阿辰吵了一架')
+    const prompt = buildEpisodePrompt({ day: 2, title: '祭典前夜', highlights: ['小霖和阿辰吵了一架'], teaser: ['明天 15:00 有市集'], final: true, theme: '籌備祭典' })
+    expect(prompt).toContain('- 小霖和阿辰吵了一架')
     expect(prompt).toContain('- 明天 15:00 有市集')
     expect(prompt).toContain('下一集是最終集')
     const reply = normalizeEpisode({ recap: ['一', '二', '三', '四'], teaser: '他們會和好嗎', next_title: '第三集：道歉的勇氣與很長很長的名字' })

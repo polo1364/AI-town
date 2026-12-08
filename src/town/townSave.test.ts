@@ -20,7 +20,7 @@ describe('town save', () => {
   it('restores the same town after a reload and keeps living the same life', () => {
     const storage = memoryStorage()
     const simulation = livedTown()
-    const events = [{ id: 4, residentId: 'lin', residentIds: ['lin'], kind: 'action' as const, text: '小琳 · 沖泡咖啡', time: '09:00', day: 1, chatKey: 'lin|an|500' }]
+    const events = [{ id: 4, residentId: 'lin', residentIds: ['lin'], kind: 'action' as const, text: '小霖 · 沖泡咖啡', time: '09:00', day: 1, chatKey: 'lin|an|500' }]
     expect(saveTown(project, { simulation, events, endingDone: true }, storage)).toBe(true)
 
     // 重新整理後地圖是重新建出來的另一個物件。

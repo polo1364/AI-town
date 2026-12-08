@@ -101,8 +101,8 @@ describe('resident minds', () => {
     const lin = town.minds.mindOf('lin')!
     expect(lin.memories.some(({ kind, text }) => kind === 'action' && text.includes('小麥咖啡館'))).toBe(true)
     expect(Object.values(Object.fromEntries(['lin', 'yu', 'chen', 'an', 'mu', 'xia'].map((id) => [id, town.minds.mindOf(id)!.memories.filter(({ kind }) => kind === 'event').length]))).some((count) => count > 0)).toBe(true)
-    town.minds.rememberChat([{ speakerId: 'lin', text: '今天的豆子很香。' }, { speakerId: 'chen', text: '給我來一杯！' }], { lin: '小琳', chen: '阿辰' }, 600)
-    expect(town.minds.mindOf('chen')!.memories.at(-1)).toMatchObject({ kind: 'chat', clock: '10:00', text: '和小琳聊天｜小琳：今天的豆子很香。 阿辰：給我來一杯！' })
+    town.minds.rememberChat([{ speakerId: 'lin', text: '今天的豆子很香。' }, { speakerId: 'chen', text: '給我來一杯！' }], { lin: '小霖', chen: '阿辰' }, 600)
+    expect(town.minds.mindOf('chen')!.memories.at(-1)).toMatchObject({ kind: 'chat', clock: '10:00', text: '和小霖聊天｜小霖：今天的豆子很香。 阿辰：給我來一杯！' })
     // AI 開關關著：只記事，不送任何請求。
     expect(town.calls).toHaveLength(0)
   })
@@ -113,7 +113,7 @@ describe('resident minds', () => {
     await town.minds.checkAvailability()
     town.simulation = createTownSimulation(project, { seed: 3, startTimeMinutes: 1275 })
     for (const mind of ['lin', 'yu', 'chen', 'an', 'mu', 'xia']) {
-      town.minds.rememberChat([{ speakerId: mind, text: '晚安。' }, { speakerId: mind === 'lin' ? 'chen' : 'lin', text: '晚安～' }], { lin: '小琳', chen: '阿辰', yu: '阿雨', an: '小安', mu: '小沐', xia: '小夏' }, 1200)
+      town.minds.rememberChat([{ speakerId: mind, text: '晚安。' }, { speakerId: mind === 'lin' ? 'chen' : 'lin', text: '晚安～' }], { lin: '小霖', chen: '阿辰', yu: '阿雨', an: '小安', mu: '小沐', xia: '小夏' }, 1200)
     }
     town.minds.observe(town.simulation, project, town.actions)
     const reflections = town.calls.filter(({ path }) => path === '/api/mind/reflect')
@@ -226,12 +226,12 @@ describe('resident minds', () => {
     await town.minds.checkAvailability()
     town.simulation = createTownSimulation(project, { seed: 3, startTimeMinutes: 1275 })
     // 回想需要當天至少兩件事。
-    town.minds.rememberChat([{ speakerId: 'lin', text: '今天好多客人。' }, { speakerId: 'chen', text: '辛苦了！' }], { lin: '小琳', chen: '阿辰' }, 1200)
-    town.minds.rememberChat([{ speakerId: 'lin', text: '想辦個試喝會。' }, { speakerId: 'chen', text: '好主意！' }], { lin: '小琳', chen: '阿辰' }, 1210)
+    town.minds.rememberChat([{ speakerId: 'lin', text: '今天好多客人。' }, { speakerId: 'chen', text: '辛苦了！' }], { lin: '小霖', chen: '阿辰' }, 1200)
+    town.minds.rememberChat([{ speakerId: 'lin', text: '想辦個試喝會。' }, { speakerId: 'chen', text: '好主意！' }], { lin: '小霖', chen: '阿辰' }, 1210)
     town.minds.observe(town.simulation, project, town.actions)
     await settle()
     expect(town.simulation.news).toEqual([expect.objectContaining({ text: '週六下午咖啡館辦試喝會', origin: 'lin' })])
-    expect(town.simulation.journal[0].text).toBe('小琳想讓大家知道：「週六下午咖啡館辦試喝會」')
+    expect(town.simulation.journal[0].text).toBe('小霖想讓大家知道：「週六下午咖啡館辦試喝會」')
   })
 })
 

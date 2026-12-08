@@ -8,7 +8,7 @@ const event = (kind: TownEvent['kind'], text: string, time: string, extra: Parti
 describe('journal digest', () => {
   it('uses a leading emoji as the icon instead of stacking two icons', () => {
     expect(splitIcon('🌦️ 開始飄起毛毛雨', '🌦️')).toEqual({ icon: '🌦️', text: '開始飄起毛毛雨' })
-    expect(splitIcon('小琳心想：「好」', '💭')).toEqual({ icon: '💭', text: '小琳心想：「好」' })
+    expect(splitIcon('小霖心想：「好」', '💭')).toEqual({ icon: '💭', text: '小霖心想：「好」' })
   })
 
   it('folds an incident into one entry that shows its progress', () => {
@@ -29,7 +29,7 @@ describe('journal digest', () => {
 
   it('keeps the first telling of a piece of news and counts how far it spread', () => {
     const items = digestEvents([
-      event('news', '小琳告訴小安：「小葵搬來了」', '18:05'),
+      event('news', '小霖告訴小安：「小葵搬來了」', '18:05'),
       event('news', '阿正告訴阿辰：「小葵搬來了」', '13:47'),
       event('news', '你悄悄告訴小夏：「小葵搬來了」', '10:01'),
     ])
@@ -40,7 +40,7 @@ describe('journal digest', () => {
   it('shows the same thought once a day and picks the most serious thing as the headline', () => {
     const items = digestEvents([
       event('thought', '阿正心想：「今天小鎮平安嗎？」', '14:29', { residentId: 'zheng' }),
-      event('chat', '小琳和阿辰聊咖啡豆：「好香」', '11:06'),
+      event('chat', '小霖和阿辰聊咖啡豆：「好香」', '11:06'),
       event('thought', '阿正心想：「今天小鎮平安嗎？」', '10:13', { residentId: 'zheng' }),
       event('incident', '🔥 咖啡館的廚房冒出濃煙！阿勇接到通報，馬上趕過去', '09:00', { ref: 'incident-2' }),
     ])

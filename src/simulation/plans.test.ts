@@ -54,7 +54,7 @@ describe('resident self-made daily plans', () => {
     expect(plan).not.toBeNull()
     expect(start.residents[0].plan).toBeNull() // 不改動傳入的狀態
     expect(state.decisionLog).toEqual([{ kind: 'plan', time: 480, residentId: 'lin', input: libraryDay() }])
-    expect(state.journal[0].text).toBe('小琳想了想今天要做的事：今天想去書屋找一本詩集。')
+    expect(state.journal[0].text).toBe('小霖想了想今天要做的事：今天想去書屋找一本詩集。')
     const arrived = tickUntil(state, (current) => find(current, 'lin').currentAction === '讀詩集')
     expect(find(arrived, 'lin')).toMatchObject({ sceneId: 'library-interior', activity: 'visiting' })
     const next = tickUntil(arrived, (current) => find(current, 'lin').currentAction === '沖泡咖啡')
@@ -92,9 +92,9 @@ describe('resident self-made daily plans', () => {
   it('residents with a plan stop rolling random impulses, and seek out the neighbour they planned to meet', () => {
     let state = createTownSimulation(project, { seed: 5 })
     state = applyResidentPlan(state, project, 'xia', {
-      day: 0, thought: '想找小琳聊聊新食譜。',
+      day: 0, thought: '想找小霖聊聊新食譜。',
       stops: [
-        { sceneId: 'cafe-interior', activity: 'visiting', action: '找小琳聊天', minutes: 40, meetId: 'lin' },
+        { sceneId: 'cafe-interior', activity: 'visiting', action: '找小霖聊天', minutes: 40, meetId: 'lin' },
         { sceneId: 'town-square', activity: 'visiting', action: '散步', minutes: 30 },
       ],
     }).state
@@ -104,7 +104,7 @@ describe('resident self-made daily plans', () => {
       texts.push(...state.journal.map(({ text }) => text))
     }
     expect(texts.some((text) => text.startsWith('小夏') && (text.includes('臨時起意') || text.includes('突然想去')))).toBe(false)
-    expect(texts.some((text) => text.includes('小夏和小琳') || text.includes('小琳和小夏'))).toBe(true)
+    expect(texts.some((text) => text.includes('小夏和小霖') || text.includes('小霖和小夏'))).toBe(true)
   })
 
   it('replaying the decision log reproduces the same town', () => {

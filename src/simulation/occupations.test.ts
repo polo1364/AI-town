@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
 import { personaOf, placeUseOf, workOf } from '../town/personas'
-import { duplicateNames, loadSetup, NAME_POOL, randomCast, rerollCast, saveSetup, SETUP_RESIDENT_IDS } from '../town/gameSetup'
+import { duplicateNames, FEMALE_NAMES, loadSetup, MALE_NAMES, NAME_POOL, randomCast, rerollCast, saveSetup, SETUP_RESIDENT_IDS } from '../town/gameSetup'
 import { themeOutcome, townMetrics } from './endings'
 import { newOccupations } from './occupations'
 import {
-  castDefinitions, cleanCast, definitionOf, FIXED_ROLES, MAYOR_ID, newcomerDefinitions, newcomerOf, OCCUPATION_ROLES, originalOf, renameText, renameTextWith, residentDefinitions, setCast,
+  castDefinitions, cleanCast, definitionOf, FIXED_ROLES, MAYOR_ID, newcomerDefinitions, newcomerOf, OCCUPATION_ROLES, genderOf, originalOf, renameText, renameTextWith, residentDefinitions, setCast,
 } from './residents'
 import { themeRules, townThemeFor } from './themes'
 import { ORIGINAL_PERSONALITIES, ORIGINAL_PERSONALITY_ID, personalityFor } from './personalities'
@@ -149,6 +149,8 @@ describe('開新遊戲的隨機分配', () => {
       const names = SETUP_RESIDENT_IDS.map((id) => cast[id].name!)
       expect(new Set(names).size).toBe(names.length)
       expect(cast[MAYOR_ID].name).toMatch(/^.鎮長$/)
+      // 名字和角色圖的性別一致。
+      for (const id of SETUP_RESIDENT_IDS.filter((id) => id !== MAYOR_ID)) expect(genderOf(id) === 'female' ? FEMALE_NAMES : MALE_NAMES, id).toContain(cast[id].name)
       for (const id of ['mayor', 'zheng', 'yong']) expect(cast[id].role).toBeUndefined()
       const locals = residentDefinitions.filter(({ id }) => id !== MAYOR_ID).map(({ id }) => cast[id].role)
       for (const role of ['coffee', 'florist', 'market', 'librarian'] as const) expect(locals).toContain(role)
@@ -162,6 +164,13 @@ describe('開新遊戲的隨機分配', () => {
     }
   })
 
+  it('每個角色都標了性別，男生女生的名字不重疊', () => {
+    for (const id of SETUP_RESIDENT_IDS) expect(genderOf(id), id).toBeDefined()
+    expect(FEMALE_NAMES.filter((name) => (MALE_NAMES as readonly string[]).includes(name))).toEqual([])
+    expect(SETUP_RESIDENT_IDS.filter((id) => genderOf(id) === 'female').length).toBeLessThanOrEqual(FEMALE_NAMES.length)
+    expect(SETUP_RESIDENT_IDS.filter((id) => genderOf(id) === 'male').length).toBeLessThanOrEqual(MALE_NAMES.length)
+  })
+
   it('單獨重抽：換一個沒人用的名字和沒人做的職業；固定職業的人只換名字', () => {
     const cast = randomCast(seeded(7))
     const next = rerollCast(cast, 'lin', seeded(8))
@@ -169,6 +178,10 @@ describe('開新遊戲的隨機分配', () => {
     expect(duplicateNames(next)).toEqual([])
     const others = SETUP_RESIDENT_IDS.filter((id) => id !== 'lin').map((id) => next[id].role ?? originalOf(id)!.role)
     expect(others).not.toContain(next.lin.role)
+    for (let seed = 1; seed <= 20; seed += 1) {
+      expect(FEMALE_NAMES).toContain(rerollCast(cast, 'yu', seeded(seed)).yu.name)
+      expect(MALE_NAMES).toContain(rerollCast(cast, 'chen', seeded(seed)).chen.name)
+    }
     const police = rerollCast(cast, 'zheng', seeded(9))
     expect(police.zheng.role).toBeUndefined()
     expect(police.zheng.name).not.toBe(cast.zheng.name)

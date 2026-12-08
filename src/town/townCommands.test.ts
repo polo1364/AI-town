@@ -22,14 +22,14 @@ describe('mayor commands', () => {
   })
 
   it('reads who should go where and do what; with no name it is the mayor himself', () => {
-    expect(parseTownCommand('小琳去咖啡館看書', residents, 600)).toMatchObject({ kind: 'request', residentIds: ['lin'], action: '看書', place: { sceneId: 'cafe-interior' } })
+    expect(parseTownCommand('小霖去咖啡館看書', residents, 600)).toMatchObject({ kind: 'request', residentIds: ['lin'], action: '看書', place: { sceneId: 'cafe-interior' } })
     expect(parseTownCommand('請阿辰和小安到書屋', residents, 600)).toMatchObject({ kind: 'request', residentIds: ['chen', 'an'], action: '看書', place: { sceneId: 'library-interior' } })
     expect(parseTownCommand('去咖啡館看看', residents, 600)).toMatchObject({ kind: 'request', residentIds: ['mayor'], action: '喝杯咖啡' })
     expect(parseTownCommand('鎮長回家', residents, 600)).toMatchObject({ kind: 'request', residentIds: ['mayor'], place: { sceneId: 'home' } })
     const everyone = parseTownCommand('大家到噴泉集合！', residents, 600)
     expect(everyone).toMatchObject({ kind: 'request', everyone: true, action: '到噴泉邊集合', place: { spot: '噴泉' } })
     expect(everyone?.kind === 'request' && everyone.residentIds).toContain('mayor')
-    expect(parseTownCommand('跟小琳說明天來喝茶', residents, 600)).toEqual({ kind: 'tell', residentId: 'lin', message: '明天來喝茶', text: '跟小琳說明天來喝茶' })
+    expect(parseTownCommand('跟小霖說明天來喝茶', residents, 600)).toEqual({ kind: 'tell', residentId: 'lin', message: '明天來喝茶', text: '跟小霖說明天來喝茶' })
     expect(parseTownCommand('告訴阿辰：番茄到貨了', residents, 600)).toMatchObject({ kind: 'tell', residentId: 'chen', message: '番茄到貨了' })
     expect(parseTownCommand('徵求新鄰居搬來', residents, 600)).toMatchObject({ kind: 'move-in' })
   })
@@ -44,9 +44,9 @@ describe('mayor commands', () => {
   })
 
   it('asks a named resident to go, and the mayor himself when no one is named', () => {
-    const result = run(fresh(), '小琳去咖啡館看書')
+    const result = run(fresh(), '小霖去咖啡館看書')
     expect(result.ok).toBe(true)
-    expect(result.reply).toContain('小琳')
+    expect(result.reply).toContain('小霖')
     const lin = result.state.residents.find(({ id }) => id === 'lin')!
     expect(lin.impulse ?? lin.nextUp).toMatchObject({ sceneId: 'cafe-interior', action: '看書' })
     expect(result.state.journal.at(-1)?.text).toContain('答應了鎮長的請託')
@@ -66,7 +66,7 @@ describe('mayor commands', () => {
 
   it('does not wake residents at night', () => {
     const state = tickTownSimulation(fresh(22 * 60), project, 1)
-    const result = run(state, '小琳去咖啡館')
+    const result = run(state, '小霖去咖啡館')
     expect(result.ok).toBe(false)
     expect(result.reply).toContain('睡了')
     expect(result.state).toBe(state)
@@ -97,7 +97,7 @@ describe('mayor commands', () => {
   })
 
   it('carries a message to one resident and tells it when they meet', () => {
-    const result = run(fresh(), '跟小琳說明天來喝茶')
+    const result = run(fresh(), '跟小霖說明天來喝茶')
     expect(result.ok).toBe(true)
     const mayor = result.state.residents.find(({ id }) => id === 'mayor')!
     expect((mayor.impulse ?? mayor.nextUp)?.friendId).toBe('lin')
