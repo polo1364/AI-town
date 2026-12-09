@@ -3,7 +3,7 @@ import { assets, getAsset, THEME_PROP_IDS } from '../assets/manifest'
 import { buildWalkGrid, isReachable } from '../preview/navigation'
 import { THEME_PRESETS } from '../simulation/themes'
 import { objectVisualBounds } from '../canvas/objectVisualBounds'
-import { THEME_DECOR, themeDecorObjects, withThemeDecor } from './themeDecor'
+import { THEME_DECOR, themeDecorObjects, WALL_PROPS, withThemeDecor } from './themeDecor'
 import { createTownProject } from './townProject'
 import type { MapScene } from './mapProject'
 
@@ -26,10 +26,11 @@ describe('主題擺設', () => {
     for (const { id } of THEME_PRESETS) {
       const decor = THEME_DECOR[id]
       expect(decor?.add.length ?? 0, id).toBeGreaterThanOrEqual(2)
-      for (const [prop] of decor.add) {
+      for (const prop of [...decor.add.map(([name]) => name), ...(decor.rooms ?? []).map(([, name]) => name)]) {
         expect(THEME_PROP_IDS, `${id} 的 ${prop}`).toContain(prop)
         used.add(prop)
       }
+      expect(decor.rooms?.length ?? 0, `${id} 的室內擺設`).toBeGreaterThanOrEqual(2)
     }
     expect([...THEME_PROP_IDS].filter((prop) => !used.has(prop))).toEqual([])
   })
@@ -77,6 +78,40 @@ describe('主題擺設', () => {
       for (const { id, at } of reachable) {
         if (!ids.has(id) && outdoor.objects.some((object) => object.id === id)) continue
         expect(isReachable(grid, home, at), `${themeId}：${id}`).toBe(true)
+      }
+    }
+  })
+
+  it('室內擺設：掛飾取代牆上的掛畫，地上的擺設不出房間、不壓到家具，也不擋住任何會去的地方', () => {
+    for (const [themeId, { rooms = [] }] of Object.entries(THEME_DECOR)) {
+      const themed = withThemeDecor(project, themeId)
+      for (const sceneId of new Set(rooms.map(([room]) => room))) {
+        const scene = project.scenes.find(({ id }) => id === sceneId)!
+        expect(scene?.kind, `${themeId}：${sceneId}`).toBe('indoor')
+        const after = themed.scenes.find(({ id }) => id === sceneId)!
+        const before = buildWalkGrid(scene, assets)
+        for (const object of themeDecorObjects(themeId, sceneId)) {
+          const prop = object.assetId.replace('town-theme-', '')
+          const where = `${themeId} 在 ${sceneId} 的 ${object.name}`
+          if (WALL_PROPS.has(prop)) {
+            expect(scene.objects.some(({ id }) => id === `${sceneId}-wall-art`), where).toBe(true)
+            expect(after.objects.some(({ id }) => id === `${sceneId}-wall-art`), where).toBe(false)
+            expect(object.collision, where).toEqual([])
+            continue
+          }
+          const { width, height } = getAsset(object.assetId).sizeInHalfGrid
+          for (let y = object.position.y; y < object.position.y + height; y += 1) {
+            for (let x = object.position.x; x < object.position.x + width; x += 1) {
+              expect(x >= 0 && y >= 0 && x < scene.width * 2 && y < scene.height * 2, `${where}（${x},${y}）`).toBe(true)
+              expect(before.walkable[y][x], `${where}（${x},${y}）`).toBe(true)
+            }
+          }
+        }
+        const grid = buildWalkGrid(after, assets)
+        const home = scene.spawnPoints[0].position
+        for (const { id, at } of destinations(scene).filter(({ at }) => isReachable(before, home, at))) {
+          expect(isReachable(grid, home, at), `${themeId} 在 ${sceneId}：${id}`).toBe(true)
+        }
       }
     }
   })

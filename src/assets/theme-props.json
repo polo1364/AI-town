@@ -424,5 +424,95 @@
   "width": 54,
   "height": 55,
   "flat": false
+ },
+ "garland-lanterns": {
+  "name": "紙燈籠彩帶",
+  "width": 84,
+  "height": 34,
+  "flat": true
+ },
+ "garland-hearts": {
+  "name": "愛心花串",
+  "width": 90,
+  "height": 19,
+  "flat": true
+ },
+ "garland-flags": {
+  "name": "三角彩旗",
+  "width": 90,
+  "height": 19,
+  "flat": true
+ },
+ "newyear-wall": {
+  "name": "春聯燈籠",
+  "width": 46,
+  "height": 51,
+  "flat": true
+ },
+ "snowflake-garland": {
+  "name": "雪花吊飾",
+  "width": 90,
+  "height": 34,
+  "flat": true
+ },
+ "ghost-garland": {
+  "name": "小鬼吊飾",
+  "width": 90,
+  "height": 30,
+  "flat": true
+ },
+ "harvest-wreath": {
+  "name": "麥穗花圈",
+  "width": 40,
+  "height": 40,
+  "flat": true
+ },
+ "treasure-map-wall": {
+  "name": "牆上藏寶圖",
+  "width": 46,
+  "height": 38,
+  "flat": true
+ },
+ "blossom-vase": {
+  "name": "櫻花花瓶",
+  "width": 30,
+  "height": 37,
+  "flat": false
+ },
+ "trophy-shelf": {
+  "name": "獎盃櫃",
+  "width": 46,
+  "height": 58,
+  "flat": false
+ },
+ "wedding-bouquets": {
+  "name": "捧花架",
+  "width": 44,
+  "height": 51,
+  "flat": false
+ },
+ "electric-fan": {
+  "name": "電風扇",
+  "width": 40,
+  "height": 57,
+  "flat": false
+ },
+ "medicine-box": {
+  "name": "急救藥箱",
+  "width": 44,
+  "height": 43,
+  "flat": false
+ },
+ "supply-crate": {
+  "name": "防災物資箱",
+  "width": 44,
+  "height": 39,
+  "flat": false
+ },
+ "welcome-banner": {
+  "name": "歡迎布條",
+  "width": 60,
+  "height": 49,
+  "flat": false
  }
 }
