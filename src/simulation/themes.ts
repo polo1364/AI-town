@@ -195,15 +195,178 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
     },
     generic: ['把家門口掃乾淨', '幫鄰居搬走大型垃圾', '把家裡不要的東西整理出來'],
   },
+  {
+    id: 'concert', name: '露天音樂會', emoji: '🎶', summary: '週末廣場要辦露天音樂會，有人搶著上台、有人忙著搭台，也有人只想聽。',
+    prompt: '週末噴泉廣場要辦一場露天音樂會，誰都可以上台。有人每天練歌、有人組臨時樂隊、有人忙著搭舞台和排座位，也有人怕吵只想躲遠一點。',
+    notice: '週末廣場露天音樂會！想上台表演的快來報名！',
+    roles: {
+      musician: '在音樂會上壓軸演出', caretaker: '搭好音樂會的舞台', coffee: '在會場賣熱飲', mayor: '當音樂會的主持人',
+      blogger: '錄下每一段表演', teacher: '帶學生上台合唱', crafter: '做會場的彩旗',
+    },
+    generic: ['練一首能上台的歌', '約朋友一起去聽音樂會', '幫忙搬椅子排座位'],
+  },
+  {
+    id: 'fleamarket', name: '跳蚤市集', emoji: '🧺', summary: '廣場要辦跳蚤市集，大家翻出家裡的舊東西，想賣、想換，又捨不得。',
+    prompt: '週末廣場要辦跳蚤市集，每個人都能擺攤賣舊東西。大家忙著翻箱倒櫃、討價還價、換到想要的寶貝，也有人每樣東西都捨不得賣。',
+    notice: '週末廣場跳蚤市集！把用不到的東西帶來交換吧！',
+    roles: { market: '教大家怎麼擺攤', crafter: '把舊東西改造成新作品', librarian: '把舊書整理出來賣', dealer: '在市集上撿到便宜', mayor: '讓市集熱熱鬧鬧', blogger: '介紹市集上最怪的東西' },
+    generic: ['把家裡用不到的東西整理出來', '在市集上換到一件寶貝', '跟鄰居討價還價'],
+  },
+  {
+    id: 'movienight', name: '廣場電影夜', emoji: '🎬', summary: '廣場要放露天電影，大家吵著要看哪一部，還有人忙著準備爆米花。',
+    prompt: '這週末噴泉廣場要放露天電影。大家吵著投票選片：有人想看愛情片、有人想看恐怖片，有人忙著準備爆米花和毯子，也有人只想跟喜歡的人坐在一起。',
+    notice: '週末廣場電影夜！想看哪一部，來布告欄投票！',
+    roles: { librarian: '推薦一部經典老電影', pastry: '準備電影夜的點心', coffee: '煮一大壺熱可可', caretaker: '架好放映的布幕', mayor: '讓大家選出一部好片', blogger: '寫一篇電影夜的心得' },
+    generic: ['投票選自己想看的電影', '約人一起去看電影', '帶條毯子去廣場'],
+  },
+  {
+    id: 'wedding', name: '鎮上要辦婚禮', emoji: '💒', summary: '鎮上有一對新人要結婚，全鎮一起幫忙張羅，也有人觸景傷情。',
+    prompt: '鎮上有一對新人下個月要結婚，婚禮就辦在噴泉廣場。大家忙著幫忙：有人布置、有人做蛋糕、有人準備致詞，也有人看著別人結婚，想起自己的心事。',
+    notice: '下個月廣場有婚禮！歡迎大家一起來祝福新人！',
+    roles: {
+      florist: '做新娘的捧花', pastry: '做一個三層的結婚蛋糕', baker: '烤喜餅分給大家', musician: '在婚禮上演奏',
+      mayor: '當這場婚禮的證婚人', coffee: '準備婚禮的飲料', artist: '畫一幅新人的畫像', blogger: '拍婚禮的照片',
+    },
+    generic: ['準備一份結婚禮物', '幫忙布置婚禮會場', '想想要對新人說的祝福'],
+  },
+  {
+    id: 'rivalry', name: '兩家店打對台', emoji: '⚔️', summary: '咖啡館和麵包店推出一樣的新品，大家選邊站，老闆們互不相讓。',
+    prompt: '咖啡館和麵包店同時推出了一樣的新品，兩家老闆互不相讓，天天比價錢、比口味。鎮上的人也開始選邊站：有人兩邊都吃、有人只挺一家，也有人想讓兩家和好。',
+    notice: '咖啡館和麵包店新品大對決！歡迎大家來試吃投票！',
+    roles: { coffee: '讓自家的新品贏過麵包店', baker: '讓自家的新品贏過咖啡館', pastry: '做出比兩家都好吃的甜點', mayor: '讓兩家老闆握手言和', blogger: '寫一篇公正的試吃評比' },
+    generic: ['兩家的新品都去吃吃看', '選一家支持到底', '想辦法讓兩家和好'],
+  },
+  {
+    id: 'reunion', name: '老朋友回鎮上', emoji: '🧳', summary: '多年前搬走的老朋友要回來住幾天，大家想起好多往事。',
+    prompt: '多年前搬走的老朋友要回小鎮住幾天。大家想起好多往事：一起長大的、吵過架的、一直沒說出口的話。有人準備接風、有人翻出舊照片，也有人緊張得不知道要說什麼。',
+    notice: '老朋友要回鎮上了！一起辦個歡迎會吧！',
+    roles: { mayor: '替老朋友辦一場歡迎會', coffee: '煮老朋友以前最愛的咖啡', librarian: '翻出小鎮的舊照片', artist: '畫一張小鎮的舊時光', blogger: '寫一篇小鎮的今昔對照', postal: '把當年沒寄出的信送到' },
+    generic: ['翻出以前的舊照片', '想想要跟老朋友說什麼', '約大家一起吃頓飯'],
+  },
+  {
+    id: 'letters', name: '匿名的信', emoji: '✉️', summary: '信箱接連出現沒署名的信，有溫暖的話，也有讓人不安的祕密。',
+    prompt: '最近鎮上的信箱裡接連出現沒有署名的信：有的寫著感謝和鼓勵，有的卻說中了別人的祕密。大家都在猜是誰寫的，有人感動、有人害怕，也有人偷偷回信。',
+    notice: '最近有人收到匿名信，知道是誰寫的請告訴大家！',
+    roles: { postal: '查出匿名信是誰投的', police: '弄清楚匿名信有沒有惡意', librarian: '比對信上的筆跡', blogger: '整理所有匿名信的內容', mayor: '讓大家別互相猜疑' },
+    generic: ['猜猜匿名信是誰寫的', '寫一封匿名信給在意的人', '問問鄰居有沒有收到信'],
+  },
+  {
+    id: 'lights', name: '夜空的怪光', emoji: '🛸', summary: '有人在山坡上空看到會動的怪光，有人說是外星人，有人說是螢火蟲。',
+    prompt: '最近好幾個晚上，有人在山坡上空看到會動的怪光。有人說是外星人、有人說是流星、有人說是螢火蟲，愛熱鬧的人晚上跑去山坡守著，膽小的人連窗簾都不敢拉開。',
+    notice: '夜空出現怪光，晚上上山請結伴同行，注意安全！',
+    roles: { ranger: '帶大家上山找怪光', teacher: '用科學解釋怪光', blogger: '拍下怪光的照片', police: '確認夜裡上山的人都平安', librarian: '查查以前有沒有人看過怪光', drifter: '說自己早就看過了' },
+    generic: ['晚上抬頭看看天空', '約朋友一起上山找怪光', '弄清楚怪光到底是什麼'],
+  },
+  {
+    id: 'stranger', name: '神秘的旅人', emoji: '🎩', summary: '一位戴帽子的旅人在咖啡館待了下來，沒人知道他從哪來、要做什麼。',
+    prompt: '一位戴著寬邊帽的旅人來到小鎮，每天坐在咖啡館角落寫東西。沒人知道他從哪裡來、要做什麼：有人好奇去搭話、有人懷疑他是壞人，也有人覺得他好像在找什麼。',
+    notice: '鎮上來了一位旅人，大家友善一點，有事找阿正。',
+    roles: { coffee: '打聽旅人的來歷', police: '確認旅人不是壞人', blogger: '訪問神秘的旅人', librarian: '幫旅人找他要的書', drifter: '跟旅人交個朋友', mayor: '讓旅人感受小鎮的溫暖' },
+    generic: ['找機會跟旅人搭個話', '猜猜旅人在寫什麼', '留意旅人都去了哪裡'],
+  },
+  {
+    id: 'blackout', name: '大停電', emoji: '🕯️', summary: '電線出了問題，鎮上停電好幾天，大家點著蠟燭過日子。',
+    prompt: '鎮上的電線出了問題，停電了好幾天。大家點著蠟燭過日子：有人到處借電池、有人抱怨冰箱裡的東西壞了，也有人覺得少了電，鄰居反而常常聚在一起聊天。',
+    notice: '停電期間請小心用火，有需要的鄰居請告訴大家！',
+    roles: { caretaker: '想辦法把電修好', mechanic: '幫大家修手電筒和發電機', firefighter: '提醒大家小心蠟燭的火', market: '替大家準備蠟燭和電池', mayor: '照顧好停電中的每一戶', coffee: '用炭火煮咖啡給大家' },
+    generic: ['去雜貨鋪買蠟燭和電池', '晚上去鄰居家一起聊天', '把冰箱裡的東西先吃掉'],
+  },
+  {
+    id: 'flu', name: '感冒大流行', emoji: '🤧', summary: '鎮上流行感冒，大家咳個不停，有人照顧別人，有人躲著不敢出門。',
+    prompt: '鎮上正流行感冒，好多人咳個不停。大家想辦法：有人煮薑湯送鄰居、有人戴口罩躲在家、有人硬撐著上班，也有人一邊打噴嚏一邊說自己沒事。',
+    notice: '感冒流行中，多喝水、多休息，不舒服別硬撐！',
+    roles: { pastry: '做暖呼呼的甜湯給病人', coffee: '推出熱薑茶', market: '準備足夠的薑和蜂蜜', teacher: '提醒大家勤洗手', mayor: '照顧好生病的居民', firefighter: '幫忙送病人回家休息' },
+    generic: ['煮一碗薑湯送給生病的鄰居', '早點睡、多喝水', '問問感冒的朋友好點了沒'],
+  },
+  {
+    id: 'drought', name: '溪水快乾了', emoji: '🏜️', summary: '好久沒下雨，溪水一天比一天少，大家省水、找水，也吵了起來。',
+    prompt: '小鎮好久沒下雨，溪水一天比一天少。大家開始省水：有人想辦法接水、有人擔心花和菜都會枯死，也有人為了誰用水用太多吵了起來。',
+    notice: '溪水快乾了，請大家省著用水，一起撐到下雨！',
+    roles: { florist: '想辦法讓花撐過乾旱', fisher: '救出困在淺水裡的魚', ranger: '到山上找新的水源', caretaker: '修好漏水的水管', mayor: '把水公平地分給大家', firefighter: '管好消防用的水' },
+    generic: ['在家裡省著用水', '到溪邊看看水位', '幫鄰居一起提水'],
+  },
+  {
+    id: 'blossom', name: '賞花季', emoji: '🌸', summary: '湖邊的花開滿了，大家忙著野餐、拍照、約喜歡的人散步。',
+    prompt: '湖邊的花一夜之間全開了，粉紅一片。大家忙著賞花：有人準備野餐、有人拍照、有人約喜歡的人去散步，也有人花粉過敏，噴嚏打個不停。',
+    notice: '湖邊花開了！週末一起去野餐賞花吧！',
+    roles: { florist: '帶大家認識每一種花', artist: '畫下花開的湖邊', pastry: '做賞花的櫻花點心', coffee: '準備野餐的飲料', blogger: '拍最美的賞花照', mayor: '辦一場賞花野餐會' },
+    generic: ['約朋友去湖邊賞花', '準備一份野餐便當', '拍一張最美的花'],
+  },
+  {
+    id: 'harvest', name: '豐收季', emoji: '🌾', summary: '秋天到了，田裡的作物要收成，大家互相幫忙，準備豐收宴。',
+    prompt: '秋天到了，鎮外的田裡金黃一片，該收成了。大家互相幫忙：有人下田、有人做醃菜、有人準備豐收宴的大餐，也有人只想等著吃。',
+    notice: '豐收季到了！收成完，週末廣場一起辦豐收宴！',
+    roles: {
+      market: '收購大家的收成', baker: '用新麥烤一爐麵包', pastry: '做南瓜派', coffee: '推出秋天限定的飲料',
+      mayor: '辦一場熱鬧的豐收宴', ranger: '到山上採栗子', florist: '用稻穗做裝飾',
+    },
+    generic: ['幫忙收成', '準備一道豐收宴的菜', '把收成分一點給鄰居'],
+  },
+  {
+    id: 'firstsnow', name: '等待第一場雪', emoji: '❄️', summary: '聽說今年會下雪，大家期待著第一場雪，也忙著準備過冬。',
+    prompt: '天氣越來越冷，聽說今年小鎮會下第一場雪。大家忙著準備過冬：有人織圍巾、有人囤柴火、有人每天看天空等雪，也有人怕冷只想躲在被窩。',
+    notice: '天氣轉冷了，大家注意保暖，說不定很快就會下雪！',
+    roles: {
+      crafter: '織圍巾送給大家', coffee: '推出暖呼呼的熱可可', caretaker: '幫大家檢查暖爐', ranger: '到山上撿柴火',
+      pastry: '做冬天的熱甜點', mayor: '讓大家溫暖過冬', firefighter: '提醒大家暖爐的安全',
+    },
+    generic: ['準備好過冬的衣服', '每天看看天空有沒有下雪', '送一份溫暖給怕冷的人'],
+  },
+  {
+    id: 'newyear', name: '要過年了', emoji: '🧧', summary: '快過年了，大家忙著辦年貨、寫春聯、大掃除，等著團圓。',
+    prompt: '快過年了，小鎮熱鬧起來。大家忙著辦年貨、寫春聯、大掃除，準備團圓飯和紅包，也有人一個人過年，有點寂寞。',
+    notice: '快過年了！除夕夜廣場一起吃團圓飯、放煙火！',
+    roles: {
+      market: '替大家準備年貨', artist: '幫大家寫春聯', baker: '蒸一大籠年糕', pastry: '做新年的糖果盒',
+      mayor: '辦一場全鎮的團圓飯', firefighter: '看好除夕的煙火安全', teacher: '教大家寫吉祥話',
+    },
+    generic: ['去雜貨鋪辦年貨', '把家裡打掃乾淨過新年', '邀一個人過年的鄰居一起吃飯'],
+  },
+  {
+    id: 'garden', name: '社區菜園', emoji: '🥕', summary: '空地變成了社區菜園，大家搶著認養一塊地，比誰種得好。',
+    prompt: '鎮長把一塊空地變成社區菜園，每個人都能認養一小塊地。大家忙著翻土、播種、澆水、抓蟲，互相比誰的菜長得好，也有人種了三天就放棄了。',
+    notice: '社區菜園開放認養！想種菜的快來挑一塊地！',
+    roles: { florist: '教大家怎麼種菜', market: '收購菜園的蔬菜', ranger: '帶山上的好土來', mayor: '讓菜園長得綠油油', pastry: '用菜園的南瓜做點心', teacher: '帶學生一起種菜' },
+    generic: ['每天去菜園澆水', '種出一顆最大的蔬菜', '把收成分給鄰居'],
+  },
+  {
+    id: 'band', name: '組一支樂團', emoji: '🎸', summary: '有人提議組樂團去比賽，大家搶著當主唱，也有人五音不全。',
+    prompt: '有人提議組一支小鎮樂團去參加城裡的比賽。大家搶著加入：有人想當主唱、有人在家敲鍋子練鼓、有人寫歌詞，也有人五音不全卻最熱情。',
+    notice: '小鎮樂團招募團員！會不會樂器都歡迎！',
+    roles: { musician: '把樂團帶去比賽', artist: '設計樂團的標誌', teacher: '教大家看樂譜', crafter: '自己做一把樂器', blogger: '替樂團寫宣傳', coffee: '把咖啡館借給樂團練習' },
+    generic: ['找一樣自己會的樂器', '每天練一點', '幫樂團想一個團名'],
+  },
+  {
+    id: 'bookclub', name: '全鎮讀書會', emoji: '📚', summary: '圖書館發起讀書會，大家讀同一本書，討論時意見完全不同。',
+    prompt: '圖書館發起了全鎮讀書會，每個人讀同一本小說，週末一起討論。有人熬夜讀完、有人只看結局、有人為了主角吵起來，也有人一頁都沒翻。',
+    notice: '全鎮讀書會開始了！到圖書館借書，週末一起聊！',
+    roles: { librarian: '帶好每一場讀書會', teacher: '整理書裡的好問題', blogger: '寫一篇讀書心得', artist: '畫出書裡的場景', coffee: '準備讀書會的咖啡' },
+    generic: ['把讀書會的書讀完', '想好討論時要說什麼', '找人一起討論結局'],
+  },
+  {
+    id: 'health', name: '健康挑戰', emoji: '🥗', summary: '鎮長發起健康挑戰，大家比誰走得多、吃得健康，也有人偷吃宵夜。',
+    prompt: '鎮長發起了全鎮健康挑戰：每天多走路、多吃蔬菜、早點睡。大家互相比賽、互相監督，有人認真到每天早上跑步，也有人半夜偷偷吃宵夜。',
+    notice: '全鎮健康挑戰開始！多走路、多吃菜、早點睡！',
+    roles: {
+      ranger: '帶大家去爬山', firefighter: '教大家做體操', pastry: '研發不甜的健康點心', baker: '做全麥麵包',
+      coffee: '推出無糖的新飲料', mayor: '帶頭每天快走', drifter: '偷吃宵夜不被抓到',
+    },
+    generic: ['每天多走一點路', '少吃一點甜的', '找朋友一起運動'],
+  },
 ]
 
 /** 選單上分組顯示用：每個預設主題只屬於一組。 */
-export const THEME_GROUPS: ReadonlyArray<{ label: string; ids: readonly string[] }> = [
-  { label: '熱鬧活動', ids: ['festival', 'cooking', 'sports', 'fishing', 'art', 'tourist'] },
-  { label: '人與人', ids: ['romance', 'election', 'feud', 'rumor'] },
-  { label: '謎團事件', ids: ['mystery', 'treasure', 'ghost', 'lostcat'] },
-  { label: '小鎮考驗', ids: ['shop', 'storm', 'heatwave', 'cleanup'] },
+export const THEME_GROUPS: ReadonlyArray<{ label: string; emoji: string; ids: readonly string[] }> = [
+  { label: '熱鬧活動', emoji: '🎉', ids: ['festival', 'concert', 'cooking', 'sports', 'fishing', 'art', 'tourist', 'fleamarket', 'movienight'] },
+  { label: '人與人', emoji: '💬', ids: ['romance', 'wedding', 'reunion', 'election', 'feud', 'rivalry', 'rumor'] },
+  { label: '謎團事件', emoji: '🔍', ids: ['mystery', 'treasure', 'ghost', 'lostcat', 'letters', 'lights', 'stranger'] },
+  { label: '季節節日', emoji: '🍂', ids: ['blossom', 'harvest', 'firstsnow', 'newyear'] },
+  { label: '一起挑戰', emoji: '🌱', ids: ['garden', 'band', 'bookclub', 'health'] },
+  { label: '小鎮考驗', emoji: '⛈️', ids: ['shop', 'storm', 'heatwave', 'drought', 'blackout', 'flu', 'cleanup'] },
 ]
+
+/** 預設主題在哪一組。 */
+export const themeGroupOf = (id: string | null | undefined) => THEME_GROUPS.find(({ ids }) => id !== null && id !== undefined && ids.includes(id))
 
 const clip = (text: string, limit: number) => [...text].slice(0, limit).join('')
 export const cleanThemeText = (text: string) => clip(text.replace(/[\r\n\t「」"]/g, ' ').replace(/\s+/g, ' ').trim(), CUSTOM_THEME_LIMIT)
@@ -465,6 +628,226 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
       { label: '打掃的成就感', lines: ['掃乾淨以後，小鎮看起來好舒服。', '對啊，辛苦是值得的。'] },
     ],
     thoughts: ['那個角落還沒掃到。', '乾淨的街道，走起來就是不一樣。', '又是誰亂丟垃圾？', '掃完要好好洗個澡。'],
+  },
+  concert: {
+    chat: 1.2,
+    errand: { sceneId: 'outdoor', action: '到噴泉廣場聽排練', journal: '想去噴泉廣場聽聽音樂會的排練', chance: 0.4 },
+    topicChance: 0.3,
+    topics: [
+      { label: '聊要表演什麼', lines: ['你音樂會要上台嗎？', '想啊，可是好緊張。'] },
+      { label: '聊喜歡的歌', lines: ['你最喜歡哪首歌？', '有一首我一聽就想跟著哼。'] },
+      { label: '聊舞台', lines: ['舞台搭得怎樣了？', '快好了，就差燈。'] },
+    ],
+    thoughts: ['上台的時候會不會忘詞？', '那段旋律一直在腦子裡轉。', '音樂會那天天氣要好啊。', '要坐哪裡才聽得最清楚呢？'],
+  },
+  fleamarket: {
+    chat: 1.2,
+    errand: { sceneId: 'outdoor', action: '到廣場逛跳蚤市集', journal: '想去廣場的跳蚤市集挖寶', chance: 0.4 },
+    topicChance: 0.3,
+    topics: [
+      { label: '聊要賣什麼', lines: ['你要拿什麼去市集賣？', '一堆舊書，可是每本都捨不得。'] },
+      { label: '炫耀挖到的寶', lines: ['你看，我用一顆蘋果換到這個！', '這也太划算了吧！'] },
+      { label: '討價還價', lines: ['這個算我便宜一點嘛。', '好啦，看在你是鄰居的份上。'] },
+    ],
+    thoughts: ['那件舊外套，到底要不要賣？', '說不定能在市集上挖到寶。', '家裡的東西怎麼這麼多？', '別人不要的，也許正是我要的。'],
+  },
+  movienight: {
+    chat: 1.2, warmth: 1.2,
+    errand: { sceneId: 'library-interior', action: '去圖書館找電影的原著', journal: '想去圖書館找找電影的原著小說', chance: 0.3, skipRoles: ['librarian'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '聊要看哪部片', lines: ['電影夜你投哪一部？', '我投那部老愛情片。'] },
+      { label: '約看電影', lines: ['電影夜要不要坐一起？', '好啊，我帶爆米花！'] },
+      { label: '聊喜歡的電影', lines: ['你看過最感動的電影是哪部？', '有一部我每看必哭。'] },
+    ],
+    thoughts: ['到底要投哪一部呢？', '電影夜要坐在誰旁邊……', '晚上會不會冷？要帶毯子。', '好久沒看電影了。'],
+  },
+  wedding: {
+    chat: 1.2, warmth: 1.4,
+    errand: { sceneId: 'florist-interior', action: '去花房幫忙綁婚禮的花', journal: '想去花房幫忙綁婚禮要用的花', chance: 0.4, skipRoles: ['florist'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '聊婚禮的準備', lines: ['婚禮那天你要穿什麼？', '還在煩惱，你呢？'] },
+      { label: '聊結婚禮物', lines: ['要送新人什麼禮物好？', '送點實用的吧，像一組鍋子。'] },
+      { label: '聊自己的心事', lines: ['看別人結婚，有點羨慕。', '你的那個人，也許就快出現了。'] },
+    ],
+    thoughts: ['婚禮那天一定很美。', '要送什麼禮物才好呢？', '如果是我，會想要什麼樣的婚禮？', '有點羨慕那對新人。'],
+  },
+  rivalry: {
+    chat: 1.2, quarrel: 1.4,
+    errand: { sceneId: 'cafe-interior', action: '去咖啡館試吃新品', journal: '想去咖啡館試吃那個引起大戰的新品', chance: 0.4, skipRoles: ['coffee', 'baker'] },
+    topicChance: 0.35,
+    topics: [
+      { label: '選邊站', lines: ['你挺咖啡館還是麵包店？', '我兩邊都吃，比較划算。'] },
+      { label: '比口味', lines: ['咖啡館那個比較香吧？', '可是麵包店的比較大一個！'] },
+      { label: '勸和', lines: ['兩家老闆這樣吵下去不好吧。', '對啊，大家都是鄰居。'] },
+    ],
+    thoughts: ['到底哪一家比較好吃？', '今天要去哪一家呢……', '兩家老闆會不會吵起來？', '要是能兩種一起吃就好了。'],
+  },
+  reunion: {
+    chat: 1.3, warmth: 1.4,
+    errand: { sceneId: 'cafe-interior', action: '去咖啡館聊以前的事', journal: '想去咖啡館跟大家聊聊以前的事', chance: 0.35, skipRoles: ['coffee'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '聊往事', lines: ['你還記得我們小時候在溪邊抓魚嗎？', '記得！你還掉進水裡。'] },
+      { label: '翻舊照片', lines: ['你看這張，那時候大家都好年輕。', '那時候小鎮還沒有這麼多房子呢。'] },
+      { label: '聊老朋友', lines: ['你覺得他會變很多嗎？', '人會變，但心應該不會。'] },
+    ],
+    thoughts: ['好久沒見了，他還好嗎？', '那時候為什麼要吵那一架呢？', '小鎮變了好多。', '見到面，第一句話要說什麼？'],
+  },
+  letters: {
+    chat: 1.2,
+    errand: { sceneId: 'outdoor', action: '到郵筒附近看誰在投信', journal: '想去郵筒附近看看是誰在投匿名信', chance: 0.3, skipRoles: ['postal'] },
+    topicChance: 0.35,
+    topics: [
+      { label: '猜寫信的人', lines: ['你覺得匿名信是誰寫的？', '字那麼工整，一定是常讀書的人。'] },
+      { label: '聊收到的信', lines: ['我的信上說，謝謝我那天幫忙。', '好溫暖！我的就有點嚇人了。'] },
+      { label: '想回信', lines: ['要是能回信就好了。', '放在郵筒旁邊，說不定他會看到。'] },
+    ],
+    thoughts: ['那封信，到底是誰寫的？', '信上說的那件事，他怎麼會知道？', '也許我也該寫一封信給誰。', '明天信箱裡會不會又有信？'],
+  },
+  lights: {
+    chat: 1.1,
+    errand: { sceneId: 'outdoor', action: '到山坡上找怪光', journal: '想去山坡上看看那道怪光', chance: 0.35 },
+    topicChance: 0.35,
+    topics: [
+      { label: '猜怪光是什麼', lines: ['你覺得那道光是什麼？', '我賭是外星人！'] },
+      { label: '聊目擊經過', lines: ['我昨晚好像看到它在轉圈！', '真的假的？今晚我也要去。'] },
+      { label: '有點害怕', lines: ['要是真的是外星人怎麼辦？', '那就請它喝杯咖啡吧。'] },
+    ],
+    thoughts: ['今晚會不會又出現？', '如果真的是外星人……', '那道光，好像在跟我們打招呼。', '山上晚上好冷，要多穿一點。'],
+  },
+  stranger: {
+    chat: 1.2,
+    errand: { sceneId: 'cafe-interior', action: '去咖啡館看旅人在寫什麼', journal: '想去咖啡館看看那位旅人在寫什麼', chance: 0.35, skipRoles: ['coffee'] },
+    topicChance: 0.35,
+    topics: [
+      { label: '猜旅人的來歷', lines: ['那個戴帽子的人，到底是誰？', '聽說是從很遠的城市來的。'] },
+      { label: '聊旅人在寫什麼', lines: ['他每天寫個不停，在寫什麼啊？', '我偷看到一眼，好像是地圖。'] },
+      { label: '懷疑旅人', lines: ['他會不會是壞人？', '我覺得他只是有點寂寞。'] },
+    ],
+    thoughts: ['那位旅人，到底在找什麼？', '要不要鼓起勇氣去打招呼？', '他的帽子底下，藏著什麼故事？', '說不定他也覺得這裡很好。'],
+  },
+  blackout: {
+    chat: 1.3, warmth: 1.2, incidents: 1.2,
+    errand: { sceneId: 'market-interior', action: '去雜貨鋪買蠟燭和電池', journal: '想去雜貨鋪買點蠟燭和電池', chance: 0.4, skipRoles: ['market'] },
+    topicChance: 0.35,
+    topics: [
+      { label: '抱怨停電', lines: ['冰箱裡的東西都快壞了。', '乾脆今晚一起煮掉吧！'] },
+      { label: '燭光聊天', lines: ['沒有電，晚上反而好安靜。', '對啊，好久沒看到這麼多星星。'] },
+      { label: '互相幫忙', lines: ['我家還有多的蠟燭，要不要？', '太好了，謝謝你！'] },
+    ],
+    thoughts: ['電什麼時候才會來？', '燭光下的小鎮，其實也挺美的。', '手電筒的電池快沒了。', '少了電，好像多了點時間。'],
+  },
+  flu: {
+    chat: 0.7, warmth: 1.3,
+    errand: { sceneId: 'market-interior', action: '去雜貨鋪買薑和蜂蜜', journal: '想去雜貨鋪買點薑和蜂蜜煮薑湯', chance: 0.4, skipRoles: ['market'] },
+    topicChance: 0.35,
+    topics: [
+      { label: '互相關心', lines: ['你的感冒好點了嗎？', '好多了，謝謝你的薑湯。'] },
+      { label: '交換偏方', lines: ['喝蜂蜜檸檬最有效了。', '我家都喝薑湯配黑糖。'] },
+      { label: '抱怨生病', lines: ['咳了好幾天，好難受。', '快回家躺著，我幫你跑腿。'] },
+    ],
+    thoughts: ['喉嚨好像有點癢……', '今天要早點睡。', '那位鄰居一個人住，不知道好點沒。', '好想趕快好起來去散步。'],
+  },
+  drought: {
+    weather: 'sunny', quarrel: 1.3,
+    errand: { sceneId: 'outdoor', action: '到溪邊看水位', journal: '想去溪邊看看水位又降了多少', chance: 0.35 },
+    topicChance: 0.35,
+    topics: [
+      { label: '擔心溪水', lines: ['溪水又少了一截。', '再不下雨就麻煩了。'] },
+      { label: '交換省水妙招', lines: ['我洗菜的水都拿去澆花了。', '好聰明，我也來試試。'] },
+      { label: '為用水吵架', lines: ['聽說有人偷偷用水洗車！', '太過分了，大家都在省耶。'] },
+    ],
+    thoughts: ['今天會不會下雨？', '花都快枯了……', '每一滴水都要省著用。', '天好藍，可是好渴。'],
+  },
+  blossom: {
+    chat: 1.3, warmth: 1.3,
+    errand: { sceneId: 'outdoor', action: '到湖邊賞花', journal: '想去湖邊看看花開得怎樣', chance: 0.45 },
+    topicChance: 0.3,
+    topics: [
+      { label: '約賞花', lines: ['週末要不要一起去湖邊賞花？', '好啊，我帶便當！'] },
+      { label: '聊花', lines: ['你最喜歡哪一種花？', '粉紅色的那種，我叫不出名字。'] },
+      { label: '花粉過敏', lines: ['哈啾！花好美，可是我好癢。', '要不要戴個口罩？'] },
+    ],
+    thoughts: ['花開得正好。', '要約誰一起去賞花呢？', '花瓣飄下來的樣子好美。', '花謝之前，一定要去看一次。'],
+  },
+  harvest: {
+    chat: 1.2,
+    errand: { sceneId: 'market-interior', action: '去雜貨鋪幫忙搬收成', journal: '想去雜貨鋪幫忙搬收成的作物', chance: 0.4, skipRoles: ['market'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '聊收成', lines: ['今年的南瓜好大一顆！', '我家的番薯也長得很好。'] },
+      { label: '聊豐收宴', lines: ['豐收宴你要帶什麼菜？', '我想做烤南瓜。'] },
+      { label: '抱怨好累', lines: ['搬了一整天，腰好痠。', '辛苦了，豐收宴多吃一點。'] },
+    ],
+    thoughts: ['今年的收成真好。', '豐收宴要做什麼菜呢？', '秋天的風，有稻子的味道。', '忙完要好好睡一覺。'],
+  },
+  firstsnow: {
+    chat: 1.1, warmth: 1.2,
+    errand: { sceneId: 'cafe-interior', action: '去咖啡館喝熱可可', journal: '冷得受不了，想去咖啡館喝杯熱可可', chance: 0.35, skipRoles: ['coffee'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '等下雪', lines: ['你覺得今年真的會下雪嗎？', '希望會！我想堆雪人。'] },
+      { label: '怕冷', lines: ['好冷喔，手都凍僵了。', '來，這個暖暖包給你。'] },
+      { label: '準備過冬', lines: ['你家的柴火夠嗎？', '還差一點，明天去山上撿。'] },
+    ],
+    thoughts: ['今天會下雪嗎？', '好想堆一個雪人。', '被窩外面好冷……', '第一場雪，要跟誰一起看呢？'],
+  },
+  newyear: {
+    chat: 1.3, warmth: 1.3,
+    errand: { sceneId: 'market-interior', action: '去雜貨鋪辦年貨', journal: '想去雜貨鋪辦點年貨', chance: 0.45, skipRoles: ['market'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '聊年貨', lines: ['你年貨辦好了嗎？', '還沒，糖果好難選。'] },
+      { label: '聊團圓飯', lines: ['除夕要跟誰一起吃飯？', '要不要來我家？人多熱鬧。'] },
+      { label: '提早拜年', lines: ['新年快樂，恭喜發財！', '紅包拿來！哈哈。'] },
+    ],
+    thoughts: ['今年過得真快。', '團圓飯要準備什麼菜？', '新的一年，想做點不一樣的事。', '一個人過年的鄰居，要不要邀他來？'],
+  },
+  garden: {
+    chat: 1.1,
+    errand: { sceneId: 'outdoor', action: '到菜園澆水', journal: '想去菜園看看自己的菜長得怎樣', chance: 0.45 },
+    topicChance: 0.3,
+    topics: [
+      { label: '比誰的菜好', lines: ['你的番茄紅了沒？', '還沒，可是我的小黃瓜長好長了！'] },
+      { label: '抓蟲', lines: ['我的菜又被蟲吃了！', '試試看灑點辣椒水。'] },
+      { label: '交換種子', lines: ['我有多的種子，要不要？', '好啊，我用番茄苗跟你換。'] },
+    ],
+    thoughts: ['菜苗今天有長高嗎？', '該去澆水了。', '好想吃自己種的菜。', '那隻蟲又來了……'],
+  },
+  band: {
+    chat: 1.2,
+    errand: { sceneId: 'cafe-interior', action: '去咖啡館聽樂團練習', journal: '想去咖啡館聽聽樂團練習', chance: 0.35, skipRoles: ['coffee'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '搶當主唱', lines: ['主唱應該讓我來！', '你上次唱歌，狗都跑了耶。'] },
+      { label: '想團名', lines: ['樂團要叫什麼名字？', '「晨光與他的朋友們」怎麼樣？'] },
+      { label: '檢討練習', lines: ['你那段鼓又打快了。', '我太興奮了嘛！'] },
+    ],
+    thoughts: ['那段和聲還沒練好。', '團名到底要叫什麼？', '站在台上會是什麼感覺？', '手指好痛，可是好開心。'],
+  },
+  bookclub: {
+    chat: 1.2,
+    errand: { sceneId: 'library-interior', action: '去圖書館借讀書會的書', journal: '想去圖書館借讀書會要讀的書', chance: 0.35, skipRoles: ['librarian'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '聊劇情', lines: ['你讀到哪裡了？', '別爆雷！我才讀到一半。'] },
+      { label: '爭論主角', lines: ['主角最後那個決定太傻了。', '我倒覺得他很勇敢。'] },
+      { label: '偷懶沒讀', lines: ['其實我只看了結局……', '我連書都還沒借。'] },
+    ],
+    thoughts: ['主角為什麼要那樣做？', '今晚要再讀一章。', '結局會是什麼呢？', '那句話寫得真好。'],
+  },
+  health: {
+    chat: 1.1,
+    errand: { sceneId: 'outdoor', action: '在街上快走', journal: '想去街上快走幾圈', chance: 0.45 },
+    topicChance: 0.3,
+    topics: [
+      { label: '互相監督', lines: ['你今天走了幾步？', '一萬步！你呢？'] },
+      { label: '偷吃宵夜', lines: ['我昨晚偷吃了一碗泡麵……', '噓，我也是。'] },
+      { label: '約運動', lines: ['明天早上一起去跑步？', '好，可是我起不來。'] },
+    ],
+    thoughts: ['今天的步數還不夠。', '好想吃甜的……', '早睡早起，身體真的變輕了。', '明天要記得早起。'],
   },
 }
 

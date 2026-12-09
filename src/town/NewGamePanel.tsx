@@ -5,7 +5,7 @@ import { ORIGINAL_PERSONALITY_ID, PERSONALITIES, PERSONALITY_GROUPS, personality
 import { FIXED_ROLES, MAYOR_ID, NAME_MAX_LENGTH, newcomerDefinitions, OCCUPATION_ROLES, renameTextWith, residentDefinitions, serviceDefinitions, type ResidentDefinition, type ResidentRole } from '../simulation/residents'
 import { AI_NAMES, type AiProvider } from '../../server/aiPricing.ts'
 import { castNameIn, castRoleIn, duplicateNames, randomAis, randomCast, rerollCast, SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
-import { CUSTOM_THEME_ID, CUSTOM_THEME_LIMIT, cleanThemeText, THEME_GROUPS, themePreset } from '../simulation/themes'
+import { CUSTOM_THEME_ID, CUSTOM_THEME_LIMIT, cleanThemeText, THEME_GROUPS, THEME_PRESETS, themeGroupOf, themePreset } from '../simulation/themes'
 import { townFetch } from './townFetch'
 import { roleLabels } from './residentLabels'
 
@@ -53,6 +53,16 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
   const [customText, setCustomText] = useState(initial.theme?.id === CUSTOM_THEME_ID ? initial.theme.text ?? '' : '')
   const themeId = setup.theme?.id ?? null
   const pickTheme = (id: string | null) => setSetup((current) => ({ ...current, theme: id === null ? null : id === CUSTOM_THEME_ID ? { id, text: customText } : { id } }))
+  // 主題分頁：一次只看一組，打開時停在已選主題的那一組。
+  const [themeTab, setThemeTab] = useState(() => themeGroupOf(initial.theme?.id)?.label ?? THEME_GROUPS[0].label)
+  const shownGroup = THEME_GROUPS.find(({ label }) => label === themeTab) ?? THEME_GROUPS[0]
+  const pickedGroup = themeGroupOf(themeId)?.label
+  const randomTheme = () => {
+    const choices = THEME_PRESETS.filter(({ id }) => id !== themeId)
+    const preset = choices[Math.floor(Math.random() * choices.length)]
+    setThemeTab(themeGroupOf(preset.id)?.label ?? themeTab)
+    pickTheme(preset.id)
+  }
   const typeTheme = (text: string) => {
     setCustomText(text)
     setSetup((current) => ({ ...current, theme: { id: CUSTOM_THEME_ID, text } }))
@@ -123,19 +133,28 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
       </div>
       <div className="new-game-theme">
         <div className="new-game-theme-options" role="radiogroup" aria-label="這場的主題">
-          <div className="new-game-theme-row">
-            <span>這場的主題</span>
+          <div className="new-game-theme-top">
+            <h3>這場的主題</h3>
             <button type="button" role="radio" aria-checked={themeId === null} onClick={() => pickTheme(null)}>🏡 平常的日子</button>
             <button type="button" role="radio" aria-checked={themeId === CUSTOM_THEME_ID} onClick={() => pickTheme(CUSTOM_THEME_ID)}>✨ 自己寫</button>
+            <button type="button" className="new-game-theme-random" onClick={randomTheme}>🎲 隨機挑一個</button>
           </div>
-          {THEME_GROUPS.map((group) => <div key={group.label} className="new-game-theme-row" role="group" aria-label={group.label}>
-            <span>{group.label}</span>
-            {group.ids.map((id) => themePreset(id)).filter((preset) => preset !== undefined).map((preset) =>
-              <button key={preset.id} type="button" role="radio" aria-checked={themeId === preset.id} onClick={() => pickTheme(preset.id)}>{preset.emoji} {preset.name}</button>)}
-          </div>)}
+          <div className="new-game-theme-tabs" role="tablist" aria-label="主題分類">
+            {THEME_GROUPS.map((group) => <button key={group.label} type="button" role="tab" aria-selected={group.label === shownGroup.label} onClick={() => setThemeTab(group.label)}>
+              {group.emoji} {group.label}<small>{group.ids.length}</small>{pickedGroup === group.label && <i aria-label="已選的主題在這裡" />}
+            </button>)}
+          </div>
+          <div className="new-game-theme-grid" role="tabpanel" aria-label={shownGroup.label}>
+            {shownGroup.ids.map((id) => themePreset(id)).filter((preset) => preset !== undefined).map((preset) =>
+              <button key={preset.id} type="button" role="radio" aria-checked={themeId === preset.id} aria-label={`${preset.emoji} ${preset.name}`} onClick={() => pickTheme(preset.id)}>
+                <span aria-hidden="true">{preset.emoji}</span>
+                <strong>{preset.name}</strong>
+                <small>{renameTextWith(preset.summary, setup.cast)}</small>
+              </button>)}
+          </div>
         </div>
         {themeId === CUSTOM_THEME_ID && <input aria-label="自己寫的主題" maxLength={CUSTOM_THEME_LIMIT} value={customText} placeholder="例如：大家都想學做菜" autoFocus onChange={(event) => typeTheme(event.target.value)} />}
-        <p>{themeSummary}{themeId !== null && !customEmpty && <small>開場鎮長會貼出第一張公告，每位居民也會有一個相關的小目標；開著 AI 時，他們想事情、排行程、聊天都會繞著它。</small>}</p>
+        <p>{themePreset(themeId ?? undefined) && <strong>已選：{themePreset(themeId ?? undefined)?.emoji} {themePreset(themeId ?? undefined)?.name}　</strong>}{themeSummary}{themeId !== null && !customEmpty && <small>開場鎮長會貼出第一張公告，每位居民也會有一個相關的小目標；開著 AI 時，他們想事情、排行程、聊天都會繞著它。</small>}</p>
       </div>
       <div className="new-game-list">
         <h3>一開始就住在鎮上</h3>

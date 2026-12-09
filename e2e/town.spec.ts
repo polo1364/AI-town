@@ -470,6 +470,7 @@ test('a new game lets every resident get a personality and ends with a town endi
   // 主題簡介裡的名字跟著面板上正在改的名字換。
   await dialog.getByLabel('阿辰的名字', { exact: true }).fill('大辰')
   await dialog.getByLabel('大辰的職業', { exact: true }).selectOption('market')
+  await dialog.getByRole('tab', { name: /小鎮考驗/ }).click()
   await dialog.getByRole('radio', { name: '🏪 雜貨鋪快倒了' }).click()
   await expect(dialog.locator('.new-game-theme > p')).toContainText('大辰的雜貨鋪')
   await dialog.getByRole('radio', { name: '🏡 平常的日子' }).click()

@@ -30,7 +30,7 @@ describe('這場的主題', () => {
   })
 
   it('預設主題夠多，每個都有規則、話題、內心話和分組', () => {
-    expect(THEME_PRESETS.length).toBeGreaterThanOrEqual(18)
+    expect(THEME_PRESETS.length).toBeGreaterThanOrEqual(38)
     expect(new Set(THEME_PRESETS.map(({ id }) => id)).size).toBe(THEME_PRESETS.length)
     const grouped = THEME_GROUPS.flatMap(({ ids }) => ids)
     expect([...grouped].sort()).toEqual(THEME_PRESETS.map(({ id }) => id).sort())
@@ -238,6 +238,7 @@ describe('照主題評結局', () => {
         const outcome = ending(preset.id, progress)
         expect(outcome.title, preset.id).not.toBe(`「${preset.name}」`)
         expect(outcome.text.length, preset.id).toBeGreaterThan(10)
+        expect(outcome.text, preset.id).not.toMatch(/[{}]/)
       }
     }
     const stats = { chen: { chats: 0, quarrels: 0, told: 0, greetings: 0, impulses: 0, schemes: 4 } }

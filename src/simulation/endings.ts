@@ -2,6 +2,7 @@ import { friendshipOf, initialFriendships, type ResidentStats } from './interact
 import { NEUTRAL_TRAITS, type Traits } from './personalities'
 import { dayOf } from './plans'
 import { allResidentDefinitions, MAYOR_ID, renameText } from './residents'
+import { TIERED_ENDINGS } from './themeEndings'
 import type { TownSimulationState } from './townSimulation'
 
 /**
@@ -298,7 +299,17 @@ function rawThemeOutcome(state: TownSimulationState, metrics: TownMetrics, nameO
       if (score >= 0.4) return { emoji: '🧹', title: '掃了一大半', text: `出動了 ${count('errands')} 趟，主要的街道都乾淨了，只剩幾個角落還沒人去。${hero}` }
       return { emoji: '🗑️', title: '垃圾還堆在角落', text: `只有 ${count('errands')} 趟有人出來掃，大掃除草草結束。鎮長默默拿起掃把，自己掃了起來。` }
     }
-    default:
+    default: {
+      const tiered = TIERED_ENDINGS[theme.id]
+      if (tiered) {
+        const score = perResidentDay(tiered.by === 'errands' ? count('errands') : count('talks') + 2 * count('errands'))
+        const [high, mid] = tiered.by === 'errands' ? [0.7, 0.35] : [2, 1.2]
+        const best = champion()
+        const hero = best && best.count >= 2 ? `最投入的是${nameOf(best.id)}，一個人就跑了 ${best.count} 趟。` : ''
+        const [emoji, title, text] = tiered.tiers[score >= high ? 0 : score >= mid ? 1 : 2]
+        return { emoji, title, text: text.replaceAll('{errands}', String(count('errands'))).replaceAll('{talks}', String(count('talks'))).replaceAll('{hero}', hero) }
+      }
       return { emoji: theme.emoji, title: `「${theme.name}」`, text: `這幾天鎮上大家都在意「${theme.name}」，一共聊了 ${metrics.chats} 次天，每個人都有自己的看法。至於結果好不好，就交給你來評斷了。` }
+    }
   }
 }
