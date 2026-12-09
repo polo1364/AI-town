@@ -698,7 +698,7 @@ export default function TownApp({ project }: { project: MapProject }) {
               })}
             </ul></div>}
           </section>}
-          <TownCanvas key={simulationGeneration} scene={scene} residents={simulation.residents} board={posts} weather={simulation.weather} incidents={activeIncidents(simulation)} onOpenBoard={openBoard} motionClock={{ timeMinutes: simulation.timeMinutes, remainderMinutes: simulation.remainderMinutes, minutesPerSecond: simulation.minutesPerSecond, speed, running: !halted, sampledAt: sampledAtRef.current }} selectedId={selectedId} onSelectResident={selectResident} onEnter={enterScene}>
+          <TownCanvas key={simulationGeneration} scene={scene} residents={simulation.residents} board={posts} weather={simulation.weather} incidents={activeIncidents(simulation)} vehicles={simulation.vehicles} bikes={simulation.bikes} onOpenBoard={openBoard} motionClock={{ timeMinutes: simulation.timeMinutes, remainderMinutes: simulation.remainderMinutes, minutesPerSecond: simulation.minutesPerSecond, speed, running: !halted, sampledAt: sampledAtRef.current }} selectedId={selectedId} onSelectResident={selectResident} onEnter={enterScene}>
             {series && subtitles.length > 0 && !card && <div className="town-subtitles" aria-live="polite" data-testid="town-subtitles">{subtitles.map((line) => <p key={line.id}><b>{line.name}</b>「{line.text}」</p>)}</div>}
             {card && cardProps && <EpisodeCard {...cardProps} onContinue={closeCard} />}
           </TownCanvas>

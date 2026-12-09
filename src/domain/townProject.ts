@@ -50,6 +50,27 @@ export const TOWN_GATE_SPAWN = 'town-gate'
 /** 噴泉旁的布告欄。 */
 export const NOTICE_BOARD_ID = 'plaza-notice-board'
 
+/**
+ * 公共腳踏車租借站（像 YouBike）：dock 是借車、還車時站的地方（在路上），站體畫在路的南邊或北邊。
+ */
+/** 兩座木橋的橋面在哪兩列（半格）：橋的圖上欄杆之間的木板，人站上去腳底剛好踩在木板上。 */
+export const BRIDGE_DECK_ROWS: Readonly<Record<'east' | 'south', readonly number[]>> = { east: [36, 37], south: [85, 86] }
+
+export interface BikeStation { id: string; name: string; dock: HalfGridPoint; side: 'north' | 'south' }
+export const BIKE_STATIONS: readonly BikeStation[] = [
+  { id: 'plaza', name: '噴泉廣場', dock: { x: 60, y: 48 }, side: 'south' },
+  { id: 'cafe', name: '咖啡館', dock: { x: 6, y: 40 }, side: 'south' },
+  { id: 'library', name: '森林書屋', dock: { x: 84, y: 35 }, side: 'north' },
+  { id: 'tower', name: '晨光大樓', dock: { x: 112, y: 38 }, side: 'south' },
+  { id: 'pine', name: '松林小屋', dock: { x: 112, y: 70 }, side: 'south' },
+  { id: 'lake', name: '鏡湖', dock: { x: 56, y: 96 }, side: 'south' },
+  { id: 'market', name: '市集街', dock: { x: 116, y: 90 }, side: 'south' },
+  { id: 'civic', name: '湖畔警消', dock: { x: 128, y: 106 }, side: 'south' },
+]
+/** 每站最多停幾台、一開始有幾台。 */
+export const BIKE_DOCKS = 4
+export const BIKES_AT_START = 2
+
 function object(
   id: string, assetId: string, name: string, x: number, y: number,
   action?: string, standAt?: HalfGridPoint,
@@ -398,9 +419,13 @@ function buildSouth(outdoor: MapScene, tiles: Record<string, string>, riverCente
   add('street-bench', 'town-bench', '市集街長椅', 108, 94, '在市集街長椅吃小吃', { x: 111, y: 99 }, 'up')
   for (const [index, x, y] of [[0, 104, 92], [1, 136, 88]]) add(`street-lamp-${index}`, 'town-street-lamp', '市集街路燈', x, y)
   for (const [index, x, y] of [[0, 23, 88], [1, 60, 104]]) add(`south-lamp-${index}`, 'town-street-lamp', '湖畔路燈', x, y)
-  // 警察局與消防局門前：巡邏腳踏車、消防車和消防栓。
+  // 公共腳踏車租借站：站體在路邊草地上，借還車的地方（dock）在路上。
+  for (const station of BIKE_STATIONS) {
+    const { dock, side } = station
+    add(`bike-station-${station.id}`, 'town-bike-station', `${station.name}租借站`, dock.x - 4, side === 'south' ? dock.y + 2 : dock.y - 5)
+  }
+  // 警察局與消防局門前：巡邏腳踏車和消防栓（警車和消防車會開出去，另外畫）。
   add('police-bike', 'town-police-bike', '巡邏腳踏車', 136, 104)
-  add('fire-engine', 'town-fire-engine', '紅色消防車', 131, 124)
   add('fire-hydrant', 'town-hydrant', '消防栓', 138, 124)
   add('civic-sign', 'town-signpost', '往警察局、消防局', 117, 93)
   path(60, 46, 2, 17); path(62, 52, 5, 2); path(62, 61, 4, 2)
@@ -417,6 +442,11 @@ function buildSouth(outdoor: MapScene, tiles: Record<string, string>, riverCente
       if (blocked && start < 0) start = x
       if (!blocked && start >= 0) { water.collision.push({ x: start * 2, y: y * 2, width: (x - start) * 2, height: 2 }); start = -1 }
     }
+  }
+  // 木橋只有中間的橋面能走（欄杆內）：橋下溪流其他幾列擋起來，人和腳踏車都走在橋面上。
+  for (let y = 41; y <= 43; y += 1) for (let x = 0; x < TOWN_WIDTH; x += 1) {
+    if (tiles[`${x},${y}`] !== 'town-water') continue
+    for (const row of [y * 2, y * 2 + 1]) if (!BRIDGE_DECK_ROWS.south.includes(row)) water.collision.push({ x: x * 2, y: row, width: 2, height: 1 })
   }
   outdoor.objects.push(water)
 }
@@ -571,8 +601,9 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   river.visible = false
   river.locked = true
   // 碰撞框是相對於物件位置的（走路格子會再加上 river.position），所以要扣掉物件自己的位置，不然整條河都能走。
-  river.collision = Array.from({ length: 39 }, (_, y) => ({ x: (riverCenter(y) - 2) * 2 - river.position.x, y: y * 2 - river.position.y, width: 8, height: 2 }))
-    .filter((rect) => rect.y + river.position.y < 34 || rect.y + river.position.y > 38)
+  // 木橋只有橋面那兩列能走（欄杆內）。
+  river.collision = Array.from({ length: 78 }, (_, row) => ({ x: (riverCenter(Math.floor(row / 2)) - 2) * 2 - river.position.x, y: row - river.position.y, width: 8, height: 1 }))
+    .filter((rect) => !BRIDGE_DECK_ROWS.east.includes(rect.y + river.position.y))
   outdoor.objects.push(river)
   paintOrder(outdoor.objects)
   return {

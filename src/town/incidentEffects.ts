@@ -28,14 +28,9 @@ export function drawIncidents(ctx: CanvasRenderingContext2D, scene: MapScene, re
     if (who && who.sceneId === scene.id) drawBadge(ctx, who.position.x * 12 + 6, who.position.y * 12 - 34, incidentInfo[incident.kind].emoji, seconds)
   }
   const police = incidents.some(({ responderId }) => responderId === 'zheng')
-  const fire = incidents.some(({ responderId }) => responderId === 'yong')
   const bike = rects.get('police-bike')
-  const engine = rects.get('fire-engine')
   if (police && bike) drawBeacon(ctx, bike.x + bike.width * 0.78, bike.y + bike.height * 0.32, seconds, ['#3f7dff', '#ff4a4a'])
-  if (fire && engine) {
-    drawBeacon(ctx, engine.x + engine.width * 0.62, engine.y + engine.height * 0.24, seconds, ['#ff3b30', '#ffb020'])
-    drawBeacon(ctx, engine.x + engine.width * 0.74, engine.y + engine.height * 0.3, seconds + 0.25, ['#ffb020', '#ff3b30'])
-  }
+  // 警車、消防車的警示燈跟著車子畫（見 ParkedVehicles、ResidentSprite）。
 }
 
 /** 一閃一閃的警示標記：白底圓圈、外圈紅光一圈圈擴散。 */

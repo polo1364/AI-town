@@ -1,5 +1,6 @@
 import type { HalfGridPoint } from '../domain/mapProject'
 import type { WalkGrid } from '../preview/navigation'
+import { rideSpeedOf } from '../simulation/vehicles'
 import type { ResidentState } from '../simulation/townSimulation'
 
 export type ResidentFacing = ResidentState['facing']
@@ -74,7 +75,8 @@ export function sampleResidentRoute(
   }
   const edges = points.length - 1
   if (!edges) return { position: start, facing: resident.facing, walking: false }
-  const remaining = Math.max(0, resident.movementCredit + (remainderMinutes + additionalMinutes) * HALF_GRID_STEPS_PER_MINUTE)
+  // 騎車、開車的人照車速往前補。
+  const remaining = Math.max(0, resident.movementCredit + (remainderMinutes + additionalMinutes) * HALF_GRID_STEPS_PER_MINUTE * rideSpeedOf(resident))
   if (remaining >= edges) return { position: { ...points[edges] }, facing: direction(points[edges - 1], points[edges]), walking: false }
   const edge = Math.floor(remaining)
   const fraction = remaining - edge

@@ -18,6 +18,8 @@ import { WeatherLayer, type WeatherSnapshot } from './WeatherLayer'
 import { SWAY_AMPLITUDE, swayingObjectIds } from './ambientMotion'
 import { poseSpotsOf } from './actionPoses'
 import { ResidentSprite } from './ResidentSprite'
+import { ParkedVehicles } from './ParkedVehicles'
+import type { Vehicle } from '../simulation/vehicles'
 import { liftBubble, stackBubbles } from './bubbleLayout'
 import { OcclusionPatch } from './OcclusionPatch'
 import { occludersOf } from './occlusion'
@@ -177,7 +179,7 @@ function BoardLabel({ object, scale, count }: { object: MapObject; scale: number
   </Group>
 }
 
-export function TownCanvas({ scene, residents, board = [], weather, incidents, motionClock, selectedId, onSelectResident, onEnter, onOpenBoard, children }: {
+export function TownCanvas({ scene, residents, board = [], weather, incidents, vehicles, bikes, motionClock, selectedId, onSelectResident, onEnter, onOpenBoard, children }: {
   scene: MapScene; residents: readonly ResidentState[]; motionClock: ResidentMotionClock; selectedId: string | null
   /** 布告欄上的紙條。 */
   board?: readonly BoardPost[]
@@ -185,6 +187,9 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
   weather?: WeatherKind
   /** 還沒處理完的小鎮事件（畫面上冒火、閃警示標記）。 */
   incidents?: readonly Incident[]
+  /** 警車、消防車停在哪；各租借站還有幾台腳踏車。 */
+  vehicles?: readonly Vehicle[]
+  bikes?: Readonly<Record<string, number>>
   onSelectResident(id: string): void; onEnter(sceneId: string): void
   onOpenBoard?(): void
   /** 疊在地圖上的東西（影集的字幕、片頭片尾）。 */
@@ -288,6 +293,7 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, m
         {sceneObjects.filter(({ id }) => swaying.has(id)).map(renderObject)}
       </AmbientLayer>
       <Layer name="town-residents" imageSmoothingEnabled>
+        {scene.kind === 'outdoor' && <ParkedVehicles vehicles={vehicles} bikes={bikes} incidents={incidents} objects={objects} visualOf={visualPixels} />}
         {/* 由後往前畫（腳越下面越前面），每個人後面補畫擋在他前面的物件；選中的居民畫在最上面，名牌和對話泡泡不會被別人擋住。 */}
         {[...visibleResidents].sort((left, right) => Number(left.id === selectedId) - Number(right.id === selectedId) || left.position.y - right.position.y || left.id.localeCompare(right.id)).map((resident) => <Fragment key={`${resident.id}:${scene.id}`}>
           <ResidentSprite resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} spots={poseSpots} />

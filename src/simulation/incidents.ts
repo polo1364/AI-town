@@ -76,7 +76,7 @@ function roll(state: TownSimulationState): number {
   return value
 }
 
-const busy = (resident: ResidentState) => !!resident.interaction || resident.phase === 'night'
+const busy = (resident: ResidentState) => !!resident.interaction || resident.phase === 'night' || resident.travel?.stage === 'riding'
 const onDuty = (state: TownSimulationState, id: string) => state.residents.find((resident) => resident.id === id)
 /** 這個人現在是不是正趕去（或正在）處理這件事。用編號認，存檔再讀回來也認得。 */
 const onCase = (responder: ResidentState, incident: Incident) => responder.impulse?.incidentId === incident.id

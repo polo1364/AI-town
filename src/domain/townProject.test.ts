@@ -39,7 +39,8 @@ describe('independent morning town', () => {
     // 能走的水只有：溪流木橋（第 17～19 列）、鏡湖北邊的木橋（第 41～43 列）和釣魚棧橋（第 48～52 列）。
     const onCrossing = ([x, y]: number[]) => (y >= 17 && y <= 19) || (y >= 41 && y <= 43) || (x >= 38 && x <= 40 && y >= 48 && y <= 52)
     expect(wet.filter((cell) => !onCrossing(cell))).toEqual([])
-    expect(wet.filter(([, y]) => y <= 38).length, 'the upper stream is blocked except under the bridge').toBe(12)
+    // 溪流木橋只有橋面（第 36、37 半格列，都落在第 18 列）能走：4 格寬 × 1 列。
+    expect(wet.filter(([, y]) => y <= 38).length, 'the upper stream is blocked except under the bridge').toBe(4)
   })
 
   it('has furnished interiors (shops, homes, police and fire stations) and valid two-way doors', () => {

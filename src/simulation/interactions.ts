@@ -63,6 +63,8 @@ export interface SocialResident {
   socialCooldownUntil: number
   /** 這一站特地想碰到的居民。 */
   seekingId?: string | null
+  /** 騎腳踏車、開車中（不會停下來聊天）。 */
+  travel?: { stage: string }
 }
 
 export interface SocialState {
@@ -362,7 +364,7 @@ export function befriend(state: SocialState, left: string, right: string, amount
 }
 
 const sleeping = (resident: SocialResident) => resident.phase === 'night' && resident.activity === 'resting'
-const available = (resident: SocialResident, now: number) => !resident.interaction && now >= resident.socialCooldownUntil && !sleeping(resident)
+const available = (resident: SocialResident, now: number) => !resident.interaction && now >= resident.socialCooldownUntil && !sleeping(resident) && resident.travel?.stage !== 'riding'
 const distance = (a: HalfGridPoint, b: HalfGridPoint) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 const workingAtShop = (resident: SocialResident) => resident.activity === 'working' && workplaces[resident.role] === resident.sceneId
 

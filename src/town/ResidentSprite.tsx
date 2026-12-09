@@ -1,6 +1,6 @@
 import Konva from 'konva'
 import { memo, useEffect, useMemo, useRef } from 'react'
-import { Circle, Group, Image as KonvaImage, Rect, Text } from 'react-konva'
+import { Circle, Group, Image as KonvaImage, Rect, Shape, Text } from 'react-konva'
 import { getTownSprite } from '../assets/manifest'
 import { useAssetImage } from '../canvas/assetImage'
 import type { WalkGrid } from '../preview/navigation'
@@ -10,12 +10,23 @@ import { liftBubble } from './bubbleLayout'
 import { residentColor, roleLabels } from './residentLabels'
 import { actionPoseFor, BED_COVER_FROM, POSE_CELL, POSE_CELL_SIZE, POSE_PIVOT, poseAtlasOf, poseSpotKey, SIT_BACK_CUT, type ActionPose, type PoseSpot } from './actionPoses'
 import type { ResidentState } from '../simulation/townSimulation'
+import { rideSpeedOf, type RideKind } from '../simulation/vehicles'
+import { drawVehicleBeacons, RIDE_SPRITES, rideSize } from './vehicleSprites'
 import { LAKE } from '../domain/townProject'
 import { advanceResidentPose, crowdOffset, isRowingAction, rowingSpot, HALF_GRID_STEPS_PER_MINUTE, IDLE_WALK_FRAME, idleFrameCrop, sampleResidentMotion, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 
 const walkAtlases = import.meta.glob('../assets/town-walk/npc-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const idleAtlases = import.meta.glob('../assets/town-walk/idle-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 /** 坐著、睡覺、釣魚的動作圖集（還沒有圖的居民就照舊站著）。 */
+
+/**
+ * 騎腳踏車的圖集，都是一列 2 格（踩踏的兩個瞬間）、每格正方形：
+ * ride-<id>.png 側面（人和車都朝右）、ride-down-<id>.png 正面（往下騎、朝著鏡頭）、ride-up-<id>.png 背影（往上騎）。
+ */
+const rideAtlases = import.meta.glob('../assets/town-ride/ride-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+const rideAtlasOf = (kind: 'side' | 'down' | 'up', id: string) => rideAtlases[`../assets/town-ride/ride-${kind === 'side' ? '' : `${kind}-`}${id}.png`]
+/** 騎車圖一格在小鎮上畫多大（站著的人高 36）。 */
+const RIDE_CELL = 44
 
 /** 划船時露出來的上半身比例。 */
 const ROWING_BODY = 0.6
@@ -39,6 +50,19 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   const spriteRef = useRef<Konva.Image>(null)
   const boatRef = useRef<Konva.Image>(null)
   const boatImage = useAssetImage(getTownSprite('town-rowboat'))
+  // 騎腳踏車、開警車或消防車。
+  const bikeRef = useRef<Konva.Image>(null)
+  const carRef = useRef<Konva.Image>(null)
+  const beaconRef = useRef<Konva.Shape>(null)
+  const bikeImage = useAssetImage(getTownSprite(RIDE_SPRITES.bike))
+  const rideSource = rideAtlasOf('side', resident.id)
+  const rideImage = useAssetImage(rideSource ?? getTownSprite(RIDE_SPRITES.bike))
+  const rideDownSource = rideAtlasOf('down', resident.id)
+  const rideDownImage = useAssetImage(rideDownSource ?? getTownSprite(RIDE_SPRITES.bike))
+  const rideUpSource = rideAtlasOf('up', resident.id)
+  const rideUpImage = useAssetImage(rideUpSource ?? getTownSprite(RIDE_SPRITES.bike))
+  const policeCarImage = useAssetImage(getTownSprite(RIDE_SPRITES['police-car']))
+  const fireEngineImage = useAssetImage(getTownSprite(RIDE_SPRITES['fire-engine']))
   const poseSource = poseAtlasOf(resident.id)
   const poseImage = useAssetImage(poseSource ?? getTownSprite(resident.spriteId))
   const bedImage = useAssetImage(getTownSprite('town-bed'))
@@ -108,7 +132,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       const now = performance.now()
       const sample = sampleResidentMotion(currentResident, currentClock, now, grid)
       // 走一個半格要幾秒：平滑追隨的快慢跟著小鎮速度走。
-      const stepSeconds = 1 / Math.max(0.01, HALF_GRID_STEPS_PER_MINUTE * currentClock.minutesPerSecond * currentClock.speed)
+      const stepSeconds = 1 / Math.max(0.01, HALF_GRID_STEPS_PER_MINUTE * currentClock.minutesPerSecond * currentClock.speed * rideSpeedOf(currentResident))
       const pose = advanceResidentPose(poseRef.current, sample, currentResident.sceneId, currentClock.running, width, { now, stepSeconds })
       const previous = poseRef.current
       poseRef.current = pose
@@ -139,6 +163,11 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
         }
         group.setAttrs({ residentId: currentResident.id, motionSceneId: pose.sceneId, motionPose: 'rowing', motionWalking: false })
         return true
+      }
+      // 騎腳踏車、開車：在街上騎，下車就恢復走路。
+      const ride: RideKind | null = !indoor && currentResident.travel?.stage === 'riding' ? currentResident.travel.kind : null
+      if (ride || group.getAttr('ride')) {
+        if (paintRide(ride, pose, currentResident, now, currentClock.running)) return true
       }
       // 坐著、睡覺、釣魚：停在長椅、沙發、床、釣魚點時換成那個動作。
       const action = poseSource && poseImage && !pose.walking && !currentResident.path.length
@@ -182,6 +211,106 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
         spriteRef.current?.image(image)
         if (atlasSource) spriteRef.current?.crop(walkFrameCrop(pose.facing, pose.frame, image.width, image.height))
       }
+      return true
+    }
+    /**
+     * 騎腳踏車：人坐在座墊上，下半身用走路的畫格輪流換，看起來就是在踩踏板；身體跟著踩踏一上一下。
+     * 開車：人坐進車裡（看不到），畫車子；車身輕輕晃，出勤時警示燈閃。
+     * 回傳 false 表示剛下車，交給一般走路的畫法。
+     */
+    function paintRide(ride: RideKind | null, pose: ResidentPose, current: ResidentState, now: number, running: boolean) {
+      const sprite = spriteRef.current
+      if (!group || !sprite) return false
+      const bike = bikeRef.current
+      const car = carRef.current
+      const beacon = beaconRef.current
+      if (!ride) {
+        // 下車了：恢復站姿。
+        group.setAttr('ride', null)
+        bike?.visible(false)
+        car?.visible(false)
+        beacon?.visible(false)
+        sprite.visible(true)
+        shadowRef.current?.visible(true)
+        placeSprite(sprite, 1, -width / 2, -height)
+        // 讓下面一般的畫法一定重畫一次（換回站姿的畫格）。
+        group.setAttr('motionAtlasReady', null)
+        return false
+      }
+      group.setAttrs({ ride, poseKey: null })
+      // 往上、往下騎的時候車頭還是朝著剛才左右的方向。
+      const side: 'left' | 'right' = pose.facing === 'left' || pose.facing === 'right' ? pose.facing : group.getAttr('rideSide') ?? 'right'
+      group.setAttr('rideSide', side)
+      group.position({ x: pose.position.x * 12 + 6, y: pose.position.y * 12 + 12 })
+      const moving = running && pose.walking
+      if (ride === 'bike') {
+        car?.visible(false)
+        beacon?.visible(false)
+        shadowRef.current?.visible(true)
+        sprite.visible(true)
+        const size = rideSize('bike')
+        // 踩一圈走 14 像素：腿換四格、身體上下晃兩次。
+        const pedal = pose.distance / 14
+        const bob = moving ? Math.abs(Math.sin(pedal * Math.PI)) * 1.1 : 0
+        if (rideSource && rideImage) {
+          // 有這個人自己的騎車圖：兩格輪流換就是在踩踏板。
+          bike?.visible(false)
+          // 往上騎看到背影、往下騎看到正面；沒有那個方向的圖就用側面。
+          const front = pose.facing === 'down' && rideDownSource && rideDownImage ? rideDownImage
+            : pose.facing === 'up' && rideUpSource && rideUpImage ? rideUpImage : null
+          const atlas = front ?? rideImage
+          const cell = atlas.width / 2
+          sprite.image(atlas)
+          sprite.crop({ x: (moving ? Math.floor(pedal * 2) % 2 : 0) * cell, y: 0, width: cell, height: atlas.height })
+          sprite.size({ width: RIDE_CELL, height: RIDE_CELL })
+          // 側面圖朝右；往左騎就左右翻過來。
+          const flip = !front && side === 'left'
+          sprite.scaleX(flip ? -1 : 1)
+          sprite.position({ x: flip ? RIDE_CELL / 2 : -RIDE_CELL / 2, y: -RIDE_CELL + 1 - bob * 0.5 })
+        } else if (bike && bikeImage) {
+          bike.visible(true)
+          bike.image(bikeImage)
+          // 圖上的車頭朝左。
+          bike.size(size)
+          bike.offsetX(size.width / 2)
+          // 人坐在座墊和龍頭中間：座墊在車尾那一側，車子往車頭方向挪一點。
+          bike.position({ x: (side === 'left' ? -1 : 1) * size.width * 0.1, y: -size.height })
+          bike.scaleX(side === 'left' ? 1 : -1)
+        }
+        if (!(rideSource && rideImage)) {
+          // 腳踩在踏板上：腳底切掉一點，臀部剛好落在座墊上。
+          const shown = 0.95
+          const frame = moving ? Math.floor(pedal * 2) % 4 : IDLE_WALK_FRAME
+          if (image && atlasSource) {
+            sprite.image(image)
+            const crop = walkFrameCrop(side, frame, image.width, image.height)
+            sprite.crop({ ...crop, height: crop.height * shown })
+          }
+          placeSprite(sprite, 1, -width / 2, -height * 1.05 - bob, height * shown)
+        }
+      } else {
+        bike?.visible(false)
+        sprite.visible(false)
+        shadowRef.current?.visible(false)
+        const size = rideSize(ride)
+        const carImage = ride === 'fire-engine' ? fireEngineImage : policeCarImage
+        // 開在路上車身微微顛簸。
+        const bump = moving ? Math.sin(now / 70) * 0.5 : 0
+        if (car && carImage) {
+          car.visible(true)
+          car.image(carImage)
+          // 圖上的車頭朝右下。
+          car.size(size)
+          car.offsetX(size.width / 2)
+          car.position({ x: 0, y: -size.height + 4 + bump })
+          car.scaleX(side === 'left' ? -1 : 1)
+        }
+        // 出勤（要去處理事件）時警示燈一直閃；把車開回局裡就不閃。
+        const flashing = current.impulse?.incidentId !== undefined
+        beacon?.visible(flashing)
+        if (beacon && flashing) beacon.setAttrs({ vehicleKind: ride, side, seconds: now / 1000, size, lift: -size.height + 4 + bump })
+      }
+      group.setAttrs({ residentId: current.id, motionSceneId: pose.sceneId, motionPose: ride, motionWalking: moving, motionPaused: !running, motionFacing: side })
       return true
     }
     /** 擺動作：人放到椅面、枕頭或釣魚點上，換成動作圖集的那一格。 */
@@ -281,7 +410,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       bubble.destroy()
       if (bubbleRef.current === bubble) bubbleRef.current = bubbleTailRef.current = bubbleBoxRef.current = bubbleTextRef.current = null
     }
-  }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift, scale])
+  }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, bikeImage, rideImage, rideSource, rideDownImage, rideDownSource, rideUpImage, rideUpSource, policeCarImage, fireEngineImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift, scale])
 
   const hit = Math.max(width, 44 / scale)
   const color = residentColor(resident.id)
@@ -291,6 +420,13 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     <Rect x={-hit / 2} y={-Math.max(height, hit)} width={hit} height={Math.max(height, hit)} fill="#ffffff" opacity={0.001} />
     {boatImage && <KonvaImage ref={boatRef} visible={false} x={0} y={-height * 0.45} offsetX={width * 0.85} width={width * 1.7} height={width * 1.7 * boatImage.height / boatImage.width} image={boatImage} listening={false} name="resident-boat" />}
     {image && <KonvaImage ref={spriteRef} x={-width / 2} y={-height} width={width} height={height} image={image} crop={initialCrop} listening={false} />}
+    {/* 腳踏車畫在人前面：車架、龍頭擋住腿，看起來就是坐在車上踩。 */}
+    {bikeImage && <KonvaImage ref={bikeRef} image={bikeImage} visible={false} listening={false} name="resident-bike" />}
+    {(policeCarImage || fireEngineImage) && <KonvaImage ref={carRef} image={(policeCarImage ?? fireEngineImage)!} visible={false} listening={false} name="resident-vehicle" />}
+    <Shape ref={beaconRef} visible={false} listening={false} name="resident-vehicle-beacon" sceneFunc={(context, shape) => {
+      const size = shape.getAttr('size')
+      if (size) drawVehicleBeacons(context._context, shape.getAttr('vehicleKind'), shape.getAttr('side'), 0, shape.getAttr('lift'), size, shape.getAttr('seconds'))
+    }} />
     {bedImage && <KonvaImage ref={coverRef} image={bedImage} visible={false} listening={false} name="resident-bed-cover" />}
     <Text ref={sleepRef} visible={false} text="z Z" fill="#6f7fa8" fontStyle="bold" fontFamily="Microsoft JhengHei" listening={false} name="resident-zzz" />
     {selected && <Group y={tagTop} listening={false} name="resident-name-tag">
