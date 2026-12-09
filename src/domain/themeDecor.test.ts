@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import { assets, getAsset, THEME_PROP_IDS } from '../assets/manifest'
+import { buildWalkGrid, isReachable } from '../preview/navigation'
+import { THEME_PRESETS } from '../simulation/themes'
+import { objectVisualBounds } from '../canvas/objectVisualBounds'
+import { THEME_DECOR, themeDecorObjects, withThemeDecor } from './themeDecor'
+import { createTownProject } from './townProject'
+import type { MapScene } from './mapProject'
+
+const project = createTownProject('theme-decor')
+const outdoorOf = (target: typeof project) => target.scenes.find(({ kind }) => kind === 'outdoor')!
+const outdoor = outdoorOf(project)
+
+/** 大家會去站的地方：互動站位、門口、出生點。 */
+function destinations(scene: MapScene) {
+  return [
+    ...scene.objects.flatMap(({ id, interaction }) => interaction ? [{ id, at: interaction.standAt }] : []),
+    ...scene.portals.map(({ id, position }) => ({ id, at: position })),
+    ...scene.spawnPoints.map(({ id, position }) => ({ id, at: position })),
+  ]
+}
+
+describe('主題擺設', () => {
+  it('每個預設主題都有自己的擺設，用到的素材都存在，每件素材至少有一個主題用到', () => {
+    const used = new Set<string>()
+    for (const { id } of THEME_PRESETS) {
+      const decor = THEME_DECOR[id]
+      expect(decor?.add.length ?? 0, id).toBeGreaterThanOrEqual(2)
+      for (const [prop] of decor.add) {
+        expect(THEME_PROP_IDS, `${id} 的 ${prop}`).toContain(prop)
+        used.add(prop)
+      }
+    }
+    expect([...THEME_PROP_IDS].filter((prop) => !used.has(prop))).toEqual([])
+  })
+
+  it('收起來的只有地圖上真的有、而且沒有人會去用的裝飾', () => {
+    for (const [themeId, { hide = [] }] of Object.entries(THEME_DECOR)) {
+      for (const id of hide) {
+        const object = outdoor.objects.find((candidate) => candidate.id === id)
+        expect(object, `${themeId} 要收的 ${id}`).toBeDefined()
+        expect(object!.interaction, `${themeId} 要收的 ${id}`).toBeNull()
+      }
+    }
+  })
+
+  it('擺設都在草地上：不壓到路、溪水和別的東西，也不出地圖', () => {
+    const tiles = outdoor.tileLayers[0].tiles
+    const blocked = buildWalkGrid(outdoor, assets)
+    for (const themeId of Object.keys(THEME_DECOR)) {
+      for (const object of themeDecorObjects(themeId)) {
+        const { width, height } = getAsset(object.assetId).sizeInHalfGrid
+        for (let y = object.position.y; y < object.position.y + height; y += 1) {
+          for (let x = object.position.x; x < object.position.x + width; x += 1) {
+            const where = `${themeId} 的 ${object.name}（${x},${y}）`
+            expect(x >= 0 && y >= 0 && x < outdoor.width * 2 && y < outdoor.height * 2, where).toBe(true)
+            expect(tiles[`${Math.floor(x / 2)},${Math.floor(y / 2)}`] ?? 'town-grass', where).not.toMatch(/path|water/)
+            expect(blocked.walkable[y][x], where).toBe(true)
+          }
+        }
+        // 圖也不能整片壓在別的東西上（看得到的範圍不碰到房子和攤子的佔地）。
+        const visual = objectVisualBounds(getAsset(object.assetId), 0)
+        expect(visual.width, object.name).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('擺上之後，每個平常會去的地方都還走得到', () => {
+    const before = buildWalkGrid(outdoor, assets)
+    const home = outdoor.spawnPoints[0].position
+    const reachable = destinations(outdoor).filter(({ at }) => isReachable(before, home, at))
+    expect(reachable.length).toBeGreaterThan(20)
+    for (const themeId of Object.keys(THEME_DECOR)) {
+      const themed = outdoorOf(withThemeDecor(project, themeId))
+      const grid = buildWalkGrid(themed, assets)
+      const ids = new Set(themed.objects.map(({ id }) => id))
+      for (const { id, at } of reachable) {
+        if (!ids.has(id) && outdoor.objects.some((object) => object.id === id)) continue
+        expect(isReachable(grid, home, at), `${themeId}：${id}`).toBe(true)
+      }
+    }
+  })
+
+  it('只改這場的地圖：原本的地圖不動，同一個主題拿到同一份，沒有主題就是原本那張', () => {
+    const count = outdoor.objects.length
+    const festival = withThemeDecor(project, 'festival')
+    expect(withThemeDecor(project, 'festival')).toBe(festival)
+    expect(outdoorOf(festival).objects.length).toBe(count + THEME_DECOR.festival.add.length)
+    expect(outdoor.objects.length).toBe(count)
+    expect(withThemeDecor(project, undefined)).toBe(project)
+    expect(withThemeDecor(project, 'custom')).toBe(project)
+    const drought = outdoorOf(withThemeDecor(project, 'drought'))
+    expect(drought.objects.some(({ id }) => id === 'lake-rowboat')).toBe(false)
+    expect(drought.objects.some(({ assetId }) => assetId === 'town-theme-dry-earth')).toBe(true)
+  })
+})

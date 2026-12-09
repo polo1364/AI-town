@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { WorkshopIcon } from './WorkshopIcon'
 import { getTownSprite } from '../assets/manifest'
 import { apartmentFloors, apartmentUnits, homeCapacity, isTowerScene, towerLevelOf, townBuildings } from '../domain/townProject'
+import { withThemeDecor } from '../domain/themeDecor'
 import { activeSpeech, friendshipLabel, friendshipOf } from '../simulation/interactions'
 import { aiDialogue, chatKey } from './aiDialogue'
 import { residentMinds, type MindActions } from './residentMinds'
@@ -95,13 +96,15 @@ function resumeTown(simulation: TownSimulationState, setup: GameSetup) {
   return simulation
 }
 
-export default function TownApp({ project }: { project: MapProject }) {
+export default function TownApp({ project: baseProject }: { project: MapProject }) {
   // 現在正在看的場景（小鎮廣場或某一間屋子）。
-  const [activeSceneId, setActiveScene] = useState(() => project.scenes[0]?.id ?? '')
+  const [activeSceneId, setActiveScene] = useState(() => baseProject.scenes[0]?.id ?? '')
   const [setup, setSetup] = useState<GameSetup>(loadSetup)
   // 有存檔就接著上次的進度；沒有（或按了新遊戲）才從第 1 天開始。
-  const [restored] = useState(() => loadTown(project))
-  const [simulation, setSimulation] = useState<TownSimulationState>(() => restored ? resumeTown(restored.simulation, setup) : startTown(project, setup))
+  const [restored] = useState(() => loadTown(baseProject))
+  const [simulation, setSimulation] = useState<TownSimulationState>(() => restored ? resumeTown(restored.simulation, setup) : startTown(baseProject, setup))
+  // 這場的主題會在街上擺些應景的東西（例如祭典的舞台和燈籠）；模擬和畫面都用擺好的這張地圖。
+  const project = useMemo(() => withThemeDecor(baseProject, simulation.theme?.id), [baseProject, simulation.theme?.id])
   const [newGameOpen, setNewGameOpen] = useState(false)
   const [endingOpen, setEndingOpen] = useState(false)
   const endingDoneRef = useRef(restored?.endingDone ?? false)
@@ -172,7 +175,7 @@ export default function TownApp({ project }: { project: MapProject }) {
   }), [])
 
   const sampledAtRef = useRef(performance.now())
-  const projectRef = useRef(project)
+  const projectRef = useRef(baseProject)
   const actionsRef = useRef(new Map<string, string>())
   const eventId = useRef(0)
   const journalSeqRef = useRef(0)
@@ -219,12 +222,12 @@ export default function TownApp({ project }: { project: MapProject }) {
   }, [])
 
   useEffect(() => {
-    if (projectRef.current === project) return
-    const sameTown = projectRef.current.projectId === project.projectId
-    projectRef.current = project
+    if (projectRef.current === baseProject) return
+    const sameTown = projectRef.current.projectId === baseProject.projectId
+    projectRef.current = baseProject
     if (sameTown) return
-    resetTown(startTown(project, setup))
-  }, [project, setup, resetTown])
+    resetTown(startTown(baseProject, setup))
+  }, [baseProject, setup, resetTown])
 
   function startNewGame(next: GameSetup) {
     saveSetup(next)

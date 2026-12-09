@@ -1,0 +1,428 @@
+{
+ "lantern-string": {
+  "name": "祭典燈籠串",
+  "width": 96,
+  "height": 65,
+  "flat": false
+ },
+ "festival-stage": {
+  "name": "木頭小舞台",
+  "width": 110,
+  "height": 117,
+  "flat": false
+ },
+ "speakers": {
+  "name": "音箱與麥克風",
+  "width": 44,
+  "height": 44,
+  "flat": false
+ },
+ "drum-kit": {
+  "name": "爵士鼓組",
+  "width": 48,
+  "height": 41,
+  "flat": false
+ },
+ "cooking-table": {
+  "name": "料理比賽桌",
+  "width": 70,
+  "height": 47,
+  "flat": false
+ },
+ "food-booth": {
+  "name": "祭典小吃攤",
+  "width": 64,
+  "height": 74,
+  "flat": false
+ },
+ "finish-arch": {
+  "name": "終點氣球拱門",
+  "width": 84,
+  "height": 82,
+  "flat": false
+ },
+ "tug-rope": {
+  "name": "拔河繩",
+  "width": 80,
+  "height": 26,
+  "flat": true
+ },
+ "weigh-station": {
+  "name": "釣魚秤重台",
+  "width": 50,
+  "height": 65,
+  "flat": false
+ },
+ "bait-cooler": {
+  "name": "冰桶與釣竿架",
+  "width": 42,
+  "height": 40,
+  "flat": false
+ },
+ "easels": {
+  "name": "一排畫架",
+  "width": 68,
+  "height": 48,
+  "flat": false
+ },
+ "sculpture": {
+  "name": "雕塑展台",
+  "width": 36,
+  "height": 48,
+  "flat": false
+ },
+ "camera-crew": {
+  "name": "攝影器材",
+  "width": 46,
+  "height": 48,
+  "flat": false
+ },
+ "welcome-arch": {
+  "name": "歡迎拱門",
+  "width": 80,
+  "height": 79,
+  "flat": false
+ },
+ "flea-stall": {
+  "name": "舊貨攤",
+  "width": 72,
+  "height": 63,
+  "flat": false
+ },
+ "flea-rack": {
+  "name": "舊衣架",
+  "width": 44,
+  "height": 42,
+  "flat": false
+ },
+ "movie-screen": {
+  "name": "露天電影布幕",
+  "width": 100,
+  "height": 99,
+  "flat": false
+ },
+ "projector-blankets": {
+  "name": "放映機與毯子",
+  "width": 66,
+  "height": 87,
+  "flat": true
+ },
+ "love-arch": {
+  "name": "愛心花拱門",
+  "width": 70,
+  "height": 67,
+  "flat": false
+ },
+ "tea-table": {
+  "name": "下午茶桌",
+  "width": 46,
+  "height": 39,
+  "flat": false
+ },
+ "ballot-box": {
+  "name": "投票處",
+  "width": 56,
+  "height": 57,
+  "flat": false
+ },
+ "podium": {
+  "name": "演講台",
+  "width": 40,
+  "height": 56,
+  "flat": false
+ },
+ "campaign-signs": {
+  "name": "競選立牌",
+  "width": 56,
+  "height": 52,
+  "flat": false
+ },
+ "protest-signs": {
+  "name": "標語牌",
+  "width": 56,
+  "height": 60,
+  "flat": false
+ },
+ "bridge-model": {
+  "name": "新橋模型",
+  "width": 50,
+  "height": 46,
+  "flat": false
+ },
+ "cafe-sign": {
+  "name": "咖啡館立牌",
+  "width": 30,
+  "height": 37,
+  "flat": false
+ },
+ "bread-sign": {
+  "name": "麵包店立牌",
+  "width": 30,
+  "height": 36,
+  "flat": false
+ },
+ "rumor-board": {
+  "name": "貼滿紙條的布告架",
+  "width": 40,
+  "height": 45,
+  "flat": false
+ },
+ "wedding-arch": {
+  "name": "婚禮拱門",
+  "width": 72,
+  "height": 76,
+  "flat": false
+ },
+ "wedding-chairs": {
+  "name": "婚禮座椅",
+  "width": 76,
+  "height": 78,
+  "flat": false
+ },
+ "wedding-cake": {
+  "name": "結婚蛋糕桌",
+  "width": 34,
+  "height": 43,
+  "flat": false
+ },
+ "photo-board": {
+  "name": "舊照片展示架",
+  "width": 50,
+  "height": 56,
+  "flat": false
+ },
+ "suitcases": {
+  "name": "旅行箱",
+  "width": 38,
+  "height": 40,
+  "flat": false
+ },
+ "police-tape": {
+  "name": "封鎖線",
+  "width": 60,
+  "height": 47,
+  "flat": true
+ },
+ "clue-board": {
+  "name": "線索板",
+  "width": 42,
+  "height": 41,
+  "flat": false
+ },
+ "dig-site": {
+  "name": "挖開的土坑",
+  "width": 60,
+  "height": 55,
+  "flat": true
+ },
+ "treasure-chest": {
+  "name": "半埋的寶箱",
+  "width": 44,
+  "height": 36,
+  "flat": false
+ },
+ "spooky-lanterns": {
+  "name": "鬧鬼的燭光",
+  "width": 48,
+  "height": 44,
+  "flat": true
+ },
+ "ghost-sign": {
+  "name": "小心有鬼的牌子",
+  "width": 28,
+  "height": 40,
+  "flat": false
+ },
+ "lost-cat-poster": {
+  "name": "尋貓海報柱",
+  "width": 34,
+  "height": 40,
+  "flat": false
+ },
+ "cat-bowls": {
+  "name": "貓碗和紙箱",
+  "width": 40,
+  "height": 30,
+  "flat": false
+ },
+ "red-mailbox": {
+  "name": "紅色郵筒",
+  "width": 32,
+  "height": 41,
+  "flat": false
+ },
+ "letter-tree": {
+  "name": "掛滿信的木架",
+  "width": 40,
+  "height": 42,
+  "flat": false
+ },
+ "telescope": {
+  "name": "望遠鏡",
+  "width": 40,
+  "height": 46,
+  "flat": false
+ },
+ "campfire": {
+  "name": "營火",
+  "width": 50,
+  "height": 30,
+  "flat": false
+ },
+ "sandbags": {
+  "name": "沙包",
+  "width": 56,
+  "height": 16,
+  "flat": false
+ },
+ "storm-boards": {
+  "name": "木板和工具",
+  "width": 46,
+  "height": 35,
+  "flat": false
+ },
+ "parasol": {
+  "name": "遮陽傘與冰桶",
+  "width": 50,
+  "height": 60,
+  "flat": false
+ },
+ "water-station": {
+  "name": "冰水站",
+  "width": 46,
+  "height": 41,
+  "flat": false
+ },
+ "trash-bags": {
+  "name": "垃圾袋與回收桶",
+  "width": 50,
+  "height": 44,
+  "flat": false
+ },
+ "cleaning-cart": {
+  "name": "掃具推車",
+  "width": 36,
+  "height": 46,
+  "flat": false
+ },
+ "candle-lanterns": {
+  "name": "蠟燭提燈",
+  "width": 50,
+  "height": 20,
+  "flat": true
+ },
+ "generator": {
+  "name": "發電機",
+  "width": 38,
+  "height": 33,
+  "flat": false
+ },
+ "soup-stand": {
+  "name": "薑湯攤",
+  "width": 50,
+  "height": 46,
+  "flat": false
+ },
+ "water-tanks": {
+  "name": "儲水桶",
+  "width": 50,
+  "height": 47,
+  "flat": false
+ },
+ "dry-earth": {
+  "name": "乾裂的土地",
+  "width": 90,
+  "height": 59,
+  "flat": true
+ },
+ "blossom-tree": {
+  "name": "櫻花樹",
+  "width": 110,
+  "height": 104,
+  "flat": false
+ },
+ "hay-bales": {
+  "name": "乾草堆與南瓜",
+  "width": 52,
+  "height": 46,
+  "flat": false
+ },
+ "harvest-cart": {
+  "name": "收成推車",
+  "width": 54,
+  "height": 42,
+  "flat": false
+ },
+ "snowman": {
+  "name": "雪人",
+  "width": 40,
+  "height": 53,
+  "flat": false
+ },
+ "firewood": {
+  "name": "柴堆",
+  "width": 40,
+  "height": 41,
+  "flat": false
+ },
+ "newyear-lanterns": {
+  "name": "紅燈籠門架",
+  "width": 84,
+  "height": 80,
+  "flat": false
+ },
+ "firework-crate": {
+  "name": "煙火箱",
+  "width": 40,
+  "height": 33,
+  "flat": false
+ },
+ "veg-plot": {
+  "name": "社區菜圃",
+  "width": 64,
+  "height": 49,
+  "flat": false
+ },
+ "scarecrow": {
+  "name": "稻草人",
+  "width": 38,
+  "height": 47,
+  "flat": false
+ },
+ "book-cart": {
+  "name": "書推車",
+  "width": 46,
+  "height": 44,
+  "flat": false
+ },
+ "reading-corner": {
+  "name": "草地閱讀角",
+  "width": 60,
+  "height": 44,
+  "flat": true
+ },
+ "exercise-bars": {
+  "name": "單槓與體操墊",
+  "width": 62,
+  "height": 66,
+  "flat": false
+ },
+ "step-board": {
+  "name": "步數看板",
+  "width": 40,
+  "height": 39,
+  "flat": false
+ },
+ "support-banner": {
+  "name": "加油布條",
+  "width": 80,
+  "height": 71,
+  "flat": false
+ },
+ "sale-cart": {
+  "name": "特價花車",
+  "width": 54,
+  "height": 55,
+  "flat": false
+ }
+}

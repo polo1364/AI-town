@@ -57,6 +57,7 @@ import cafeSquareTable0Src from './workshop/directions/cafe-square-table-0.png'
 import cafeSquareTable90Src from './workshop/directions/cafe-square-table-90.png'
 import cafeSquareTable180Src from './workshop/directions/cafe-square-table-180.png'
 import cafeSquareTable270Src from './workshop/directions/cafe-square-table-270.png'
+import themePropSizes from './theme-props.json'
 
 export type AssetCategory =
   | 'terrain'
@@ -177,6 +178,12 @@ const townHouseVisuals: Record<string, { width: number; height: number }> = {
   'town-police': { width: 146, height: 163 },
   'town-fire-station': { width: 146, height: 166 },
 }
+
+/** 主題擺設佔地的深度（半格）。 */
+export const THEME_PROP_DEPTH = 3
+/** 主題擺設的素材 id。 */
+export const themePropAssetId = (id: string) => `town-theme-${id}`
+export const THEME_PROP_IDS = Object.keys(themePropSizes)
 
 const townPropVisuals: Record<string, { width: number; height: number }> = {
   'town-tree': { width: 129, height: 161 },
@@ -321,7 +328,23 @@ export const townAssets: readonly AssetDefinition[] = [
   // 交通工具維修站：車庫和工具牆擋住，門口修車架那一排人可以走到旁邊。
   townProp('town-repair-station', '交通工具維修站', 'decor', 12, 8, [{ x: 0, y: 0, width: 12, height: 7 }]),
   townProp('town-trail-arch', '登山步道口', 'decor', 7, 6, [{ x: 0, y: 5, width: 1, height: 1 }, { x: 6, y: 5, width: 1, height: 1 }]),
+  ...themePropAssets(),
 ]
+
+/**
+ * 主題擺設（祭典燈籠、婚禮拱門、雪人……）：只有選了那個主題的小鎮會擺出來。
+ * 佔地寬度照圖的寬度算，深 3 個半格；擋住最下面 2 排，平放在地上的（毯子、乾裂的地）不擋路。
+ */
+function themePropAssets(): AssetDefinition[] {
+  return Object.entries(themePropSizes).map(([key, { name, width, height, flat }]) => {
+    const id = themePropAssetId(key)
+    const footprint = Math.max(2, Math.round(width / 12))
+    return {
+      ...asset(id, name, 'decor', getTownSprite(id), footprint, THEME_PROP_DEPTH, flat ? [] : solid(footprint, THEME_PROP_DEPTH)),
+      visualSizeByRotation: fixedVisualSize(width, height),
+    }
+  })
+}
 
 export const assets: readonly AssetDefinition[] = [
   ...cafeAssets,
