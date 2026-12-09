@@ -218,6 +218,7 @@ const townPropVisuals: Record<string, { width: number; height: number }> = {
   'town-police-car': { width: 64, height: 49 },
   'town-rental-bike': { width: 28, height: 25 },
   'town-bike-station': { width: 110, height: 47 },
+  'town-repair-station': { width: 144, height: 105 },
   'town-stairs-up': { width: 44, height: 72 },
   'town-stairs-down': { width: 47, height: 48 },
   'town-mailbox-wall': { width: 72, height: 60 },
@@ -317,6 +318,8 @@ export const townAssets: readonly AssetDefinition[] = [
   townProp('town-police-car', '警車', 'decor', 5, 4),
   townProp('town-rental-bike', '公共腳踏車', 'decor', 3, 2),
   townProp('town-bike-station', '公共腳踏車租借站', 'decor', 8, 4),
+  // 交通工具維修站：車庫和工具牆擋住，門口修車架那一排人可以走到旁邊。
+  townProp('town-repair-station', '交通工具維修站', 'decor', 12, 8, [{ x: 0, y: 0, width: 12, height: 7 }]),
   townProp('town-trail-arch', '登山步道口', 'decor', 7, 6, [{ x: 0, y: 5, width: 1, height: 1 }, { x: 6, y: 5, width: 1, height: 1 }]),
 ]
 

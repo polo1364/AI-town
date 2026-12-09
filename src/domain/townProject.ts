@@ -424,6 +424,8 @@ function buildSouth(outdoor: MapScene, tiles: Record<string, string>, riverCente
     const { dock, side } = station
     add(`bike-station-${station.id}`, 'town-bike-station', `${station.name}租借站`, dock.x - 4, side === 'south' ? dock.y + 2 : dock.y - 5)
   }
+  // 東橋邊的交通工具維修站：維修師在門口修腳踏車，平常也在這裡保養。
+  add('repair-station', 'town-repair-station', '交通工具維修站', 96, 26, '在維修站修理腳踏車', { x: 102, y: 33 }, 'up')
   // 警察局與消防局門前：巡邏腳踏車和消防栓（警車和消防車會開出去，另外畫）。
   add('police-bike', 'town-police-bike', '巡邏腳踏車', 136, 104)
   add('fire-hydrant', 'town-hydrant', '消防栓', 138, 124)

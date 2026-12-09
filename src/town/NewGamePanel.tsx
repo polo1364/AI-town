@@ -140,7 +140,7 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
       <div className="new-game-list">
         <h3>一開始就住在鎮上</h3>
         <ul>{residentDefinitions.map((definition) => row(definition, false))}</ul>
-        <h3>湖畔的警察與消防員</h3>
+        <h3>警察、消防員與維修師</h3>
         <ul>{serviceDefinitions.map((definition) => row(definition, false))}</ul>
         <h3>之後會陸續搬來</h3>
         <ul>{newcomerDefinitions.map((definition) => row(definition, true))}</ul>

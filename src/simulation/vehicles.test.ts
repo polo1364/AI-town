@@ -10,7 +10,8 @@ const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')!
 const grid = buildWalkGrid(outdoor, assets)
 const road = roadGridOf(outdoor, grid)
 const totalBikes = (state: TownSimulationState) => Object.values(state.bikes ?? {}).reduce((sum, count) => sum + count, 0)
-  + state.residents.filter(({ travel }) => travel?.stage === 'riding' && travel.kind === 'bike').length
+  // 刷卡借到車（還沒騎走）和騎在路上的人，手上各有一台。
+  + state.residents.filter(({ travel }) => (travel?.stage === 'boarding' || travel?.stage === 'riding') && travel.kind === 'bike').length
 
 describe('路網與租借站', () => {
   it('每個租借站的借還車點都在路上，站與站之間騎得到；警消車的停車位也連得上路', () => {

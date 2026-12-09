@@ -1,6 +1,6 @@
 export type ResidentRole = 'coffee' | 'florist' | 'market' | 'librarian' | 'artist' | 'resident'
   | 'baker' | 'postal' | 'caretaker' | 'teacher' | 'musician' | 'fisher' | 'mayor'
-  | 'police' | 'firefighter' | 'crafter' | 'ranger'
+  | 'police' | 'firefighter' | 'mechanic' | 'crafter' | 'ranger'
   | 'dealer' | 'drifter' | 'blogger' | 'pastry'
   // 開新遊戲可以挑的新職業
   | 'chef' | 'doctor' | 'gardener' | 'carpenter' | 'tailor' | 'photographer' | 'writer'
@@ -40,7 +40,7 @@ const own = (
 export const roleLabels: Record<ResidentRole, string> = {
   coffee: '咖啡師', florist: '花藝師', market: '店主', librarian: '圖書員', artist: '畫家', resident: '居民',
   baker: '麵包師', postal: '郵差', caretaker: '大樓管理員', teacher: '退休老師', musician: '音樂家', fisher: '漁夫',
-  mayor: '鎮長', police: '警察', firefighter: '消防員', crafter: '手作職人', ranger: '巡山員',
+  mayor: '鎮長', police: '警察', firefighter: '消防員', mechanic: '維修師', crafter: '手作職人', ranger: '巡山員',
   dealer: '古董商', drifter: '無業遊民', blogger: '部落客', pastry: '甜點師',
   chef: '廚師', doctor: '醫生', gardener: '園丁', carpenter: '木匠', tailor: '裁縫', photographer: '攝影師', writer: '作家',
   farmer: '農夫', student: '學生', tea: '茶藝師', courier: '快遞員', engineer: '水電工', coach: '健身教練',
@@ -51,7 +51,7 @@ export type Gender = 'male' | 'female'
 const GENDERS: Record<string, Gender> = {
   lin: 'male', yu: 'female', chen: 'male', an: 'female', mu: 'male', xia: 'female', mayor: 'male',
   bo: 'male', mei: 'female', tie: 'male', qin: 'female', le: 'male', hai: 'male', kui: 'female', sen: 'male',
-  zheng: 'male', yong: 'male', hu: 'male', bao: 'male', wei: 'female', mi: 'female',
+  zheng: 'male', yong: 'male', lun: 'female', hu: 'male', bao: 'male', wei: 'female', mi: 'female',
 }
 export const genderOf = (id: string): Gender | undefined => GENDERS[id]
 
@@ -278,8 +278,8 @@ export const newcomerDefinitions: readonly NewcomerDefinition[] = [
 ]
 
 /**
- * 警察與消防員：開了「小鎮事件」以後一開始就住在局裡，
- * 有小偷、火警、有人在山上受傷時會趕去處理。
+ * 警察、消防員與維修師：開了「小鎮事件」以後一開始就住在鎮上（警消住在局裡），
+ * 有小偷、火警、有人在山上受傷時警消會趕去處理；腳踏車壞了、警消車該保養時維修師會去修。
  */
 export const serviceDefinitions: readonly NewcomerDefinition[] = [
   {
@@ -306,6 +306,18 @@ export const serviceDefinitions: readonly NewcomerDefinition[] = [
       own('town-square', 'working', '在湖邊做體能訓練', 40, '湖邊'),
     ],
   },
+  {
+    id: 'lun', name: '小輪', role: 'mechanic', spriteId: 'npc-lun', homeSceneId: 'apartment-2f-b', origin: '有火車站的工業小鎮',
+    persona: '東橋邊交通工具維修站的維修師，手上總有機油味，聽聲音就知道哪台車哪裡壞了',
+    work: '在維修站保養公共腳踏車，到租借站修理故障的車，也幫警車和消防車定期保養', hello: '我是小輪，東橋邊維修站的維修師。車子怪怪的就推來給我看！',
+    routine: [
+      own('town-square', 'working', '在維修站保養公共腳踏車', 80, '維修站'),
+      stop('market-interior', 'visiting', '買零件和潤滑油', 25, '採買', '貨架'),
+      own('town-square', 'working', '在維修站整理工具牆', 50, '維修站'),
+      stop('cafe-interior', 'visiting', '喝杯咖啡休息一下', 25, '喝', '咖啡'),
+      own('apartment-2f-b', 'resting', '在家擦工具', 50, '休息', '用餐'),
+    ],
+  },
 ]
 
 /** 小鎮最多住幾個人（原本六位加上全部新居民）。 */
@@ -322,7 +334,7 @@ export const originalOf = (id: string): ResidentDefinition | undefined => baseBy
  */
 export interface CastChoice { name?: string; role?: ResidentRole }
 export type Cast = Record<string, CastChoice>
-export const FIXED_ROLES: readonly ResidentRole[] = ['mayor', 'police', 'firefighter']
+export const FIXED_ROLES: readonly ResidentRole[] = ['mayor', 'police', 'firefighter', 'mechanic']
 export const NAME_MAX_LENGTH = 6
 /** 可以挑的職業：原本居民的職業（固定的三種除外），再加上新職業。 */
 export const OCCUPATION_ROLES: readonly ResidentRole[] = [

@@ -9,10 +9,11 @@ import {
 import { personalityFor, traitsFrom, type Traits } from './personalities'
 import { isRainy, weatherAt, weatherInfo, type WeatherKind } from './weather'
 import {
-  bikeDropFor, bikeStation, curbNear, routeBetween, EMERGENCY_MIN_WALK, initialBikes, initialVehicles, planBikeTrip, rideSpeedOf, roadGridOf, VEHICLE_HOMES,
+  BOARDING_MINUTES, bikeDropFor, doorSideOf, bikeStation, curbNear, RIDE_SPEED, routeBetween, EMERGENCY_MIN_WALK, initialBikes, initialVehicles, planBikeTrip, rideSpeedOf, roadGridOf, VEHICLE_HOMES,
   type Travel, type Vehicle,
 } from './vehicles'
 import { serviceIncidents, type Incident } from './incidents'
+import { maybeBreakBike, rentableBikes, serviceRepairs, type RepairJob } from './repairs'
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, newsKnownBy, newsTextAt, type NewsItem } from './news'
 import { themedWeather, themeThoughtsFor, type TownTheme } from './themes'
 import { closeEpisode, noteEpisode, type EpisodeNotes, type EpisodeRecord } from './episodes'
@@ -139,6 +140,10 @@ export interface TownSimulationState {
   vehicles?: Vehicle[]
   /** 每個租借站現在有幾台腳踏車。 */
   bikes?: Record<string, number>
+  /** 每個租借站有幾台壞掉、等維修師來修的腳踏車（算在 bikes 裡，但不能借）。 */
+  brokenBikes?: Record<string, number>
+  /** 維修師現在在修什麼；working 表示已經到了、動手在修。 */
+  repairJob?: { job: RepairJob; startedAt: number; working: boolean }
   /** 跟主題有關的事發生了幾次（結局評主題用）。 */
   themeProgress?: Record<string, number>
   /** 影集：已經收尾的每一集（集名、精彩片段、下集預告）。 */
@@ -357,7 +362,7 @@ function updateWeather(state: TownSimulationState, outdoorId: string) {
   }
 }
 
-/** 警察與消防員：一開始就在自己的局裡。 */
+/** 警察、消防員與維修師：一開始就在自己住的地方（警消在局裡）。 */
 function serviceStaff(project: MapProject, timeMinutes: number): ResidentState[] {
   return serviceDefinitions.flatMap((definition) => {
     const station = project.scenes.find(({ id }) => id === definition.homeSceneId)
@@ -897,6 +902,12 @@ function nextPortal(project: MapProject, resident: ResidentState, targetSceneId:
 /** 一次只能一個人用的家具（床躺一個人、沙發坐一個人）；別人已經在用或正走過去，就換別的地方。 */
 const SINGLE_USE = new Set(['town-bed', 'town-couch'])
 
+/** 直接走到指定的點做事（維修師修車站的車、保養警車）。 */
+function pointRoute(scene: MapScene, resident: ResidentState, standAt: HalfGridPoint, action: string, facing: Facing): { destination: Destination; path: HalfGridPoint[] } | null {
+  const path = findPath(walkGrid(scene), resident.position, standAt).path
+  return path ? { destination: { kind: 'activity', position: { ...standAt }, objectId: null, action, facing }, path: path.slice(1) } : null
+}
+
 function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineStop, others: readonly ResidentState[] = []): { destination: Destination; path: HalfGridPoint[] } | null {
   const grid = walkGrid(scene)
   const interactions = scene.objects.filter((object) => object.visible && object.interaction)
@@ -1055,7 +1066,8 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   }
   if (!resident.destination) {
     if (now < resident.retryAtMinutes) return
-    const route = scene.id === stop.sceneId ? activityRoute(scene, resident, stop, town.residents) : nextPortal(project, resident, stop.sceneId)
+    const route = scene.id !== stop.sceneId ? nextPortal(project, resident, stop.sceneId)
+      : 'standAt' in stop && stop.standAt ? pointRoute(scene, resident, stop.standAt, stop.action, stop.facing ?? 'down') : activityRoute(scene, resident, stop, town.residents)
     if (!route) {
       waitSafely(resident, now, '目前沒有可通行路線，稍後再試')
       return
@@ -1075,7 +1087,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     if (resident.path.length > 0) return
   }
   if (resident.path.length === 0) {
-    if (resident.travel && changeRide(town, resident, scene, grid, stop)) return
+    if (resident.travel && changeRide(town, resident, scene, grid, stop, now)) return
     arrive(resident, project, stop, now, town)
     return
   }
@@ -1101,7 +1113,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   }
   if (resident.path.length === 0) {
     resident.movementCredit = 0
-    if (resident.travel && changeRide(town, resident, scene, grid, stop)) return
+    if (resident.travel && changeRide(town, resident, scene, grid, stop, now)) return
     arrive(resident, project, stop, now, town)
   }
 }
@@ -1155,7 +1167,8 @@ function planTravel(town: TownSimulationState, resident: ResidentState, scene: M
     leaveRide(town, resident)
     return
   }
-  resident.travel = undefined
+  // 借了車還沒騎走就改變主意：把車還回去。
+  leaveRide(town, resident)
   const vehicle = vehicles.find(({ role }) => role === resident.role)
   if (vehicle) {
     if (vehicle.driverId && vehicle.driverId !== resident.id) return
@@ -1163,9 +1176,16 @@ function planTravel(town: TownSimulationState, resident: ResidentState, scene: M
     if (!away && !(urgent && resident.path.length >= EMERGENCY_MIN_WALK)) return
     // 出勤：開到現場旁邊的路邊；平常：車子停在外面，先去把它開回局裡停好。
     const drop = urgent ? curbNear(grid, road, goal) : vehicle.home
-    const walk = routeBetween(grid, resident.position, vehicle.position)
-    if (!drop || !walk || !routeBetween(road, vehicle.position, drop)) return
+    const walk = routeBetween(grid, resident.position, doorSideOf(grid, vehicle))
+    const ride = drop && routeBetween(road, vehicle.position, drop)
+    if (!drop || !walk || !ride) return
     if (!urgent && !away) return
+    if (urgent) {
+      // 只有開車真的比較快才去開：走去車子那裡＋開車＋上下車＋停好走過去，要比直接走過去快。
+      const walkAfter = routeBetween(grid, drop, goal)?.length ?? Infinity
+      const minutes = (walk.length + walkAfter) / HALF_GRID_STEPS_PER_MINUTE + ride.length / (HALF_GRID_STEPS_PER_MINUTE * RIDE_SPEED[vehicle.kind]) + BOARDING_MINUTES * 2
+      if (minutes >= resident.path.length / HALF_GRID_STEPS_PER_MINUTE * 0.85) return
+    }
     resident.travel = { kind: vehicle.kind, stage: 'walk-to-ride', vehicleId: vehicle.id, dropAt: { ...drop } }
     resident.path = walk
     return
@@ -1173,17 +1193,19 @@ function planTravel(town: TownSimulationState, resident: ResidentState, scene: M
   if (resident.role === 'police' || resident.role === 'firefighter') return
   // 下雨天不騎車；晚上回家也可以騎。
   if (isRainy(town.weather ?? 'sunny')) return
-  const plan = planBikeTrip(grid, road, resident.position, goal, resident.path.length, bikes)
+  const plan = planBikeTrip(grid, road, resident.position, goal, resident.path.length, bikes, rentableBikes(town))
   if (!plan) return
   resident.travel = plan.travel
   resident.path = plan.path
 }
 
+const vehicleName = (kind: Travel['kind']) => kind === 'fire-engine' ? '消防車' : '警車'
+
 /**
- * 這一段走完了：走到車子旁邊就上車、沿著路騎（開）到下車的地方；騎到了就停好車、走去目的地。
- * 回傳 true 表示換了下一段路（還沒到目的地）。
+ * 這一段走完了：走到車子旁邊，花一點時間上車（刷卡借車、打開車門坐進去），沿著路騎（開）到下車的地方；
+ * 到了停好車、花一點時間下車（還車、關上車門），再走去目的地。回傳 true 表示還沒到目的地。
  */
-function changeRide(town: TownSimulationState, resident: ResidentState, scene: MapScene, grid: WalkGrid, stop: RoutineStop): boolean {
+function changeRide(town: TownSimulationState, resident: ResidentState, scene: MapScene, grid: WalkGrid, stop: RoutineStop, now: number): boolean {
   const travel = resident.travel!
   const vehicles = vehiclesOf(town)
   const bikes = town.bikes!
@@ -1196,29 +1218,51 @@ function changeRide(town: TownSimulationState, resident: ResidentState, scene: M
     return resident.path.length > 0
   }
   const road = roadGridOf(scene, grid)
+  const vehicle = travel.vehicleId ? vehicles.find(({ id }) => id === travel.vehicleId) : undefined
   if (travel.stage === 'walk-to-ride') {
     if (travel.kind === 'bike') {
       // 到站才發現車被借光了：只好走路。
-      if ((bikes[travel.fromStation!] ?? 0) <= 0) return walkOn()
-      const ride = routeBetween(road, resident.position, travel.dropAt)
-      if (!ride) return walkOn()
+      if ((rentableBikes(town)[travel.fromStation!] ?? 0) <= 0 || !routeBetween(road, resident.position, travel.dropAt)) return walkOn()
       bikes[travel.fromStation!] -= 1
       town.bikes = { ...bikes }
-      resident.travel = { ...travel, stage: 'riding' }
-      resident.path = ride
-      resident.currentAction = `騎腳踏車去${bikeStation(travel.toStation)?.name ?? ''}`
-      return ride.length > 0 || changeRide(town, resident, scene, grid, stop)
+      resident.travel = { ...travel, stage: 'boarding', until: now + BOARDING_MINUTES }
+      resident.activity = 'waiting'
+      resident.currentAction = `在${bikeStation(travel.fromStation)?.name ?? ''}租借站刷卡借車`
+      return true
     }
-    const vehicle = vehicles.find(({ id }) => id === travel.vehicleId)
-    const ride = vehicle && !vehicle.driverId ? routeBetween(road, resident.position, travel.dropAt) : null
-    if (!vehicle || !ride) return walkOn()
-    vehicle.driverId = resident.id
-    vehicle.position = { ...resident.position }
-    resident.travel = { ...travel, stage: 'riding' }
+    if (!vehicle || vehicle.driverId || !routeBetween(road, vehicle.position, travel.dropAt)) return walkOn()
+    resident.travel = { ...travel, stage: 'boarding', until: now + BOARDING_MINUTES }
+    resident.activity = 'waiting'
+    resident.facing = 'up'
+    resident.currentAction = `打開車門，坐進${vehicleName(travel.kind)}`
+    return true
+  }
+  if (travel.stage === 'boarding') {
+    if (now < (travel.until ?? now)) return true
+    // 坐好了：車子從停的地方開出去。
+    if (vehicle) {
+      vehicle.driverId = resident.id
+      resident.position = { ...vehicle.position }
+    }
+    const ride = routeBetween(road, resident.position, travel.dropAt)
+    if (!ride) {
+      if (vehicle) vehicle.driverId = null
+      else if (travel.fromStation) town.bikes = { ...bikes, [travel.fromStation]: (bikes[travel.fromStation] ?? 0) + 1 }
+      return walkOn()
+    }
+    resident.travel = { ...travel, stage: 'riding', until: undefined }
+    resident.activity = 'walking'
     resident.path = ride
-    resident.currentAction = travel.dropAt.x === vehicle.home.x && travel.dropAt.y === vehicle.home.y
-      ? `把${travel.kind === 'fire-engine' ? '消防車' : '警車'}開回局裡` : `開${travel.kind === 'fire-engine' ? '消防車' : '警車'}趕去現場`
-    return ride.length > 0 || changeRide(town, resident, scene, grid, stop)
+    // 出勤一趟（不算開回局裡）：跑幾趟就要給維修師保養。
+    if (vehicle && (travel.dropAt.x !== vehicle.home.x || travel.dropAt.y !== vehicle.home.y)) vehicle.trips = (vehicle.trips ?? 0) + 1
+    resident.currentAction = travel.kind === 'bike' ? `騎腳踏車去${bikeStation(travel.toStation)?.name ?? ''}`
+      : vehicle && travel.dropAt.x === vehicle.home.x && travel.dropAt.y === vehicle.home.y ? `把${vehicleName(travel.kind)}開回局裡` : `開${vehicleName(travel.kind)}趕去現場`
+    return ride.length > 0 || changeRide(town, resident, scene, grid, stop, now)
+  }
+  if (travel.stage === 'alighting') {
+    if (now < (travel.until ?? now)) return true
+    resident.activity = 'walking'
+    return walkOn()
   }
   // 騎到了：停好車（腳踏車還到站裡，站滿了就換最近有空位的站）。
   if (travel.kind === 'bike' && (bikes[travel.toStation!] ?? 0) >= BIKE_DOCKS) {
@@ -1232,7 +1276,16 @@ function changeRide(town: TownSimulationState, resident: ResidentState, scene: M
     }
   }
   leaveRide(town, resident)
-  return walkOn()
+  // 開車的人從駕駛座車門下來，站在車子旁邊。
+  if (vehicle) {
+    resident.position = doorSideOf(grid, vehicle)
+    resident.facing = 'up'
+  }
+  resident.travel = { ...travel, stage: 'alighting', until: now + BOARDING_MINUTES }
+  resident.activity = 'waiting'
+  resident.path = []
+  resident.currentAction = travel.kind === 'bike' ? `把腳踏車推進${bikeStation(travel.toStation)?.name ?? ''}租借站的車柱` : `停好${vehicleName(travel.kind)}，下車關上車門`
+  return true
 }
 
 /** 下車：腳踏車還到站裡（找不到空站就停在最近的站），警車、消防車停在原地。 */
@@ -1240,12 +1293,18 @@ function leaveRide(town: TownSimulationState, resident: ResidentState) {
   const travel = resident.travel
   if (!travel) return
   resident.travel = undefined
+  // 刷卡借了車還沒騎走：還回原來的站。
+  if (travel.stage === 'boarding' && travel.kind === 'bike' && travel.fromStation) {
+    town.bikes = { ...(town.bikes ?? initialBikes()), [travel.fromStation]: (town.bikes?.[travel.fromStation] ?? 0) + 1 }
+    return
+  }
   if (travel.stage !== 'riding') return
   if (travel.kind === 'bike') {
     const bikes = { ...(town.bikes ?? initialBikes()) }
     const id = travel.toStation ?? travel.fromStation!
     bikes[id] = (bikes[id] ?? 0) + 1
     town.bikes = bikes
+    maybeBreakBike(town, id, resident.id)
     return
   }
   const vehicle = town.vehicles?.find(({ id }) => id === travel.vehicleId)
@@ -1288,6 +1347,10 @@ export function tickTownSimulation(state: TownSimulationState, project: MapProje
     }
     serviceBoard(next, project)
     serviceIncidents(next, project, outdoorId)
+    serviceRepairs(next, project, outdoorId, (sceneId) => {
+      const scene = project.scenes.find(({ id }) => id === sceneId)
+      return scene ? walkGrid(scene) : null
+    })
     if (next.interactionsEnabled) startInteractions(next, next.residents, next.timeMinutes, outdoorId)
     recordEpisode(next)
   }

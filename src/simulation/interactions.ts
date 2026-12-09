@@ -3,6 +3,7 @@ import { apartmentFloors, apartmentUnits, leisureSpots } from '../domain/townPro
 import { createNews, newsKnownBy, newsTextAt, shareNews, type NewsItem } from './news'
 import { maliceOf, NEUTRAL_TRAITS, personalityFor, type Traits } from './personalities'
 import { isRainy, type WeatherKind } from './weather'
+import type { RepairJob } from './repairs'
 import { themeRules } from './themes'
 import { newcomerOf, renameText, type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop } from './residents'
 
@@ -31,6 +32,11 @@ export interface ImpulseStop extends RoutineStop {
   friendId?: string
   /** 這一站是去處理哪一件事件（事件的編號）。 */
   incidentId?: number
+  /** 維修師這一站要修的東西。 */
+  repair?: RepairJob
+  /** 直接走到這個點做事（例如租借站的車位、警車的車門旁），不挑家具。 */
+  standAt?: HalfGridPoint
+  facing?: 'up' | 'down' | 'left' | 'right'
 }
 
 /** 日誌的種類，給日誌畫面分類與加圖示用。 */
@@ -364,7 +370,7 @@ export function befriend(state: SocialState, left: string, right: string, amount
 }
 
 const sleeping = (resident: SocialResident) => resident.phase === 'night' && resident.activity === 'resting'
-const available = (resident: SocialResident, now: number) => !resident.interaction && now >= resident.socialCooldownUntil && !sleeping(resident) && resident.travel?.stage !== 'riding'
+const available = (resident: SocialResident, now: number) => !resident.interaction && now >= resident.socialCooldownUntil && !sleeping(resident) && !['boarding', 'riding', 'alighting'].includes(resident.travel?.stage ?? '')
 const distance = (a: HalfGridPoint, b: HalfGridPoint) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 const workingAtShop = (resident: SocialResident) => resident.activity === 'working' && workplaces[resident.role] === resident.sceneId
 

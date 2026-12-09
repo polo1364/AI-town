@@ -286,14 +286,14 @@ test('a newcomer moves in from elsewhere, and the elevator tower connects every 
   const errors = captureUnhandledErrors(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await openTown(page)
-  await expect(page.getByRole('tab', { name: '居民簿', exact: false })).toContainText('9')
-  // 創始居民 6 位、鎮長，加上住在警察局和消防局的阿正、阿勇，共 9 位。4 倍速：模擬時間 10:00 會有第一位新居民搬來。
+  await expect(page.getByRole('tab', { name: '居民簿', exact: false })).toContainText('10')
+  // 創始居民 6 位、鎮長，加上住在警察局和消防局的阿正、阿勇，和維修站的小輪，共 10 位。4 倍速：模擬時間 10:00 會有第一位新居民搬來。
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   await page.getByRole('button', { name: '調整小鎮速度', exact: true }).click()
   const arrival = page.getByRole('status').filter({ hasText: '新鄰居搬來了' })
   await expect(arrival).toBeVisible({ timeout: 45000 })
   await expect(arrival).toContainText('搬來了！')
-  await expect(page.getByRole('tab', { name: '居民簿', exact: false })).toContainText('10')
+  await expect(page.getByRole('tab', { name: '居民簿', exact: false })).toContainText('11')
   await expect(page.locator('.resident-card .resident-new-badge')).toHaveCount(1)
   await arrival.getByRole('button', { name: '去看看', exact: true }).click()
   await expect(arrival).toBeHidden()

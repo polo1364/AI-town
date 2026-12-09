@@ -54,6 +54,7 @@ const dailyLives: Record<string, string> = {
   sen: '每天巡視松風山步道和鏡湖，提醒大家注意安全。',
   zheng: '在湖畔警察局值勤，騎腳踏車沿街巡邏、整理失物招領。',
   yong: '在湖畔消防局保養裝備，有火警或有人受困就馬上出動。',
+  lun: '在東橋邊的維修站保養公共腳踏車，哪站有車壞了就趕去修，也幫警車、消防車做保養。',
   hu: '在市集街擺古董攤，笑咪咪地打聽每個人的祕密。小心他挑撥離間。',
   bao: '沒有正經工作，整天在廣場晃來晃去找人麻煩。其實有點寂寞。',
   wei: '到處拍照打卡寫部落格，當面很甜，背後卻愛造謠搏版面。',
@@ -698,7 +699,7 @@ export default function TownApp({ project }: { project: MapProject }) {
               })}
             </ul></div>}
           </section>}
-          <TownCanvas key={simulationGeneration} scene={scene} residents={simulation.residents} board={posts} weather={simulation.weather} incidents={activeIncidents(simulation)} vehicles={simulation.vehicles} bikes={simulation.bikes} onOpenBoard={openBoard} motionClock={{ timeMinutes: simulation.timeMinutes, remainderMinutes: simulation.remainderMinutes, minutesPerSecond: simulation.minutesPerSecond, speed, running: !halted, sampledAt: sampledAtRef.current }} selectedId={selectedId} onSelectResident={selectResident} onEnter={enterScene}>
+          <TownCanvas key={simulationGeneration} scene={scene} residents={simulation.residents} board={posts} weather={simulation.weather} incidents={activeIncidents(simulation)} vehicles={simulation.vehicles} bikes={simulation.bikes} brokenBikes={simulation.brokenBikes} onOpenBoard={openBoard} motionClock={{ timeMinutes: simulation.timeMinutes, remainderMinutes: simulation.remainderMinutes, minutesPerSecond: simulation.minutesPerSecond, speed, running: !halted, sampledAt: sampledAtRef.current }} selectedId={selectedId} onSelectResident={selectResident} onEnter={enterScene}>
             {series && subtitles.length > 0 && !card && <div className="town-subtitles" aria-live="polite" data-testid="town-subtitles">{subtitles.map((line) => <p key={line.id}><b>{line.name}</b>「{line.text}」</p>)}</div>}
             {card && cardProps && <EpisodeCard {...cardProps} onContinue={closeCard} />}
           </TownCanvas>

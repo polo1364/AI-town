@@ -16,8 +16,13 @@ export const RIDE_SPEED: Readonly<Record<RideKind, number>> = { bike: 2.5, 'poli
 
 export interface Travel {
   kind: RideKind
-  /** 'walk-to-ride'：走去借車或上車；'riding'：騎在車上（開在車上）。下車以後就沒有 travel 了。 */
-  stage: 'walk-to-ride' | 'riding'
+  /**
+   * 'walk-to-ride'：走去借車或上車；'boarding'：在車旁刷卡借車、打開車門坐進去；
+   * 'riding'：騎在車上（開在車上）；'alighting'：停好車、下車（還車）。下完車就沒有 travel 了。
+   */
+  stage: 'walk-to-ride' | 'boarding' | 'riding' | 'alighting'
+  /** 上車、下車要到這個時間（模擬分鐘）才弄好。 */
+  until?: number
   /** 腳踏車：要去借車的站／要還車的站；警消：車子的編號。 */
   fromStation?: string
   toStation?: string
@@ -37,6 +42,8 @@ export interface Vehicle {
   position: HalfGridPoint
   facing: 'left' | 'right'
   driverId: string | null
+  /** 上次保養以後出勤了幾趟。 */
+  trips?: number
 }
 
 /** 停車位在局旁邊的空地（apron），車子可以從路上開進來停好；人站在停車位上車。 */
@@ -52,6 +59,8 @@ export const initialBikes = (): Record<string, number> => Object.fromEntries(BIK
 /** 路程短於這麼多格就直接走路。 */
 export const BIKE_MIN_WALK = 30
 export const EMERGENCY_MIN_WALK = 16
+/** 上車、下車各花幾分鐘（刷卡借車、打開車門坐進去；停好車、關上車門）。 */
+export const BOARDING_MINUTES = 1
 /** 借車、還車、上下車要花的力氣（折算成走幾格）：差不多的距離不值得騎車。 */
 const RIDE_OVERHEAD = 4
 
@@ -123,6 +132,22 @@ export function curbNear(grid: WalkGrid, road: WalkGrid, goal: HalfGridPoint): H
   return best
 }
 
+/**
+ * 車門旁邊：警車、消防車畫在停車那一格上面，人要站在車子靠鏡頭這一側的駕駛座車門外，
+ * 走過去開門上車、下車後也從這裡走開，不會站到車頂上。站不到就退而求其次，最後才是車子那一格。
+ */
+export function doorSideOf(grid: WalkGrid, vehicle: Pick<Vehicle, 'position' | 'facing'>): HalfGridPoint {
+  const { x, y } = vehicle.position
+  // 車子是斜斜朝車頭那一側開的 3/4 視角：靠鏡頭那一面的車門在車身中間偏車尾，所以往車尾那邊站一格。
+  const back = vehicle.facing === 'left' ? 1 : -1
+  const spots = [[back, 1], [0, 1], [-back, 1], [back, 2], [0, 2], [back * 3, 0], [-back * 3, 0]]
+  for (const [dx, dy] of spots) {
+    const spot = { x: x + dx, y: y + dy }
+    if (spot.x >= 0 && spot.y >= 0 && spot.x < grid.width && spot.y < grid.height && grid.walkable[spot.y][spot.x]) return spot
+  }
+  return { ...vehicle.position }
+}
+
 // ---------- 規劃 ----------
 
 /** 從 start 到 goal 的路線（不含起點，和居民的 path 一樣）；走不到是 null。 */
@@ -136,6 +161,8 @@ export interface TravelPlan { travel: Travel; path: HalfGridPoint[] }
  */
 export function planBikeTrip(
   grid: WalkGrid, road: WalkGrid, start: HalfGridPoint, goal: HalfGridPoint, walkLength: number, bikes: Readonly<Record<string, number>>,
+  /** 能借的車（壞掉的不算）；沒給就是停著的都能借。 */
+  rentable: Readonly<Record<string, number>> = bikes,
 ): TravelPlan | null {
   if (walkLength < BIKE_MIN_WALK) return null
   const fromStart = distancesFrom(grid, start)
@@ -143,7 +170,7 @@ export function planBikeTrip(
   const table = stationDistances(road)
   let best: { cost: number; from: BikeStation; to: BikeStation } | null = null
   for (const from of BIKE_STATIONS) {
-    if ((bikes[from.id] ?? 0) <= 0) continue
+    if ((rentable[from.id] ?? 0) <= 0) continue
     const walkThere = at(grid, fromStart, from.dock)
     if (walkThere < 0) continue
     const rides = table.get(from.id)!
