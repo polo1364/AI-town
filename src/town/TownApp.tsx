@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { WorkshopIcon } from './WorkshopIcon'
 import { getTownSprite } from '../assets/manifest'
-import { apartmentFloors, apartmentUnits, homeCapacity, isTowerScene, towerLevelOf, townBuildings } from '../domain/townProject'
+import { apartmentFloors, apartmentUnits, homeCapacity, isTowerScene, towerLevelOf, towerOf, townBuildings } from '../domain/townProject'
 import { withThemeDecor } from '../domain/themeDecor'
 import { activeSpeech, friendshipLabel, friendshipOf } from '../simulation/interactions'
 import { aiDialogue, chatKey } from './aiDialogue'
@@ -558,9 +558,11 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
   const scene = project.scenes.find(({ id }) => id === activeSceneId) ?? outdoor
   const rooms = project.scenes.filter(({ kind }) => kind === 'indoor')
   // 大樓的走廊和各戶算同一棟房子（只列大廳）。
-  const houses = rooms.filter(({ id }) => !isTowerScene(id) || id === 'apartment-lobby')
+  const lobbies = new Set(apartmentFloors.filter(({ level }) => level === 1).map(({ sceneId }) => sceneId))
+  const houses = rooms.filter(({ id }) => !isTowerScene(id) || lobbies.has(id))
   const houseCount = houses.length
   const towerLevel = towerLevelOf(scene.id)
+  const sceneTower = towerOf(scene.id)
   const present = simulation.residents.filter(({ sceneId }) => sceneId === scene.id)
 
   const today = Math.floor(simulation.timeMinutes / 1440) + 1
@@ -639,8 +641,8 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
           const building = townBuildings.find(({ sceneId }) => sceneId === room.id)
           const capacity = homeCapacity[room.id]
           const tenants = simulation.residents.filter(({ homeSceneId }) => homeSceneId === room.id)
-          const tower = room.id === 'apartment-lobby'
-          const inside = simulation.residents.filter(({ sceneId }) => tower ? isTowerScene(sceneId) : sceneId === room.id).length
+          const tower = lobbies.has(room.id) ? towerOf(room.id) : undefined
+          const inside = simulation.residents.filter(({ sceneId }) => tower ? towerOf(sceneId) === tower : sceneId === room.id).length
           return <div key={room.id} className="house-entry">
             <button className="house-card" data-scene-id={room.id} onClick={() => enterScene(room.id)} aria-label={`進入${room.name}`}>
               {building && <img src={getTownSprite(building.assetId)} alt="" />}
@@ -648,7 +650,7 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
                 {capacity !== undefined && <small className="house-tenants">{tenants.length ? `住著 ${tenants.map(({ name }) => name).join('、')}` : '還沒有人住'}{capacity > tenants.length ? ` · 空房 ${capacity - tenants.length}` : ' · 住滿了'}</small>}
                 <em>{inside} 位居民在{tower ? '大樓裡' : '這裡'}</em></span><b aria-hidden="true">↗</b>
             </button>
-            {tower && <div className="tower-units" aria-label="晨光大樓住戶">{apartmentUnits.filter(({ sceneId }) => project.scenes.some(({ id }) => id === sceneId)).map((unit) => {
+            {tower && <div className="tower-units" aria-label={`${room.name.replace(/ 1F 大廳$/, '')}住戶`}>{apartmentUnits.filter((unit) => unit.tower === tower && project.scenes.some(({ id }) => id === unit.sceneId)).map((unit) => {
               const people = simulation.residents.filter(({ homeSceneId }) => homeSceneId === unit.sceneId)
               return <button key={unit.sceneId} data-scene-id={unit.sceneId} data-vacant={!people.length} onClick={() => enterScene(unit.sceneId)} aria-label={`進入${unit.name}${people.length ? `，住著${people.map(({ name }) => name).join('、')}` : '，空房'}`}>
                 <b>{unit.number}</b><small>{people.length ? people.map(({ name }) => name).join('、') : '空房'}</small>
@@ -678,7 +680,7 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
         <main className="town-world" ref={worldRef} tabIndex={-1}>
           {arrival && <div className="town-arrival" role="status"><span aria-hidden="true">✉</span><p><strong>新鄰居搬來了</strong>{arrival.text}</p><button onClick={() => { selectResident(arrival.id); setArrival(null) }}>去看看</button><button className="town-arrival-close" aria-label="關閉搬家通知" onClick={() => setArrival(null)}>×</button></div>}
           <div className="town-location"><div><span className="town-kicker">{scene.kind === 'outdoor' ? '街道上的日常' : '屋簷下的生活'}</span><h2>{scene.name}</h2></div>
-            {towerLevel !== undefined && <nav className="town-floor-nav" aria-label="晨光大樓樓層">{[...apartmentFloors].reverse().filter(({ sceneId }) => project.scenes.some(({ id }) => id === sceneId)).map((floor) =>
+            {towerLevel !== undefined && <nav className="town-floor-nav" aria-label={`${apartmentFloors.find(({ tower }) => tower === sceneTower)?.towerName ?? '大樓'}樓層`}>{[...apartmentFloors].reverse().filter(({ sceneId, tower }) => tower === sceneTower && project.scenes.some(({ id }) => id === sceneId)).map((floor) =>
               <button key={floor.sceneId} aria-current={floor.level === towerLevel ? 'page' : undefined} onClick={() => enterScene(floor.sceneId)}>{floor.level}F</button>)}</nav>}{scene.kind === 'indoor' ? <button onClick={() => enterScene(outdoor.id)}>← 回到小鎮</button> : <span className="town-population">{houseCount} 間房屋 · {simulation.residents.length} 位居民</span>}</div>
           {boardOpen && <section className="mayor-orders" aria-label="給鎮長的指令" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setBoardOpen(false) } }}>
             <header><span className="mayor-orders-portrait"><img src={getTownSprite('npc-mayor')} alt="" /></span><div><strong>給鎮長的指令</strong><small>{mayor ? `鎮長現在：${mayor.currentAction} · ${project.scenes.find(({ id }) => id === mayor.sceneId)?.name ?? ''}` : '小鎮還沒有鎮長'}</small></div>

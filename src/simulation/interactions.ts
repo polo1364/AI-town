@@ -32,6 +32,8 @@ export interface ImpulseStop extends RoutineStop {
   friendId?: string
   /** 這一站是去處理哪一件事件（事件的編號）。 */
   incidentId?: number
+  /** 小偷趁人不在溜進別人家：不敲門。 */
+  sneak?: boolean
   /** 維修師這一站要修的東西。 */
   repair?: RepairJob
   /** 直接走到這個點做事（例如租借站的車位、警車的車門旁），不挑家具。 */
@@ -194,13 +196,16 @@ export function friendshipOf(state: Pick<SocialState, 'friendships'>, left: stri
 }
 
 /** 同住一個屋簷下的人起點比較熟；幾組興趣相近的居民也比較常往來。 */
+/** 以前同住一個屋簷下的人：現在各有各的家，交情還是比較好。 */
+const OLD_HOUSEMATES: readonly (readonly string[])[] = [['yu', 'an', 'mu'], ['lin', 'chen', 'xia'], ['bo', 'hai', 'mi'], ['mei', 'wei'], ['qin', 'lun'], ['le', 'bao']]
+
 export function initialFriendships(definitions: readonly ResidentDefinition[]): Record<string, number> {
   const affinities: Record<string, number> = { [pairKey('yu', 'mu')]: 40, [pairKey('lin', 'xia')]: 38, [pairKey('an', 'lin')]: 32, [pairKey('chen', 'yu')]: 30 }
   const result: Record<string, number> = {}
   for (let i = 0; i < definitions.length; i += 1) {
     for (let j = i + 1; j < definitions.length; j += 1) {
       const key = pairKey(definitions[i].id, definitions[j].id)
-      const housemates = definitions[i].homeSceneId === definitions[j].homeSceneId
+      const housemates = OLD_HOUSEMATES.some((group) => group.includes(definitions[i].id) && group.includes(definitions[j].id))
       result[key] = Math.max(housemates ? 45 : 20, affinities[key] ?? 0)
     }
   }
@@ -216,14 +221,15 @@ export function friendshipLabel(value: number): string {
 
 const workplaces: Partial<Record<ResidentRole, string>> = {
   coffee: 'cafe-interior', florist: 'florist-interior', market: 'market-interior', librarian: 'library-interior',
-  baker: 'cafe-interior', caretaker: 'apartment-lobby', postal: 'apartment-lobby',
-  police: 'police-station', firefighter: 'fire-station', pastry: 'cafe-interior',
+  baker: 'bakery-interior', caretaker: 'apartment-lobby', postal: 'post-office',
+  police: 'police-station', firefighter: 'fire-station', pastry: 'bakery-interior',
 }
 
 const sceneActions: Record<string, readonly string[]> = {
   'cafe-interior': ['喝', '咖啡'], 'market-interior': ['採買', '貨架'], 'library-interior': ['閱讀'],
   'florist-interior': ['花'], 'home-hill': ['休息'], 'home-river': ['休息'], 'town-square': ['欣賞', '休息'],
   'home-pine': ['休息'], 'apartment-lobby': ['休息'], 'police-station': ['值勤', '休息'], 'fire-station': ['裝備', '用餐'],
+  'apartment-b-lobby': ['休息'], 'bakery-interior': ['麵包', '甜點'], 'post-office': ['寄信', '包裹'],
   ...Object.fromEntries(apartmentUnits.map(({ sceneId }) => [sceneId, ['休息']])),
 }
 
@@ -298,7 +304,8 @@ export function chooseTopic(state: SocialState, a: SocialResident, b: SocialResi
     else if (topic.speaker === b.role) add(topic, b, a)
   }
   if (a.sceneId === 'town-square') add({ label: '在噴泉旁閒聊', lines: ['噴泉的水聲好療癒。', '每次經過都想坐一下。'] })
-  if (a.sceneId === a.homeSceneId && a.homeSceneId === b.homeSceneId && hour >= 16) {
+  // 在其中一人的家裡（另一位是按了門鈴進來的客人）。
+  if (a.sceneId === b.sceneId && (a.sceneId === a.homeSceneId || b.sceneId === b.homeSceneId) && hour >= 16) {
     add({ label: '一起準備晚餐', lines: ['要不要一起煮晚餐？', '好啊，我來切菜！'] })
   }
   if (friendshipOf(state, a.id, b.id) >= 70) add({ label: '聊起往事', lines: ['還記得去年的夏日祭嗎？', '當然！那天的煙火好漂亮。'] })
@@ -338,7 +345,8 @@ const sceneNames: Record<string, string> = {
   'cafe-interior': '小麥咖啡館', 'market-interior': '山谷雜貨鋪', 'library-interior': '森林書屋',
   'florist-interior': '花房工坊', 'home-hill': '山坡小屋', 'home-river': '溪畔小屋', 'town-square': '廣場',
   'home-pine': '松林小屋', 'apartment-lobby': '晨光大樓大廳', 'police-station': '湖畔警察局', 'fire-station': '湖畔消防局',
-  ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level }) => [sceneId, `晨光大樓 ${level} 樓走廊`])),
+  ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level, towerName }) => [sceneId, `${towerName} ${level} 樓走廊`])),
+  'apartment-b-lobby': '星光大樓大廳', 'bakery-interior': '晨光麵包坊', 'post-office': '小鎮郵局',
   ...Object.fromEntries(apartmentUnits.map(({ sceneId, name }) => [sceneId, name])),
 }
 
@@ -574,15 +582,19 @@ export function rollImpulse(state: SocialState, resident: SocialResident, reside
   }
   const friends = residents
     .filter((other) => other.id !== resident.id && other.sceneId !== resident.sceneId && other.sceneId !== outdoorId
-      && (other.activity === 'working' || other.activity === 'visiting') && sceneIds.has(other.sceneId)
+      && (other.activity === 'working' || other.activity === 'visiting'
+        // 朋友白天待在自己家：可以去按門鈴找他（屋主在家才會開門）。
+        || (other.activity === 'resting' && other.sceneId === other.homeSceneId && other.phase === 'day'))
+      && sceneIds.has(other.sceneId)
       && friendshipOf(state, resident.id, other.id) >= 30)
   const duration = 18 + Math.floor(random(state) * 15)
   if (friends.length && random(state) < 0.5) {
     const total = friends.reduce((sum, friend) => sum + friendshipOf(state, resident.id, friend.id), 0)
     let roll = random(state) * total
     const friend = friends.find((candidate) => (roll -= friendshipOf(state, resident.id, candidate.id)) < 0) ?? friends[0]
-    logJournal(state, [resident.id, friend.id], `${resident.name}突然想去${sceneNames[friend.sceneId] ?? '那裡'}找${friend.name}`, 'impulse')
-    return { sceneId: friend.sceneId, activity: 'visiting', action: `去找${friend.name}`, preferredActions: sceneActions[friend.sceneId] ?? ['休息'], durationMinutes: duration, friendId: friend.id }
+    const atHome = friend.sceneId === friend.homeSceneId
+    logJournal(state, [resident.id, friend.id], atHome ? `${resident.name}突然想去${friend.name}家坐坐` : `${resident.name}突然想去${sceneNames[friend.sceneId] ?? '那裡'}找${friend.name}`, 'impulse')
+    return { sceneId: friend.sceneId, activity: 'visiting', action: atHome ? `去${friend.name}家作客` : `去找${friend.name}`, preferredActions: sceneActions[friend.sceneId] ?? ['休息'], durationMinutes: duration, friendId: friend.id }
   }
   const options: ImpulseStop[] = [{ sceneId: outdoorId, activity: 'visiting', action: '在廣場散步', preferredActions: sceneActions['town-square'], durationMinutes: duration }]
   if (resident.role !== 'coffee' && sceneIds.has('cafe-interior')) {

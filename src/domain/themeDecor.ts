@@ -43,7 +43,7 @@ const LIBRARY_LAWN = [83, 29] as const
 /** 咖啡館門邊。 */
 const CAFE_DOOR = [26, 25] as const
 /** 小鎮東邊入口（大街南側）。 */
-const TOWN_GATE = [124, 46] as const
+const TOWN_GATE = [116, 47] as const
 
 const at = (prop: string, [x, y]: readonly [number, number], dx = 0, dy = 0): Placement => [prop, x + dx, y + dy]
 

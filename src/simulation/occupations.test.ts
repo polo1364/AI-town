@@ -32,14 +32,14 @@ describe('職業與名字', () => {
     const lin = definitionOf('lin')!
     expect(lin).toMatchObject({ name: '小花', role: 'chef', homeSceneId: 'home-river' })
     expect(lin.routine.map(({ sceneId }) => sceneId)).toEqual(['cafe-interior', 'market-interior', 'town-square', 'home-river'])
-    // 原本居民的職業：照阿辰的作息，他的溪畔小屋換成小安的山坡小屋。
-    expect(definitionOf('an')!.routine.map(({ sceneId, action }) => [sceneId, action])).toEqual(originalOf('chen')!.routine.map(({ sceneId, action }) => [sceneId === 'home-river' ? 'home-hill' : sceneId, action]))
+    // 原本居民的職業：照阿辰的作息，他家換成小安自己的家（星光大樓 202）。
+    expect(definitionOf('an')!.routine.map(({ sceneId, action }) => [sceneId, action])).toEqual(originalOf('chen')!.routine.map(({ sceneId, action }) => [sceneId === 'apartment-b-3f-a' ? 'apartment-b-2f-b' : sceneId, action]))
     // 每個新職業的作息都至少有一站在自己家，其他場景都存在。
     const scenes = new Set(project.scenes.map(({ id }) => id))
     for (const occupation of newOccupations) {
       setCast({ xia: { role: occupation.role } })
       const routine = definitionOf('xia')!.routine
-      expect(routine.some(({ sceneId }) => sceneId === 'home-river'), occupation.role).toBe(true)
+      expect(routine.some(({ sceneId }) => sceneId === 'apartment-b-3f-b'), occupation.role).toBe(true)
       for (const { sceneId } of routine) expect(scenes.has(sceneId), `${occupation.role} ${sceneId}`).toBe(true)
     }
   })
@@ -93,7 +93,8 @@ describe('職業與名字', () => {
     setCast({ lin: { name: '小花', role: 'gardener' }, xia: { name: '阿凱' } })
     expect(personaOf('lin')).toContain('園丁')
     expect(workOf('lin')).toContain('花木')
-    expect(placeUseOf('home-river')).toBe('溪畔小屋，小花、阿辰、阿凱的家')
+    expect(placeUseOf('home-river')).toBe('溪畔小屋，小花的家（別人要先敲門）')
+    expect(placeUseOf('apartment-b-3f-b')).toBe('星光大樓 302 室，阿凱的家（別人要先按門鈴）')
     expect(personaOf('chen')).toContain('雜貨鋪')
   })
 })

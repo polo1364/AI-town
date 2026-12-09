@@ -35,7 +35,7 @@ const FENCE_POST_STEP = 15
 const buildingTopPadding: Readonly<Record<string, number>> = {
   'town-cafe': 47, 'town-market': 40, 'town-library': 22,
   'town-florist': 17, 'town-home-hill': 30, 'town-home-river': 45,
-  'town-apartment': 0, 'town-home-pine': 4,
+  'town-apartment': 0, 'town-apartment-a': 0, 'town-apartment-b': 0, 'town-home-pine': 4,
 }
 
 const doorArt: Readonly<Record<string, { open: string; mode: 'slide' | 'swing' }>> = {
@@ -273,9 +273,9 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, v
   const now = motionClock.timeMinutes
   const elevatorOpen = visibleResidents.some(({ elevatorAt, leftElevatorAt }) =>
     (elevatorAt !== undefined && elevatorAt - now <= 1) || (leftElevatorAt !== undefined && now - leftElevatorAt >= 0 && now - leftElevatorAt < 1))
-  // 有人走到住戶大門前（要進門或剛出來），門就打開。
-  const nearDoor = (door: MapObject) => visibleResidents.some(({ position }) =>
-    Math.abs(position.x - door.position.x) <= 2 && position.y - door.position.y >= -1 && position.y - door.position.y <= 3)
+  // 住戶大門平常關著：有人拿鑰匙開門、或屋主來應門讓人進出時才打開一下。
+  const nearDoor = (door: MapObject) => residents.some(({ doorOpen }) => doorOpen && doorOpen.sceneId === scene.id && doorOpen.until > now
+    && Math.abs(doorOpen.position.x - door.position.x) <= 2 && doorOpen.position.y - door.position.y >= -1 && doorOpen.position.y - door.position.y <= 3)
   return <div className={`town-canvas ${scene.kind}`} ref={containerRef} data-scene-id={scene.id} data-time-phase={timePhase} data-resident-count={visibleResidents.length} data-view-transform={`${view.x},${view.y},${view.scale}`}>
     {size.width > 0 && size.height > 0 && <Stage ref={stageRef} width={size.width} height={size.height} x={view.x} y={view.y} scaleX={view.scale} scaleY={view.scale} draggable
       onDragEnd={(event) => { if (event.target === event.target.getStage()) setView((current) => ({ ...current, x: event.target.x(), y: event.target.y() })) }}

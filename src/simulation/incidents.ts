@@ -1,4 +1,5 @@
 import type { MapProject } from '../domain/mapProject'
+import { isHomeScene } from '../domain/townProject'
 import { befriend, bumpTheme, countStat, friendshipOf, logJournal, random, type ImpulseStop } from './interactions'
 import { createNews } from './news'
 import { maliceOf } from './personalities'
@@ -25,6 +26,8 @@ export interface Incident {
   stop: ImpulseStop
   /** 幹壞事的人（壞心眼的居民偷東西、惡作劇時才有）。警察處理完就會查出來。 */
   culpritId?: string
+  /** 趁屋主不在溜進別人家偷東西（只有小偷不用敲門）。 */
+  burglary?: boolean
 }
 
 export const incidentInfo: Record<IncidentKind, { emoji: string; label: string }> = {
@@ -47,12 +50,14 @@ const INCIDENT_LIMIT = 40
 
 const shopNames: Record<string, string> = {
   'cafe-interior': '小麥咖啡館', 'market-interior': '山谷雜貨鋪', 'florist-interior': '花房工坊', 'library-interior': '森林書屋',
+  'bakery-interior': '晨光麵包坊', 'post-office': '小鎮郵局',
 }
 const shopWords: Record<string, readonly string[]> = {
   'cafe-interior': ['咖啡'], 'market-interior': ['招呼', '貨架'], 'florist-interior': ['花'], 'library-interior': ['閱讀'],
+  'bakery-interior': ['麵包', '甜點'], 'post-office': ['信件', '包裹'],
 }
 const homeNames: Record<string, string> = {
-  'home-hill': '山坡小屋', 'home-river': '溪畔小屋', 'home-pine': '松林小屋', 'cafe-interior': '小麥咖啡館',
+  'home-hill': '山坡小屋', 'home-river': '溪畔小屋', 'home-pine': '松林小屋', 'cafe-interior': '小麥咖啡館', 'bakery-interior': '晨光麵包坊',
 }
 const lostThings = ['錢包', '鑰匙', '貓咪', '心愛的雨傘', '腳踏車', '眼鏡', '手錶', '日記本', '帽子', '小狗', '耳機', '相機']
 const stolenThings = ['零錢罐', '一盆剛到的盆栽', '新進的書', '一籃水果', '店門口的招牌', '一盒剛烤好的餅乾', '收銀台上的筆', '一袋咖啡豆']
@@ -136,6 +141,17 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
         title: prank.title(victim.name),
         stop: { sceneId: victim.sceneId, activity: 'working', action: prank.action(victim.name), preferredActions: ['欣賞', '休息', '咖啡', '閱讀'], durationMinutes: 30, keepAction: true } }
     } })
+    // 小偷趁屋主出門，溜進別人家偷東西：小偷不敲門，警察再到那戶調查。
+    if (villains.length) options.push({ weight: 0.6 * theft, make: () => {
+      const culprit = pickOne(state, villains)
+      const victim = pickOne(state, people.filter((resident) => resident.id !== culprit.id && resident.phase === 'day'
+        && resident.sceneId !== resident.homeSceneId && isHomeScene(resident.homeSceneId) && sceneIds.has(resident.homeSceneId)))
+      if (!victim) return null
+      const thing = pickOne(state, stolenThings)
+      return { ...base, kind: 'theft', sceneId: victim.homeSceneId, victimIds: [victim.id], responderId: police.id, culpritId: culprit.id, burglary: true,
+        title: `${victim.name}家遭小偷，${thing}不見了`,
+        stop: { sceneId: victim.homeSceneId, activity: 'working', action: `到${victim.name}家調查失竊`, preferredActions: ['休息', '閱讀', '用餐'], durationMinutes: 40, keepAction: true } }
+    } })
     // 有人弄丟了東西。
     options.push({ weight: 0.7 * theft, make: () => {
       const owner = pickOne(state, people.filter(({ phase }) => phase === 'day'))
@@ -160,7 +176,7 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
   if (firefighter) {
     // 廚房冒煙。
     options.push({ weight: 1.4, make: () => {
-      const cook = pickOne(state, people.filter((resident) => homeNames[resident.sceneId] || /^apartment-\df-[ab]$/.test(resident.sceneId)))
+      const cook = pickOne(state, people.filter((resident) => homeNames[resident.sceneId] || isHomeScene(resident.sceneId)))
       if (!cook) return null
       const place = homeNames[cook.sceneId] ?? project.scenes.find(({ id: sceneId }) => sceneId === cook.sceneId)?.name ?? '家裡'
       return { ...base, kind: 'fire', sceneId: cook.sceneId, victimIds: [cook.id], responderId: firefighter.id,
@@ -229,6 +245,16 @@ function report(state: TownSimulationState, incident: Incident, outdoorId: strin
     } else {
       victim.speech = { text: incident.kind === 'dispute' ? '你講不講道理啊！' : incident.kind === 'prank' ? '到底是誰幹的好事！' : '怎麼辦，東西不見了……', from: state.timeMinutes, until: state.timeMinutes + 8 }
     }
+  }
+  // 小偷撬開門鎖溜進去翻東西（只有小偷可以不敲門就進別人家）。
+  const culprit = incident.burglary && incident.culpritId ? onDuty(state, incident.culpritId) : undefined
+  if (culprit && !culprit.interaction) {
+    culprit.impulse = { sceneId: incident.sceneId, activity: 'visiting', action: '趁沒人在家，溜進去翻東西', preferredActions: ['休息', '閱讀'], durationMinutes: 12, keepAction: true, sneak: true }
+    culprit.nextUp = null
+    culprit.destination = null
+    culprit.path = []
+    culprit.activity = 'waiting'
+    culprit.retryAtMinutes = state.timeMinutes
   }
   dispatch(state, incident)
 }

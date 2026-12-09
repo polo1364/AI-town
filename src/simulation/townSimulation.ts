@@ -1,5 +1,5 @@
 import { assets } from '../assets/manifest'
-import { BIKE_DOCKS, elevatorMinutes, homeCapacity, NOTICE_BOARD_ID, TOWN_GATE_SPAWN, towerLevelOf } from '../domain/townProject'
+import { BIKE_DOCKS, elevatorMinutes, homeCapacity, isHomeScene, isTowerScene, NOTICE_BOARD_ID, TOWN_GATE_SPAWN, towerLevelOf } from '../domain/townProject'
 import type { HalfGridPoint, MapObject, MapProject, MapScene } from '../domain/mapProject'
 import { buildWalkGrid, findPath, isReachable, type WalkGrid } from '../preview/navigation'
 import {
@@ -82,6 +82,10 @@ export interface ResidentState {
   travel?: Travel
   /** 剛走出電梯的時間（電梯門會開一下）。 */
   leftElevatorAt?: number
+  /** 站在住家門口：自己家是拿鑰匙開門，別人家是敲門或按門鈴等人來開，到這個時間才有結果。 */
+  doorAt?: number
+  /** 剛開過的住家大門（在哪個場景、門的位置），開到 until 這個時間。 */
+  doorOpen?: { sceneId: string; position: HalfGridPoint; until: number }
   /** 最近想過的內心話，短時間內不重複。 */
   recentThoughts?: string[]
   /** 正在醞釀的念頭：開著 AI 時先交給 AI 寫，等不到就用 text 這句規則寫的。 */
@@ -363,9 +367,11 @@ function updateWeather(state: TownSimulationState, outdoorId: string) {
 }
 
 /** 警察、消防員與維修師：一開始就在自己住的地方（警消在局裡）。 */
+/** 警察和消防員一開場在局裡值班；下班回自己家。 */
 function serviceStaff(project: MapProject, timeMinutes: number): ResidentState[] {
   return serviceDefinitions.flatMap((definition) => {
-    const station = project.scenes.find(({ id }) => id === definition.homeSceneId)
+    const stationId = definition.role === 'police' ? 'police-station' : definition.role === 'firefighter' ? 'fire-station' : definition.homeSceneId
+    const station = project.scenes.find(({ id }) => id === stationId)
     const spawn = station?.spawnPoints[0]
     return station && spawn ? [residentFrom(definition, station.id, spawn.position, timeMinutes)] : []
   })
@@ -977,6 +983,20 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
       return
     }
     if (elevator && now < resident.elevatorAt!) return
+    // 進住家：自己家拿鑰匙開門；別人家先敲門或按門鈴，屋主在家來開門才進得去。
+    if (!elevator && isHomeScene(target.id)) {
+      const door = atHomeDoor(resident, target, now, town)
+      if (door === 'wait') return
+      if (door === 'turned-away') {
+        resident.destination = null
+        resident.activity = 'visiting'
+        resident.activityUntil = now + 3
+        return
+      }
+      resident.doorOpen = { sceneId: resident.sceneId, position: { ...destination.position }, until: now + 1 }
+    }
+    // 從自己家出門：開門走到走廊（或屋外）。
+    if (!elevator && isHomeScene(resident.sceneId)) resident.doorOpen = { sceneId: target.id, position: { ...spawn.position }, until: now + 1 }
     resident.elevatorAt = undefined
     if (elevator) resident.leftElevatorAt = now
     resident.sceneId = target.id
@@ -993,6 +1013,42 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
     // 睡著的人每小時會原地「重新抵達」一次；夜裡不寫內心話，免得一整晚的夢話把日誌洗掉。
     if (resident.id !== MAYOR_ID && resident.phase === 'day') personalThought(town, resident, project, now)
   }
+}
+
+/**
+ * 走到住家門口時：
+ * - 自己家：拿鑰匙開門，一下子就進去。
+ * - 出勤的警察消防（火災、糾紛……）表明來意直接進去；小偷撬鎖溜進去。
+ * - 其他人：小屋敲門、大樓按門鈴，等屋主來開門。屋主在家而且醒著才會開門讓人進去，不然就沒人應門，只好離開。
+ */
+function atHomeDoor(resident: ResidentState, target: MapScene, now: number, town: TownSimulationState): 'wait' | 'enter' | 'turned-away' {
+  const own = resident.homeSceneId === target.id
+  const host = town.residents.find(({ homeSceneId, id }) => homeSceneId === target.id && id !== resident.id)
+  const responder = resident.impulse?.incidentId !== undefined
+  const sneaking = !!resident.impulse?.sneak
+  const bell = isTowerScene(target.id)
+  const hostName = host?.name ?? '這戶人家'
+  if (resident.doorAt === undefined) {
+    resident.doorAt = now + (own || responder || sneaking ? 0.5 : 1.5)
+    resident.facing = 'up'
+    resident.currentAction = own ? '拿鑰匙開門' : sneaking ? '左右張望，悄悄撬開門鎖' : responder ? `在${hostName}家門口表明來意` : bell ? `按${hostName}家的門鈴` : `敲${hostName}家的門`
+    if (!own && !sneaking) resident.speech = { text: responder ? '我是來幫忙的，開門喔！' : bell ? '叮咚～' : '叩叩叩，有人在家嗎？', from: now, until: now + 2 }
+    return 'wait'
+  }
+  if (now < resident.doorAt) return 'wait'
+  resident.doorAt = undefined
+  if (own || responder || sneaking) return 'enter'
+  const answers = host && host.sceneId === target.id && host.phase === 'day' && !host.interaction
+  if (!answers) {
+    resident.currentAction = `${bell ? '按了門鈴' : '敲了門'}，${hostName}不在家`
+    resident.speech = { text: '好像沒人在家……', from: now, until: now + 3 }
+    logJournal(town, [resident.id], `${resident.name}去${hostName}家${bell ? '按門鈴' : '敲門'}，沒人應門`, 'event')
+    return 'turned-away'
+  }
+  host.speech = { text: `來了～是${resident.name}啊，請進！`, from: now, until: now + 3 }
+  resident.currentAction = `${hostName}開門讓${resident.name}進來`
+  logJournal(town, [resident.id, host.id], `${resident.name}${bell ? '按了' : '敲了'}${hostName}家的${bell ? '門鈴' : '門'}，${hostName}開門讓${resident.name}進來`, 'event')
+  return 'enter'
 }
 
 function advanceResident(resident: ResidentState, definition: ResidentDefinition, project: MapProject, now: number, town: TownSimulationState) {
@@ -1076,8 +1132,9 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     resident.path = route.path
     // 在街上走遠路：看要不要騎腳踏車、開警車或消防車。
     if (scene.kind === 'outdoor') planTravel(town, resident, scene, grid)
-    // 新的路線：之前等到一半的電梯不算。
+    // 新的路線：之前等到一半的電梯、按到一半的門鈴都不算。
     resident.elevatorAt = undefined
+    resident.doorAt = undefined
     resident.activity = 'walking'
     resident.currentAction = scene.id === stop.sceneId ? `準備${stop.action}` : `前往${project.scenes.find(({ id }) => id === stop.sceneId)!.name}`
     if (resident.travel) resident.currentAction = travelAction(resident.travel, resident.currentAction)

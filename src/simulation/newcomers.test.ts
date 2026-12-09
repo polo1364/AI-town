@@ -82,7 +82,8 @@ describe('residents moving in from elsewhere', () => {
     expect(moveInResident(state, project, 'nobody').resident).toBeNull()
     // 房子不存在的小鎮（例如舊的專案）就不會有人搬進那裡。
     const oldTown = { ...project, scenes: project.scenes.filter(({ id }) => !id.startsWith('apartment-')) }
-    expect(waitingNewcomers(createTownSimulation(oldTown), oldTown).map(({ id }) => id).sort()).toEqual(['bo', 'hai', 'mi'])
+    // 現在每個人都有自己的家：沒有大樓時，只剩住松林小屋的阿柏搬得進來。
+    expect(waitingNewcomers(createTownSimulation(oldTown), oldTown).map(({ id }) => id).sort()).toEqual(['bo'])
   })
 
   it('neighbours hear about the newcomer, go to say hello, and introduce themselves', () => {

@@ -45,7 +45,10 @@ describe('independent morning town', () => {
 
   it('has furnished interiors (shops, homes, police and fire stations) and valid two-way doors', () => {
     const project = createTownProject('test-town')
-    expect(project.scenes).toHaveLength(23)
+    // 小鎮 + 9 間店與小屋 + 兩棟大樓各 10 層、各 18 戶。
+    expect(project.scenes).toHaveLength(1 + townBuildings.length - 2 + apartmentFloors.length + apartmentUnits.length)
+    expect(apartmentFloors).toHaveLength(20)
+    expect(apartmentUnits).toHaveLength(36)
     expect(validateProject(project, assets)).toEqual([])
     const outside = project.scenes[0]
     const outsideGrid = buildWalkGrid(outside, assets)
@@ -55,7 +58,7 @@ describe('independent morning town', () => {
     for (const building of townBuildings) {
       const room = project.scenes.find(({ id }) => id === building.sceneId)!
       const residential = building.sceneId.startsWith('home-')
-      const apartment = building.sceneId === 'apartment-lobby'
+      const apartment = building.sceneId === 'apartment-lobby' || building.sceneId === 'apartment-b-lobby'
       expect(room).toMatchObject({ width: residential ? 13 : 14, height: residential || apartment ? 9 : 11 })
       expect(room.objects.length).toBeGreaterThanOrEqual(7)
       expect(room.portals.find(({ id }) => id.endsWith('-exit'))?.targetSceneId).toBe(outside.id)
@@ -75,12 +78,17 @@ describe('independent morning town', () => {
     expect(rugIndex).toBeGreaterThanOrEqual(0)
     expect(rugIndex).toBeLessThan(tableIndex)
     expect(assets.find(({ id }) => id === 'town-round-rug')?.visualSizeByRotation?.[0]).toEqual({ width: 85, height: 85 })
-    // 大樓 2～4 樓的走廊長得一樣，其他每個室內都不同。
-    const furnishings = project.scenes.slice(1).filter(({ id }) => !/^apartment-[234]f$/.test(id)).map(({ objects }) => objects.map(({ assetId, position }) => `${assetId}:${position.x},${position.y}`).join('|'))
-    expect(new Set(furnishings).size).toBe(19)
+    // 店家、小屋和大廳每間都不一樣；大樓同一層的兩戶左右相反。
+    const layout = ({ objects }: (typeof project.scenes)[number]) => objects.map(({ assetId, position }) => `${assetId}:${position.x},${position.y}`).join('|')
+    const shops = project.scenes.slice(1).filter(({ id }) => !apartmentFloors.some(({ sceneId, level }) => level > 1 && sceneId === id) && !apartmentUnits.some(({ sceneId }) => sceneId === id))
+    expect(new Set(shops.map(layout)).size).toBe(shops.length)
+    for (const unit of apartmentUnits.filter(({ side }) => side === 'a')) {
+      const other = project.scenes.find(({ id }) => id === unit.sceneId.replace(/-a$/, '-b'))!
+      expect(layout(project.scenes.find(({ id }) => id === unit.sceneId)!)).not.toBe(layout(other))
+    }
   })
 
-  it('builds a new district across the river with a five-floor elevator tower and a town gate', () => {
+  it('builds a new district across the river with two ten-floor elevator towers and a town gate', () => {
     const project = createTownProject('test-town')
     const outside = project.scenes[0]
     const grid = buildWalkGrid(outside, assets)
@@ -98,7 +106,7 @@ describe('independent morning town', () => {
       expect(room.name).toBe(floor.name)
       // 每層的電梯可以直接到其他每一層。
       const elevatorTargets = room.portals.filter(({ id }) => id.includes('-elevator')).map(({ targetSceneId }) => targetSceneId).sort()
-      expect(elevatorTargets).toEqual(apartmentFloors.filter(({ level }) => level !== floor.level).map(({ sceneId }) => sceneId).sort())
+      expect(elevatorTargets).toEqual(apartmentFloors.filter(({ level, tower }) => tower === floor.tower && level !== floor.level).map(({ sceneId }) => sceneId).sort())
       // 走廊上有兩戶的大門，門後就是那一戶，出來回到同一扇門前。
       const doors = room.portals.filter(({ id }) => id.includes('-door-'))
       expect(doors.map(({ targetSceneId }) => targetSceneId)).toEqual(apartmentUnits.filter(({ floorSceneId }) => floorSceneId === floor.sceneId).map(({ sceneId }) => sceneId))
@@ -113,7 +121,10 @@ describe('independent morning town', () => {
         expect(scene(portal.targetSceneId).spawnPoints.some(({ id }) => id === portal.targetSpawnId), `${portal.id} lands somewhere`).toBe(true)
       }
     }
-    expect(apartmentUnits.map(({ number }) => number)).toEqual(['201', '202', '301', '302', '401', '402', '501', '502'])
+    for (const tower of ['a', 'b'] as const) {
+      expect(apartmentUnits.filter((unit) => unit.tower === tower).map(({ number }) => number))
+        .toEqual(Array.from({ length: 9 }, (_, index) => [`${index + 2}01`, `${index + 2}02`]).flat())
+    }
     for (const unit of apartmentUnits) {
       const room = scene(unit.sceneId)
       expect(room.objects.filter(({ assetId }) => assetId === 'town-bed')).toHaveLength(1)

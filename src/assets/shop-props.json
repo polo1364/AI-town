@@ -1,0 +1,252 @@
+{
+ "menu-board": {
+  "name": "黑板菜單",
+  "width": 50,
+  "height": 48,
+  "footprint": [
+   4,
+   2
+  ],
+  "wall": true
+ },
+ "bean-shelf": {
+  "name": "咖啡豆架",
+  "width": 52,
+  "height": 59,
+  "footprint": [
+   4,
+   3
+  ],
+  "wall": false
+ },
+ "cash-register": {
+  "name": "收銀櫃台",
+  "width": 64,
+  "height": 64,
+  "footprint": [
+   5,
+   3
+  ],
+  "wall": false
+ },
+ "produce-bins": {
+  "name": "蔬果箱",
+  "width": 70,
+  "height": 36,
+  "footprint": [
+   6,
+   3
+  ],
+  "wall": false
+ },
+ "drink-fridge": {
+  "name": "飲料冰櫃",
+  "width": 44,
+  "height": 77,
+  "footprint": [
+   4,
+   3
+  ],
+  "wall": false
+ },
+ "checkout-desk": {
+  "name": "借還書櫃台",
+  "width": 64,
+  "height": 55,
+  "footprint": [
+   5,
+   3
+  ],
+  "wall": false
+ },
+ "globe-stand": {
+  "name": "地球儀",
+  "width": 44,
+  "height": 46,
+  "footprint": [
+   4,
+   3
+  ],
+  "wall": false
+ },
+ "magazine-rack": {
+  "name": "雜誌繪本架",
+  "width": 44,
+  "height": 53,
+  "footprint": [
+   4,
+   3
+  ],
+  "wall": false
+ },
+ "flower-buckets": {
+  "name": "鮮花桶架",
+  "width": 64,
+  "height": 76,
+  "footprint": [
+   5,
+   3
+  ],
+  "wall": false
+ },
+ "wrapping-table": {
+  "name": "包花工作台",
+  "width": 64,
+  "height": 65,
+  "footprint": [
+   5,
+   3
+  ],
+  "wall": false
+ },
+ "hanging-plants": {
+  "name": "牆上的吊盆植物",
+  "width": 48,
+  "height": 38,
+  "footprint": [
+   4,
+   2
+  ],
+  "wall": true
+ },
+ "police-desk": {
+  "name": "值勤櫃台",
+  "width": 66,
+  "height": 56,
+  "footprint": [
+   6,
+   3
+  ],
+  "wall": false
+ },
+ "police-lockers": {
+  "name": "警員置物櫃",
+  "width": 54,
+  "height": 54,
+  "footprint": [
+   5,
+   3
+  ],
+  "wall": false
+ },
+ "safety-board": {
+  "name": "安全宣導公告板",
+  "width": 52,
+  "height": 42,
+  "footprint": [
+   4,
+   2
+  ],
+  "wall": true
+ },
+ "gear-rack": {
+  "name": "消防衣帽架",
+  "width": 50,
+  "height": 82,
+  "footprint": [
+   4,
+   3
+  ],
+  "wall": false
+ },
+ "hose-reel": {
+  "name": "消防水帶架",
+  "width": 44,
+  "height": 42,
+  "footprint": [
+   4,
+   3
+  ],
+  "wall": false
+ },
+ "bread-shelf": {
+  "name": "麵包陳列架",
+  "width": 64,
+  "height": 76,
+  "footprint": [
+   5,
+   3
+  ],
+  "wall": false
+ },
+ "bakery-oven": {
+  "name": "石窯烤爐",
+  "width": 64,
+  "height": 79,
+  "footprint": [
+   5,
+   4
+  ],
+  "wall": false
+ },
+ "dough-table": {
+  "name": "揉麵台",
+  "width": 60,
+  "height": 61,
+  "footprint": [
+   5,
+   3
+  ],
+  "wall": false
+ },
+ "bakery-counter": {
+  "name": "麵包坊結帳櫃台",
+  "width": 66,
+  "height": 52,
+  "footprint": [
+   6,
+   3
+  ],
+  "wall": false
+ },
+ "post-counter": {
+  "name": "郵局櫃台",
+  "width": 68,
+  "height": 55,
+  "footprint": [
+   6,
+   3
+  ],
+  "wall": false
+ },
+ "parcel-shelf": {
+  "name": "包裹架",
+  "width": 56,
+  "height": 65,
+  "footprint": [
+   5,
+   3
+  ],
+  "wall": false
+ },
+ "sorting-cabinet": {
+  "name": "信件分揀櫃",
+  "width": 56,
+  "height": 63,
+  "footprint": [
+   5,
+   3
+  ],
+  "wall": false
+ },
+ "post-box": {
+  "name": "室內投信箱",
+  "width": 40,
+  "height": 45,
+  "footprint": [
+   3,
+   3
+  ],
+  "wall": false
+ },
+ "waiting-bench": {
+  "name": "候位長椅",
+  "width": 60,
+  "height": 36,
+  "footprint": [
+   5,
+   2
+  ],
+  "wall": false
+ }
+}

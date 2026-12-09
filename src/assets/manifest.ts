@@ -58,6 +58,7 @@ import cafeSquareTable90Src from './workshop/directions/cafe-square-table-90.png
 import cafeSquareTable180Src from './workshop/directions/cafe-square-table-180.png'
 import cafeSquareTable270Src from './workshop/directions/cafe-square-table-270.png'
 import themePropSizes from './theme-props.json'
+import shopPropSizes from './shop-props.json'
 
 export type AssetCategory =
   | 'terrain'
@@ -171,8 +172,13 @@ const townHouseVisuals: Record<string, { width: number; height: number }> = {
   'town-florist': { width: 172, height: 97 },
   'town-home-river': { width: 172, height: 114 },
   'town-home-hill': { width: 150, height: 152 },
-  // 第六輪：河對岸新街區。五層樓電梯大樓比一般房子高，但門口與佔地仍是 16×10 半格。
+  // 河對岸的兩棟十層樓電梯大樓：比一般房子高很多，但門口與佔地仍是 16×10 半格。
   'town-apartment': { width: 190, height: 320 },
+  'town-apartment-a': { width: 125, height: 354 },
+  'town-apartment-b': { width: 135, height: 352 },
+  // 店家擴充：麵包坊和郵局。
+  'town-bakery': { width: 150, height: 167 },
+  'town-post-office': { width: 140, height: 163 },
   'town-home-pine': { width: 160, height: 132 },
   // 第十輪：鏡湖東岸的警察局與消防局。
   'town-police': { width: 146, height: 163 },
@@ -263,7 +269,8 @@ export const townAssets: readonly AssetDefinition[] = [
   townHouse('town-cafe', '小麥咖啡館'), townHouse('town-market', '山谷雜貨鋪'),
   townHouse('town-library', '森林書屋'), townHouse('town-florist', '花房工坊'),
   townHouse('town-home-river', '溪畔小屋'), townHouse('town-home-hill', '山坡小屋'),
-  townHouse('town-apartment', '晨光大樓'), townHouse('town-home-pine', '松林小屋'),
+  townHouse('town-apartment', '舊晨光大樓（五層）'), townHouse('town-apartment-a', '晨光大樓'), townHouse('town-apartment-b', '星光大樓'), townHouse('town-home-pine', '松林小屋'),
+  townHouse('town-bakery', '晨光麵包坊'), townHouse('town-post-office', '小鎮郵局'),
   townHouse('town-police', '湖畔警察局'), townHouse('town-fire-station', '湖畔消防局', 5),
   // 樓梯是室內的傳送點，人要能站上去，所以沒有碰撞。
   // 定位點在樓梯口（人站的那一格），所以樓梯物件和傳送點位置相同。
@@ -329,12 +336,23 @@ export const townAssets: readonly AssetDefinition[] = [
   townProp('town-repair-station', '交通工具維修站', 'decor', 12, 8, [{ x: 0, y: 0, width: 12, height: 7 }]),
   townProp('town-trail-arch', '登山步道口', 'decor', 7, 6, [{ x: 0, y: 5, width: 1, height: 1 }, { x: 6, y: 5, width: 1, height: 1 }]),
   ...themePropAssets(),
+  ...shopPropAssets(),
 ]
 
 /**
  * 主題擺設（祭典燈籠、婚禮拱門、雪人……）：只有選了那個主題的小鎮會擺出來。
  * 佔地寬度照圖的寬度算，深 3 個半格；擋住最下面 2 排，平放在地上的（毯子、乾裂的地）不擋路。
  */
+/** 店家的家具與牆上擺設（Codex 畫的）；footprint 是佔地（半格），掛在牆上的不擋路。 */
+export function shopPropAssetId(id: string) { return `town-shop-${id}` }
+function shopPropAssets(): AssetDefinition[] {
+  return Object.entries(shopPropSizes).map(([key, { name, width, height, footprint: [w, h], wall }]) => {
+    const id = shopPropAssetId(key)
+    return { ...asset(id, name, wall ? 'decor' : 'furniture', getTownSprite(id), w, h, wall ? [] : solid(w, h)),
+      visualSizeByRotation: fixedVisualSize(width, height) }
+  })
+}
+
 function themePropAssets(): AssetDefinition[] {
   return Object.entries(themePropSizes).map(([key, { name, width, height, flat }]) => {
     const id = themePropAssetId(key)

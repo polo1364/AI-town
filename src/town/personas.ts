@@ -1,5 +1,5 @@
 /** 給 AI 看的居民個性、工作與各地點的用途。 */
-import { apartmentFloors, apartmentUnits } from '../domain/townProject'
+import { apartmentFloors, apartmentUnits, isHomeScene, isTowerScene } from '../domain/townProject'
 import { ORIGINAL_PERSONALITY_ID, personalityFor } from '../simulation/personalities'
 import { newOccupationOf } from '../simulation/occupations'
 import { allResidentDefinitions, castDefinitions, definitionOf, newcomerDefinitions, originalOf, renameText, serviceDefinitions, type ResidentRole } from '../simulation/residents'
@@ -57,12 +57,12 @@ export function workOf(residentId: string): string {
   return newOccupationOf(role)?.work ?? (owner ? renameText(workDescriptions[owner.id] ?? '') : '')
 }
 
-/** 地點的用途；兩間小屋寫上這場遊戲住在那裡的人。 */
+/** 地點的用途；住家寫上這場遊戲住在那裡的人，以及別人要先敲門（按門鈴）。 */
 export function placeUseOf(sceneId: string): string | undefined {
   const use = placeUses[sceneId]
-  if (sceneId === 'home-hill' || sceneId === 'home-river') {
-    const names = castDefinitions().filter(({ homeSceneId, id }) => homeSceneId === sceneId && !newcomerDefinitions.some((newcomer) => newcomer.id === id)).map(({ name }) => name)
-    return `${use.split('，')[0]}，${names.join('、')}的家`
+  if (use && isHomeScene(sceneId)) {
+    const names = castDefinitions().filter(({ homeSceneId }) => homeSceneId === sceneId).map(({ name }) => name)
+    if (names.length) return `${use.split('，')[0]}，${names.join('、')}的家（別人要先${isTowerScene(sceneId) ? '按門鈴' : '敲門'}）`
   }
   return use && renameText(use)
 }
@@ -84,20 +84,24 @@ export const placeUses: Record<string, string> = {
   'library-interior': '看書、借書、安靜待著',
   'florist-interior': '看花、買花、聞花香',
   'town-square': '街道和廣場，散步、在噴泉邊休息、寫生',
-  'home-hill': '山坡小屋，阿雨、小安、小沐的家',
-  'home-river': '溪畔小屋，小霖、阿辰、小夏的家',
-  'home-pine': '河對岸的松林小屋，給新搬來的人住的三人木屋',
-  'apartment-lobby': '晨光大樓（五層樓電梯大樓）一樓大廳，有住戶信箱和管理員櫃台',
-  'police-station': '鏡湖東岸的警察局，阿正值勤和住的地方，有失物招領',
+  'home-hill': '山坡小屋，一個人住的家（別人要先敲門）',
+  'home-river': '溪畔小屋，一個人住的家（別人要先敲門）',
+  'home-pine': '河對岸的松林小屋，一個人住的木屋（別人要先敲門）',
+  'apartment-lobby': '晨光大樓（十層樓電梯大樓）一樓大廳，有住戶信箱和管理員櫃台',
+  'apartment-b-lobby': '星光大樓（晨光大樓隔壁的十層樓電梯大樓）一樓大廳',
+  'bakery-interior': '晨光麵包坊，買麵包、甜點',
+  'post-office': '小鎮郵局，寄信、領包裹',
+  'police-station': '鏡湖東岸的警察局，阿正值勤的地方，有失物招領',
   'fire-station': '鏡湖東岸的消防局，阿勇和消防車待命的地方',
-  ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level }) => [sceneId, `晨光大樓 ${level} 樓的走廊，搭電梯上下樓`])),
-  ...Object.fromEntries(apartmentUnits.map(({ sceneId, name }) => [sceneId, `${name}，一戶人家的家`])),
+  ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level, towerName }) => [sceneId, `${towerName} ${level} 樓的走廊，搭電梯上下樓`])),
+  ...Object.fromEntries(apartmentUnits.map(({ sceneId, name }) => [sceneId, `${name}，一個人住的家（別人要先按門鈴）`])),
 }
 
 export const placeNames: Record<string, string> = {
   'cafe-interior': '小麥咖啡館', 'market-interior': '山谷雜貨鋪', 'library-interior': '森林書屋',
   'florist-interior': '花房工坊', 'home-hill': '山坡小屋', 'home-river': '溪畔小屋', 'town-square': '小鎮街道',
   'home-pine': '松林小屋', 'apartment-lobby': '晨光大樓大廳', 'police-station': '湖畔警察局', 'fire-station': '湖畔消防局',
-  ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level }) => [sceneId, `晨光大樓 ${level} 樓走廊`])),
+  ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level, towerName }) => [sceneId, `${towerName} ${level} 樓走廊`])),
+  'apartment-b-lobby': '星光大樓大廳', 'bakery-interior': '晨光麵包坊', 'post-office': '小鎮郵局',
   ...Object.fromEntries(apartmentUnits.map(({ sceneId, name }) => [sceneId, name])),
 }

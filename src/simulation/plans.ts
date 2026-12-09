@@ -69,7 +69,8 @@ const MAX_MINUTES = 150
 export const scenePreferredActions: Record<string, readonly string[]> = {
   'cafe-interior': ['喝', '咖啡'], 'market-interior': ['採買', '貨架'], 'library-interior': ['閱讀'],
   'florist-interior': ['花'], 'home-hill': ['休息'], 'home-river': ['休息'], 'town-square': ['欣賞', '休息'],
-  'home-pine': ['休息'], 'apartment-lobby': ['休息'],
+  'home-pine': ['休息'], 'apartment-lobby': ['休息'], 'apartment-b-lobby': ['休息'],
+  'bakery-interior': ['麵包', '甜點'], 'post-office': ['寄信', '包裹'],
   ...Object.fromEntries(apartmentUnits.map(({ sceneId }) => [sceneId, ['休息']])),
 }
 

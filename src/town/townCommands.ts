@@ -35,14 +35,22 @@ const PLACES: readonly Place[] = [
   { words: ['溪畔小屋'], sceneId: 'home-river', action: '去拜訪', label: '溪畔小屋' },
   { words: ['松林小屋'], sceneId: 'home-pine', action: '去拜訪', label: '松林小屋' },
   { words: ['晨光大樓', '大樓', '大廳', '公寓'], sceneId: 'apartment-lobby', action: '在大廳坐坐', label: '晨光大樓大廳' },
+  { words: ['星光大樓'], sceneId: 'apartment-b-lobby', action: '在大廳坐坐', label: '星光大樓大廳' },
+  { words: ['晨光麵包坊', '麵包坊', '麵包店'], sceneId: 'bakery-interior', action: '買麵包', label: '晨光麵包坊' },
+  { words: ['小鎮郵局', '郵局'], sceneId: 'post-office', action: '寄信', label: '小鎮郵局' },
   { words: ['布告欄', '公告欄', '佈告欄'], sceneId: 'outdoor', spot: '布告欄', action: '看布告欄', label: '布告欄前' },
   { words: ['噴泉', '水池'], sceneId: 'outdoor', spot: '噴泉', action: '欣賞噴泉', label: '噴泉邊' },
   { words: ['溪邊', '河邊', '溪畔', '釣魚'], sceneId: 'outdoor', spot: '釣魚', action: '在溪邊釣魚', label: '溪邊' },
   { words: ['長椅'], sceneId: 'outdoor', spot: '廣場', action: '在長椅休息', label: '廣場長椅' },
   { words: ['廣場', '市集', '街上', '外面', '小鎮'], sceneId: 'outdoor', action: '在廣場散步', label: '廣場' },
   { words: ['家'], sceneId: 'home', action: '回家休息', label: '家裡' },
-  ...apartmentUnits.map((unit) => ({ words: [`${unit.number}室`, `${unit.number}號`, unit.number], sceneId: unit.sceneId, action: '去拜訪', label: `${unit.number} 室` })),
-  ...apartmentFloors.filter(({ level }) => level > 1).map((floor) => ({
+  // 星光大樓的房號要說「星光 201」；只說「201」是晨光大樓。
+  ...apartmentUnits.map((unit) => {
+    const prefix = unit.tower === 'b' ? '星光' : ''
+    const words = unit.tower === 'b' ? [`星光${unit.number}`, `星光大樓${unit.number}`] : [`${unit.number}室`, `${unit.number}號`, unit.number]
+    return { words, sceneId: unit.sceneId, action: '去拜訪', label: `${prefix}${unit.number} 室` }
+  }),
+  ...apartmentFloors.filter(({ level, tower }) => level > 1 && tower === 'a').map((floor) => ({
     words: [`${floor.level}樓`, `${floor.level}F`, `${floor.level}f`], sceneId: floor.sceneId, action: '在走廊走走', label: `晨光大樓 ${floor.level} 樓`,
   })),
 ]

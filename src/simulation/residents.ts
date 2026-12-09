@@ -70,29 +70,29 @@ export const residentDefinitions: readonly ResidentDefinition[] = [
     ],
   },
   {
-    id: 'yu', name: '阿雨', role: 'florist', spriteId: 'npc-yu', homeSceneId: 'home-hill',
+    id: 'yu', name: '阿雨', role: 'florist', spriteId: 'npc-yu', homeSceneId: 'apartment-b-2f-a',
     routine: [
       stop('florist-interior', 'working', '照顧花草', 83, '照顧花草', '花'),
       stop('cafe-interior', 'visiting', '喝杯咖啡', 38, '喝', '咖啡'),
       stop('library-interior', 'visiting', '閱讀植物書籍', 49, '閱讀'),
-      stop('home-hill', 'resting', '回家休息', 62, '休息', '睡'),
+      stop('apartment-b-2f-a', 'resting', '回家休息', 62, '休息', '睡'),
     ],
   },
   {
-    id: 'chen', name: '阿辰', role: 'market', spriteId: 'npc-chen', homeSceneId: 'home-river',
+    id: 'chen', name: '阿辰', role: 'market', spriteId: 'npc-chen', homeSceneId: 'apartment-b-3f-a',
     routine: [
       stop('market-interior', 'working', '整理貨架', 109, '整理貨架', '貨架'),
       stop('town-square', 'visiting', '到噴泉旁休息', 27, '欣賞', '休息'),
       stop('cafe-interior', 'visiting', '享用午茶', 43, '喝', '咖啡'),
-      stop('home-river', 'resting', '準備晚餐', 66, '準備晚餐', '休息'),
+      stop('apartment-b-3f-a', 'resting', '準備晚餐', 66, '準備晚餐', '休息'),
     ],
   },
   {
-    id: 'an', name: '小安', role: 'librarian', spriteId: 'npc-an', homeSceneId: 'home-hill',
+    id: 'an', name: '小安', role: 'librarian', spriteId: 'npc-an', homeSceneId: 'apartment-b-2f-b',
     routine: [
       stop('library-interior', 'working', '整理圖書', 121, '整理', '閱讀'),
       stop('market-interior', 'visiting', '到市集採買', 29, '採買', '貨架'),
-      stop('home-hill', 'resting', '安靜閱讀', 73, '閱讀', '休息'),
+      stop('apartment-b-2f-b', 'resting', '安靜閱讀', 73, '閱讀', '休息'),
       stop('florist-interior', 'visiting', '挑選鮮花', 34, '花'),
     ],
   },
@@ -107,11 +107,11 @@ export const residentDefinitions: readonly ResidentDefinition[] = [
     ],
   },
   {
-    id: 'xia', name: '小夏', role: 'resident', spriteId: 'npc-xia', homeSceneId: 'home-river',
+    id: 'xia', name: '小夏', role: 'resident', spriteId: 'npc-xia', homeSceneId: 'apartment-b-3f-b',
     routine: [
       stop('cafe-interior', 'visiting', '享用早餐', 31, '喝', '咖啡'),
       stop('market-interior', 'visiting', '採買日用品', 41, '採買', '貨架'),
-      stop('home-river', 'resting', '準備晚餐', 79, '準備晚餐', '休息'),
+      stop('apartment-b-3f-b', 'resting', '準備晚餐', 79, '準備晚餐', '休息'),
       stop('library-interior', 'visiting', '閱讀', 64, '閱讀'),
       stop('town-square', 'visiting', '在長椅休息', 35, '休息'),
     ],
@@ -147,7 +147,7 @@ export const newcomerDefinitions: readonly NewcomerDefinition[] = [
     persona: '從海邊港町搬來的麵包師，大嗓門又愛笑，清晨四點就醒來揉麵團',
     work: '在小麥咖啡館的甜點櫃旁烤可頌和麵包', hello: '我是剛搬來的阿柏，明天來咖啡館吃可頌吧！',
     routine: [
-      own('cafe-interior', 'working', '烤可頌與麵包', 100, '甜點', '咖啡'),
+      own('bakery-interior', 'working', '烤可頌與麵包', 100, '麵包', '烤'),
       stop('market-interior', 'visiting', '挑麵粉和奶油', 30, '採買', '貨架'),
       own('home-pine', 'resting', '整理新家', 60, '休息', '用餐'),
       stop('town-square', 'visiting', '在廣場曬太陽', 30, '休息', '欣賞'),
@@ -158,7 +158,7 @@ export const newcomerDefinitions: readonly NewcomerDefinition[] = [
     persona: '從北方山城調來的郵差，做事俐落、記性很好，記得每戶人家的門牌',
     work: '在晨光大樓大廳整理信件，再沿街送信', hello: '你好，我是新來的郵差小梅，有信我會送到你家！',
     routine: [
-      own('apartment-lobby', 'working', '分揀今天的信件', 60, '信件', '信箱'),
+      own('post-office', 'working', '分揀今天的信件', 60, '分揀', '信件'),
       own('town-square', 'working', '沿街送信', 70, '欣賞', '休息'),
       stop('cafe-interior', 'visiting', '喝杯熱茶歇腳', 30, '喝', '咖啡'),
       own('apartment-3f-a', 'resting', '在家休息', 50, '休息', '睡'),
@@ -176,14 +176,14 @@ export const newcomerDefinitions: readonly NewcomerDefinition[] = [
     ],
   },
   {
-    id: 'qin', name: '琴姨', role: 'teacher', spriteId: 'npc-qin', homeSceneId: 'apartment-2f-b', origin: '熱鬧的大城市',
+    id: 'qin', name: '琴姨', role: 'teacher', spriteId: 'npc-qin', homeSceneId: 'apartment-7f-a', origin: '熱鬧的大城市',
     persona: '從大城市退休搬來的國文老師，溫和健談，喜歡教人寫字、讀詩',
     work: '', hello: '我是琴姨，以前在城裡教書。以後請多指教呀。',
     routine: [
       stop('library-interior', 'visiting', '讀詩集', 60, '閱讀'),
       stop('cafe-interior', 'visiting', '喝杯熱拿鐵', 35, '喝', '咖啡'),
       own('town-square', 'visiting', '在噴泉邊散步', 30, '欣賞', '休息'),
-      own('apartment-2f-b', 'resting', '在窗邊寫字', 60, '休息', '用餐'),
+      own('apartment-7f-a', 'resting', '在窗邊寫字', 60, '休息', '用餐'),
     ],
   },
   {
@@ -198,14 +198,14 @@ export const newcomerDefinitions: readonly NewcomerDefinition[] = [
     ],
   },
   {
-    id: 'hai', name: '阿海', role: 'fisher', spriteId: 'npc-hai', homeSceneId: 'home-pine', origin: '湖邊的漁村',
+    id: 'hai', name: '阿海', role: 'fisher', spriteId: 'npc-hai', homeSceneId: 'apartment-b-4f-a', origin: '湖邊的漁村',
     persona: '從湖邊漁村搬來的漁夫，個性沉穩，懂得看天氣，喜歡分享釣魚的故事',
     work: '在溪邊釣魚，把漁獲送到雜貨鋪', hello: '我叫阿海，以前在湖邊捕魚。這條溪的魚看起來很肥呢。',
     routine: [
       own('town-square', 'working', '在溪邊釣魚', 100, '釣魚'),
       stop('market-interior', 'visiting', '把漁獲送到雜貨鋪', 25, '採買', '貨架'),
       stop('cafe-interior', 'visiting', '喝杯咖啡暖暖身', 30, '喝', '咖啡'),
-      own('home-pine', 'resting', '補漁網', 60, '休息', '用餐'),
+      own('apartment-b-4f-a', 'resting', '補漁網', 60, '休息', '用餐'),
     ],
   },
   {
@@ -243,36 +243,36 @@ export const newcomerDefinitions: readonly NewcomerDefinition[] = [
     ],
   },
   {
-    id: 'bao', name: '阿豹', role: 'drifter', spriteId: 'npc-bao', homeSceneId: 'apartment-5f-a', origin: '隔壁鎮的碼頭',
+    id: 'bao', name: '阿豹', role: 'drifter', spriteId: 'npc-bao', homeSceneId: 'apartment-6f-b', origin: '隔壁鎮的碼頭',
     persona: '從碼頭來的大塊頭，遊手好閒、說話很衝，愛找人麻煩，其實有點寂寞',
     work: '沒有正經工作，整天在廣場和市集街晃來晃去', hello: '我叫阿豹。看什麼看？以後這條街我說了算。',
     routine: [
       own('town-square', 'visiting', '在噴泉邊晃來晃去', 60, '休息', '欣賞'),
       stop('cafe-interior', 'visiting', '霸佔咖啡館靠窗的位子', 35, '喝', '咖啡'),
       own('town-square', 'visiting', '在市集街白吃試吃品', 30, '小吃', '逛'),
-      own('apartment-5f-a', 'resting', '在家睡大覺', 70, '睡', '休息'),
+      own('apartment-6f-b', 'resting', '在家睡大覺', 70, '睡', '休息'),
     ],
   },
   {
-    id: 'wei', name: '薇薇', role: 'blogger', spriteId: 'npc-wei', homeSceneId: 'apartment-3f-a', origin: '熱鬧的大城市',
+    id: 'wei', name: '薇薇', role: 'blogger', spriteId: 'npc-wei', homeSceneId: 'apartment-6f-a', origin: '熱鬧的大城市',
     persona: '從大城市來的部落客，當面甜甜的很會拍照，背後卻愛誇大八卦、造謠搏版面',
     work: '到處拍照打卡，寫小鎮的「爆料」文章', hello: '哈囉～我是薇薇！我的部落格超多人看的，你也要來按讚喔！',
     routine: [
       own('town-square', 'visiting', '在鏡湖邊拍照打卡', 50, '湖邊'),
       stop('cafe-interior', 'visiting', '在咖啡館寫部落格', 45, '喝', '咖啡'),
       own('town-square', 'visiting', '在廣場找爆料題材', 30, '欣賞', '休息'),
-      own('apartment-3f-a', 'resting', '在家修照片', 60, '休息', '用餐'),
+      own('apartment-6f-a', 'resting', '在家修照片', 60, '休息', '用餐'),
     ],
   },
   {
-    id: 'mi', name: '小米', role: 'pastry', spriteId: 'npc-mi', homeSceneId: 'home-pine', origin: '海邊的甜點小鎮',
+    id: 'mi', name: '小米', role: 'pastry', spriteId: 'npc-mi', homeSceneId: 'apartment-b-4f-b', origin: '海邊的甜點小鎮',
     persona: '從海邊小鎮來的甜點師，善良體貼，總是多做一份甜點分給大家',
     work: '在咖啡館烤蛋糕和塔，做好的甜點會先分給鄰居試吃', hello: '你好，我是小米，在咖啡館做甜點。這塊檸檬塔請你吃！',
     routine: [
-      own('cafe-interior', 'working', '烤今天的甜點', 90, '咖啡', '整理'),
+      own('bakery-interior', 'working', '烤今天的甜點', 90, '甜點', '烤'),
       stop('market-interior', 'visiting', '採買奶油和麵粉', 25, '採買', '貨架'),
       stop('florist-interior', 'visiting', '挑裝飾蛋糕的小花', 20, '花'),
-      own('home-pine', 'resting', '在家試做新甜點', 60, '休息', '準備晚餐'),
+      own('apartment-b-4f-b', 'resting', '在家試做新甜點', 60, '休息', '準備晚餐'),
     ],
   },
 ]
@@ -283,7 +283,7 @@ export const newcomerDefinitions: readonly NewcomerDefinition[] = [
  */
 export const serviceDefinitions: readonly NewcomerDefinition[] = [
   {
-    id: 'zheng', name: '阿正', role: 'police', spriteId: 'npc-zheng', homeSceneId: 'police-station', origin: '南部的港都',
+    id: 'zheng', name: '阿正', role: 'police', spriteId: 'npc-zheng', homeSceneId: 'apartment-7f-b', origin: '南部的港都',
     persona: '湖畔警察局的警察，正直又有點囉嗦，記得每個人的腳踏車長什麼樣子',
     work: '在警察局值勤、整理失物招領，騎腳踏車沿街巡邏', hello: '我是阿正，湖畔警察局的警察。有事儘管來找我！',
     routine: [
@@ -295,7 +295,7 @@ export const serviceDefinitions: readonly NewcomerDefinition[] = [
     ],
   },
   {
-    id: 'yong', name: '阿勇', role: 'firefighter', spriteId: 'npc-yong', homeSceneId: 'fire-station', origin: '靠山的工業城',
+    id: 'yong', name: '阿勇', role: 'firefighter', spriteId: 'npc-yong', homeSceneId: 'apartment-8f-a', origin: '靠山的工業城',
     persona: '湖畔消防局的消防員，力氣大、笑聲大，最怕大家忘了關瓦斯',
     work: '在消防局保養裝備，巡查消防栓，也會救援受困的人', hello: '我是消防員阿勇！記得出門前關好瓦斯喔！',
     routine: [

@@ -12,10 +12,10 @@ describe('town incidents', () => {
     expect(plain.incidents).toBeUndefined()
   })
 
-  it('starts the police officer and firefighter at their stations', () => {
+  it('starts the police officer and firefighter at their stations, and they go home to their own flats', () => {
     const state = createTownSimulation(project, { seed: 2, incidents: true })
-    expect(state.residents.find(({ id }) => id === 'zheng')).toMatchObject({ sceneId: 'police-station', homeSceneId: 'police-station', role: 'police' })
-    expect(state.residents.find(({ id }) => id === 'yong')).toMatchObject({ sceneId: 'fire-station', homeSceneId: 'fire-station', role: 'firefighter' })
+    expect(state.residents.find(({ id }) => id === 'zheng')).toMatchObject({ sceneId: 'police-station', homeSceneId: 'apartment-7f-b', role: 'police' })
+    expect(state.residents.find(({ id }) => id === 'yong')).toMatchObject({ sceneId: 'fire-station', homeSceneId: 'apartment-8f-a', role: 'firefighter' })
   })
 
   it('reports bad things, sends the right person, and they sort it out', () => {

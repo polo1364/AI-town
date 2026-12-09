@@ -10,40 +10,58 @@ export const townBuildings = [
   { sceneId: 'home-hill', assetId: 'town-home-hill', name: '山坡小屋', subtitle: '菜圃旁的畫室與溫暖臥房', door: { x: 48, y: 60 } },
   { sceneId: 'home-river', assetId: 'town-home-river', name: '溪畔小屋', subtitle: '溪邊庭院、用餐與閱讀的家', door: { x: 79, y: 55 } },
   // 河對岸的新街區：給從外地搬來的居民住。
-  { sceneId: 'apartment-lobby', assetId: 'town-apartment', name: '晨光大樓', subtitle: '五層樓電梯大樓：一樓大廳，二到五樓每層兩戶', door: { x: 120, y: 30 } },
-  { sceneId: 'home-pine', assetId: 'town-home-pine', name: '松林小屋', subtitle: '河對岸松樹下，可住三個人的木屋', door: { x: 122, y: 66 } },
-  // 第十輪：鏡湖東岸的警察局與消防局，警察和消防員就住在局裡。
+  { sceneId: 'apartment-lobby', assetId: 'town-apartment-a', name: '晨光大樓', subtitle: '十層樓電梯大樓：一樓大廳，二到十樓每層兩戶', door: { x: 120, y: 30 } },
+  { sceneId: 'apartment-b-lobby', assetId: 'town-apartment-b', name: '星光大樓', subtitle: '晨光大樓隔壁的十層樓電梯大樓，每層兩戶', door: { x: 104, y: 30 } },
+  { sceneId: 'home-pine', assetId: 'town-home-pine', name: '松林小屋', subtitle: '河對岸松樹下的木屋', door: { x: 122, y: 66 } },
+  // 第十輪：鏡湖東岸的警察局與消防局。警察和消防員下班回自己家。
   { sceneId: 'police-station', assetId: 'town-police', name: '湖畔警察局', subtitle: '值勤台、失物招領，巡邏從這裡出發', door: { x: 132, y: 104 } },
   { sceneId: 'fire-station', assetId: 'town-fire-station', name: '湖畔消防局', subtitle: '消防車和裝備隨時待命', door: { x: 128, y: 122 } },
+  // 店家擴充：麵包坊和郵局蓋在兩間小屋原本的院子。
+  { sceneId: 'bakery-interior', assetId: 'town-bakery', name: '晨光麵包坊', subtitle: '石窯烤的麵包和每天的甜點', door: { x: 73, y: 78 } },
+  { sceneId: 'post-office', assetId: 'town-post-office', name: '小鎮郵局', subtitle: '寄信、領包裹，郵差從這裡出發', door: { x: 50, y: 78 } },
 ] as const
 
 /** 晨光大樓的樓層：一樓是大廳，二到五樓是走廊，每層兩戶。 */
-export const apartmentFloors = [
-  { sceneId: 'apartment-lobby', level: 1, name: '晨光大樓 1F 大廳', subtitle: '信箱、管理員櫃台與電梯' },
-  { sceneId: 'apartment-2f', level: 2, name: '晨光大樓 2F', subtitle: '201、202 兩戶' },
-  { sceneId: 'apartment-3f', level: 3, name: '晨光大樓 3F', subtitle: '301、302 兩戶' },
-  { sceneId: 'apartment-4f', level: 4, name: '晨光大樓 4F', subtitle: '401、402 兩戶' },
-  { sceneId: 'apartment-5f', level: 5, name: '晨光大樓 5F', subtitle: '頂樓 501、502 兩戶' },
+/** 河對岸的兩棟電梯大樓，都是十層樓：一樓大廳，二到十樓每層兩戶。 */
+export const TOWERS = [
+  { id: 'a', prefix: 'apartment', name: '晨光大樓' },
+  { id: 'b', prefix: 'apartment-b', name: '星光大樓' },
 ] as const
+export type TowerId = (typeof TOWERS)[number]['id']
+export const TOWER_LEVELS = 10
 
-/** 晨光大樓各戶：走廊上有自己的大門，門後是各自的家。 */
-export const apartmentUnits = apartmentFloors.filter(({ level }) => level > 1).flatMap(({ sceneId, level }) =>
+export interface TowerFloor { sceneId: string; tower: TowerId; towerName: string; level: number; name: string; subtitle: string }
+export const apartmentFloors: readonly TowerFloor[] = TOWERS.flatMap((tower) => Array.from({ length: TOWER_LEVELS }, (_, index): TowerFloor => {
+  const level = index + 1
+  return level === 1
+    ? { sceneId: `${tower.prefix}-lobby`, tower: tower.id, towerName: tower.name, level, name: `${tower.name} 1F 大廳`, subtitle: '信箱、管理員櫃台與電梯' }
+    : { sceneId: `${tower.prefix}-${level}f`, tower: tower.id, towerName: tower.name, level, name: `${tower.name} ${level}F`,
+      subtitle: `${level === TOWER_LEVELS ? '頂樓 ' : ''}${level}01、${level}02 兩戶` }
+}))
+
+/** 大樓各戶：走廊上有自己的大門，門後是各自的家。 */
+export interface TowerUnit { sceneId: string; floorSceneId: string; tower: TowerId; level: number; side: 'a' | 'b'; number: string; name: string }
+export const apartmentUnits: readonly TowerUnit[] = apartmentFloors.filter(({ level }) => level > 1).flatMap(({ sceneId, level, tower, towerName }) =>
   (['a', 'b'] as const).map((side, index) => ({
-    sceneId: `${sceneId}-${side}`, floorSceneId: sceneId, level, side, number: `${level}0${index + 1}`,
-    name: `晨光大樓 ${level}0${index + 1} 室`,
+    sceneId: `${sceneId}-${side}`, floorSceneId: sceneId, tower, level, side, number: `${level}0${index + 1}`,
+    name: `${towerName} ${level}0${index + 1} 室`,
   })))
 
-/** 每個住家最多住幾個人。 */
-export const homeCapacity: Readonly<Record<string, number>> = {
-  'home-hill': 3, 'home-river': 3, 'home-pine': 3, 'police-station': 1, 'fire-station': 1,
-  ...Object.fromEntries(apartmentUnits.map(({ sceneId }) => [sceneId, 2])),
-}
+/** 自己的家：兩間小屋和大樓的每一戶。每個家只住一個人，別人要進來得先敲門或按門鈴。 */
+export const HOUSE_HOMES = ['home-hill', 'home-river', 'home-pine'] as const
+export const homeSceneIds: readonly string[] = [...HOUSE_HOMES, ...apartmentUnits.map(({ sceneId }) => sceneId)]
+export const isHomeScene = (sceneId: string) => homeSceneIds.includes(sceneId)
+/** 每個住家最多住幾個人：一人一個家。 */
+export const homeCapacity: Readonly<Record<string, number>> = Object.fromEntries(homeSceneIds.map((sceneId) => [sceneId, 1]))
 
 /** 大樓裡的場景（大廳、走廊、各戶）。 */
 export const isTowerScene = (sceneId: string) => sceneId.startsWith('apartment-')
 /** 大樓場景在第幾樓。 */
 export const towerLevelOf = (sceneId: string) => apartmentFloors.find(({ sceneId: id }) => id === sceneId)?.level
   ?? apartmentUnits.find(({ sceneId: id }) => id === sceneId)?.level
+/** 大樓場景屬於哪一棟。 */
+export const towerOf = (sceneId: string): TowerId | undefined => apartmentFloors.find(({ sceneId: id }) => id === sceneId)?.tower
+  ?? apartmentUnits.find(({ sceneId: id }) => id === sceneId)?.tower
 
 /** 小鎮的入口：從外地搬來的人從這裡走進小鎮。 */
 export const TOWN_GATE_SPAWN = 'town-gate'
@@ -113,6 +131,11 @@ export function blockFurnitureArt(scene: MapScene): MapScene {
   return scene
 }
 
+const SHOP_WALL: Readonly<Record<string, readonly [string, string]>> = {
+  'cafe-interior': ['menu-board', '黑板菜單'], 'florist-interior': ['hanging-plants', '吊盆植物'],
+  'police-station': ['safety-board', '安全宣導公告板'], 'bakery-interior': ['menu-board', '今日麵包黑板'],
+}
+
 function interior(sceneId: string, name: string): MapScene {
   const residential = sceneId === 'home-hill' || sceneId === 'home-river' || sceneId === 'home-pine'
   const width = residential ? 13 : 14
@@ -148,30 +171,32 @@ function interior(sceneId: string, name: string): MapScene {
     add('chair-b1', 'town-cafe-chair', '中央桌椅', 19, 17)
     add('chair-b2', 'town-cafe-chair', '中央桌椅', 21, 17)
     add('sofa', 'town-couch', '窗邊沙發', 0, 15, '休息', { x: 8, y: 16 }, 'left')
+    add('beans', 'town-shop-bean-shelf', '咖啡豆與手沖壺層架', 24, 14, '挑一包咖啡豆', { x: 25, y: 18 }, 'up')
     add('pendant-a', 'town-pendant', '窗邊桌上吊燈', 10, 9)
     add('pendant-b', 'town-pendant', '中央桌上吊燈', 20, 9)
   } else if (sceneId === 'market-interior') {
     add('shelf-left', 'town-grocery-shelf', '蔬果與乾貨貨架', 0, 4, '整理貨架', { x: 7, y: 10 })
     add('shelf-right', 'town-grocery-shelf', '麵包與果醬貨架', 22, 4, '採買食材', { x: 19, y: 10 })
     add('shelf-back', 'town-grocery-shelf', '日用品貨架', 10, 4)
-    add('cashier', 'town-reading-desk', '靠門收銀檯', 11, 14, '招呼客人', { x: 16, y: 16 })
-    add('crates-a', 'town-crates', '蔬菜木箱', 0, 14)
-    add('crates-b', 'town-crates', '水果木箱', 5, 14)
+    add('cashier', 'town-shop-cash-register', '靠門收銀櫃台', 11, 14, '招呼客人、結帳', { x: 16, y: 16 })
+    add('produce', 'town-shop-produce-bins', '當季蔬果箱', 0, 15, '挑蔬菜水果', { x: 3, y: 19 }, 'up')
+    add('fridge', 'town-shop-drink-fridge', '飲料牛奶冰櫃', 6, 15, '拿一瓶牛奶', { x: 8, y: 19 }, 'up')
     add('plant', 'town-room-plant', '門邊盆栽', 22, 14)
   } else if (sceneId === 'library-interior') {
     add('books-left', 'town-bookcase', '小說書架', 0, 4)
     add('books-back', 'town-bookcase', '自然書架', 9, 4)
     add('books-right', 'town-bookcase', '旅行書架', 22, 4)
-    add('desk', 'town-reading-desk', '圖書整理與閱讀桌', 8, 11, '整理圖書與閱讀', { x: 14, y: 13 }, 'left')
+    add('desk', 'town-shop-checkout-desk', '借還書櫃台', 8, 12, '整理圖書、借還書', { x: 14, y: 13 }, 'left')
+    add('globe', 'town-shop-globe-stand', '旅行書旁的地球儀', 24, 12, '轉地球儀找地方', { x: 23, y: 16 }, 'up')
+    add('magazines', 'town-shop-magazine-rack', '雜誌繪本架', 5, 12, '翻雜誌和繪本閱讀', { x: 6, y: 16 }, 'up')
     add('chair', 'town-cafe-chair', '閱讀桌椅', 9, 15)
     add('sofa', 'town-couch', '閱讀角沙發', 17, 15, '安靜休息', { x: 15, y: 17 }, 'right')
     add('rug', 'town-rug', '閱讀角地毯', 16, 14)
     add('plant', 'town-room-plant', '窗邊植物', 0, 14)
   } else if (sceneId === 'florist-interior') {
     add('workbench', 'town-flower-workbench', '花藝工作檯', 1, 4, '照顧花草', { x: 6, y: 10 }, 'left')
-    add('shelf', 'town-grocery-shelf', '花盆與工具架', 22, 4)
-    add('pack-table', 'town-dining-table', '花束包裝桌', 9, 11, '製作花束', { x: 8, y: 14 }, 'right')
-    add('pack-chair', 'town-cafe-chair', '包裝工作椅', 9, 16)
+    add('buckets', 'town-shop-flower-buckets', '鮮花桶架', 22, 6, '挑選鮮花', { x: 24, y: 10 }, 'up')
+    add('pack-table', 'town-shop-wrapping-table', '包花工作台', 9, 12, '製作花束', { x: 8, y: 13 }, 'right')
     add('pots', 'town-sideboard', '花瓶與緞帶', 0, 14)
     add('flowers', 'town-flowerbed', '窗邊花台', 10, 4)
     add('plant-left', 'town-room-plant', '蕨葉盆栽', 16, 4)
@@ -193,21 +218,34 @@ function interior(sceneId: string, name: string): MapScene {
     add('boxes', 'town-moving-boxes', '還沒拆完的搬家紙箱', 16, 14)
     add('plant', 'town-room-plant', '角落盆栽', 21, 11)
   } else if (sceneId === 'police-station') {
-    add('bed', 'town-bed', '值班室的床', 0, 3, '休息', { x: 6, y: 8 }, 'left')
+    add('lockers', 'town-shop-police-lockers', '警員置物櫃', 0, 6, '換上制服', { x: 6, y: 9 }, 'left')
     add('files', 'town-bookcase', '案件檔案櫃', 9, 4)
     add('lost-found', 'town-grocery-shelf', '失物招領架', 22, 4, '整理失物招領', { x: 19, y: 10 })
-    add('desk', 'town-reading-desk', '值勤台', 8, 11, '在值勤台寫報告', { x: 14, y: 13 }, 'left')
+    add('desk', 'town-shop-police-desk', '值勤櫃台', 8, 12, '在值勤台寫報告', { x: 14, y: 13 }, 'left')
     add('chair', 'town-cafe-chair', '值勤台座椅', 9, 15)
-    add('sofa', 'town-couch', '等候區沙發', 17, 15, '在等候區休息', { x: 15, y: 17 }, 'right')
+    add('bench', 'town-shop-waiting-bench', '報案等候長椅', 18, 16, '在等候區休息', { x: 17, y: 17 }, 'right')
     add('plant', 'town-room-plant', '門邊盆栽', 0, 14)
   } else if (sceneId === 'fire-station') {
-    add('bed', 'town-bed', '消防員的床', 0, 3, '休息', { x: 6, y: 8 }, 'left')
+    add('hoses', 'town-shop-hose-reel', '消防水帶架', 0, 6, '捲好消防水帶', { x: 5, y: 9 }, 'left')
     add('kitchen', 'town-kitchen', '消防局廚房', 17, 3, '準備晚餐', { x: 15, y: 8 }, 'right')
     add('dining', 'town-dining-table', '值班大餐桌', 9, 9, '用餐', { x: 12, y: 15 }, 'up')
     add('chair-a', 'town-cafe-chair', '餐椅', 7, 10)
     add('chair-b', 'town-cafe-chair', '餐椅', 16, 10)
-    add('gear', 'town-sideboard', '消防裝備櫃', 0, 14, '檢查消防裝備', { x: 7, y: 16 }, 'left')
+    add('gear', 'town-shop-gear-rack', '消防衣帽架', 0, 15, '檢查消防裝備', { x: 5, y: 16 }, 'left')
     add('plant', 'town-room-plant', '角落盆栽', 22, 14)
+  } else if (sceneId === 'bakery-interior') {
+    add('oven', 'town-shop-bakery-oven', '石窯烤爐', 0, 5, '烤麵包和甜點', { x: 6, y: 8 }, 'left')
+    add('dough', 'town-shop-dough-table', '揉麵台', 8, 6, '揉麵團、做甜點', { x: 10, y: 10 }, 'up')
+    add('bread', 'town-shop-bread-shelf', '麵包陳列架', 22, 6, '挑選麵包', { x: 24, y: 10 }, 'up')
+    add('counter', 'town-shop-bakery-counter', '麵包坊結帳櫃台', 16, 12, '招呼客人、包麵包', { x: 19, y: 16 }, 'up')
+    add('pastries', 'town-pastry-case', '甜點展示櫃', 0, 13, '挑選甜點', { x: 5, y: 16 }, 'left')
+    add('plant', 'town-room-plant', '門邊盆栽', 23, 15)
+  } else if (sceneId === 'post-office') {
+    add('sorting', 'town-shop-sorting-cabinet', '信件分揀櫃', 0, 6, '分揀今天的信件', { x: 6, y: 8 }, 'left')
+    add('counter', 'town-shop-post-counter', '郵局櫃台', 10, 6, '寄信、領包裹', { x: 13, y: 10 }, 'up')
+    add('parcels', 'town-shop-parcel-shelf', '包裹架', 22, 6, '整理包裹', { x: 21, y: 10 }, 'up')
+    add('post-box', 'town-shop-post-box', '室內投信箱', 2, 14, '投寄明信片', { x: 6, y: 16 }, 'left')
+    add('bench', 'town-shop-waiting-bench', '候位長椅', 19, 16, '排隊等叫號', { x: 18, y: 17 }, 'right')
   } else {
     add('bed', 'town-bed', '靠牆溪畔床', 20, 3, '休息', { x: 18, y: 8 }, 'right')
     add('kitchen', 'town-kitchen', '沿牆流理台', 0, 3, '準備晚餐', { x: 10, y: 8 }, 'left')
@@ -219,7 +257,10 @@ function interior(sceneId: string, name: string): MapScene {
   }
 
   add('window-left', 'town-window', '左側窗', 2, 0)
-  add('window-right', 'town-window', '右側窗', halfWidth - 10, 0)
+  // 店家右邊的牆掛著店裡的東西（菜單、吊盆、宣導公告），其他地方是窗。
+  const wallPiece = SHOP_WALL[sceneId]
+  if (wallPiece) add('wall-right', `town-shop-${wallPiece[0]}`, wallPiece[1], halfWidth - 8, 2)
+  else add('window-right', 'town-window', '右側窗', halfWidth - 10, 0)
   add('wall-art', 'town-wall-art', '牆上掛畫', Math.floor((halfWidth - 6) / 2), 0)
   const doorX = Math.floor(halfWidth / 2)
   const doorY = halfHeight - 2
@@ -252,8 +293,7 @@ const ELEVATOR_STOP = { x: 14, y: 8 }
  * 每層的電梯可以直接到其他每一層：電梯本身是第一個目的地（一樓到二樓、樓上回一樓），
  * 其他樓層用疊在電梯門前、看不見的樓層按鈕。居民走到電梯前會先等電梯。
  */
-function apartmentScene(level: number, name: string): MapScene {
-  const sceneId = apartmentFloors.find((floor) => floor.level === level)!.sceneId
+function apartmentScene({ sceneId, level, name, tower, towerName }: TowerFloor): MapScene {
   const width = 14
   const height = 9
   const pieces: MapObject[] = []
@@ -264,7 +304,7 @@ function apartmentScene(level: number, name: string): MapScene {
     pieces.push(piece)
     return piece
   }
-  const others = apartmentFloors.filter((floor) => floor.level !== level)
+  const others = apartmentFloors.filter((floor) => floor.tower === tower && floor.level !== level)
   others.forEach((floor, index) => {
     const id = index === 0 ? `${sceneId}-elevator` : `${sceneId}-elevator-to-${floor.level}f`
     if (index === 0) add('elevator', 'town-elevator', '電梯', ELEVATOR_STOP.x, ELEVATOR_STOP.y)
@@ -277,8 +317,10 @@ function apartmentScene(level: number, name: string): MapScene {
     add('plant-back', 'town-room-plant', '電梯旁的盆栽', 7, 2)
     add('counter', 'town-lobby-counter', '管理員櫃台', 20, 9, '管理大樓、修理家具', { x: 23, y: 8 }, 'down')
     add('rug', 'town-round-rug', '大廳圓地墊', 10, 9)
-    add('wall-art', 'town-wall-art', '大樓落成紀念畫', 17, 0)
+    add('wall-art', 'town-wall-art', `${towerName}落成紀念畫`, 17, 0)
     add('sofa', 'town-couch', '大廳等候沙發', 1, 11, '休息', { x: 9, y: 13 }, 'left')
+    // 星光大樓的大廳多一張候位長椅，兩棟大廳看得出不同。
+    if (tower === 'b') add('bench', 'town-shop-waiting-bench', '門邊的長椅', 19, 15, '等人下樓', { x: 18, y: 16 }, 'right')
     const doorX = 14
     const doorY = height * 2 - 2
     const exitId = `${sceneId}-exit`
@@ -296,7 +338,7 @@ function apartmentScene(level: number, name: string): MapScene {
     add('runner', 'town-rug', '走廊長地毯', 8, 10)
     add('plant-left', 'town-room-plant', '走廊盆栽', 0, 11)
     add('plant-right', 'town-room-plant', '走廊盆栽', 23, 11)
-    if (level === apartmentFloors.length) add('window', 'town-window', '頂樓天窗', 17, 0)
+    if (level === TOWER_LEVELS) add('window', 'town-window', '頂樓天窗', 17, 0)
     else add('wall-art', 'town-wall-art', `${level} 樓的樓層畫`, 18, 0)
   }
   return {
@@ -307,7 +349,7 @@ function apartmentScene(level: number, name: string): MapScene {
 }
 
 /** 晨光大樓的一戶：大門在下面，出去就是走廊。A 戶和 B 戶的擺設左右相反。 */
-function apartmentUnit(unit: (typeof apartmentUnits)[number]): MapScene {
+function apartmentUnit(unit: TowerUnit): MapScene {
   const { sceneId } = unit
   const width = 13
   const height = 9
@@ -333,7 +375,8 @@ function apartmentUnit(unit: (typeof apartmentUnits)[number]): MapScene {
     4: () => add('sideboard', 'town-sideboard', '收納矮櫃', unit.side === 'a' ? 20 : 1, 12),
     5: () => add('boxes', 'town-moving-boxes', '還沒拆完的搬家紙箱', unit.side === 'a' ? 20 : 3, 12),
   }
-  extras[unit.level]?.()
+  // 樓層多了，小東西四層一輪；星光大樓的錯開一層，兩棟同樓層的家不會一模一樣。
+  extras[2 + ((unit.level - 2 + (unit.tower === 'b' ? 1 : 0)) % 4)]?.()
   add('window', 'town-window', '陽台落地窗', unit.side === 'a' ? 8 : 10, 0)
   add('wall-art', 'town-wall-art', '牆上掛畫', unit.side === 'a' ? 2 : 18, 0)
   const doorX = Math.floor(width)
@@ -425,7 +468,7 @@ function buildSouth(outdoor: MapScene, tiles: Record<string, string>, riverCente
     add(`bike-station-${station.id}`, 'town-bike-station', `${station.name}租借站`, dock.x - 4, side === 'south' ? dock.y + 2 : dock.y - 5)
   }
   // 東橋邊的交通工具維修站：維修師在門口修腳踏車，平常也在這裡保養。
-  add('repair-station', 'town-repair-station', '交通工具維修站', 96, 26, '在維修站修理腳踏車', { x: 102, y: 33 }, 'up')
+  add('repair-station', 'town-repair-station', '交通工具維修站', 122, 42, '在維修站修理腳踏車', { x: 127, y: 39 }, 'down')
   // 警察局與消防局門前：巡邏腳踏車和消防栓（警車和消防車會開出去，另外畫）。
   add('police-bike', 'town-police-bike', '巡邏腳踏車', 136, 104)
   add('fire-hydrant', 'town-hydrant', '消防栓', 138, 124)
@@ -528,10 +571,7 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
     outdoor.portals.push({ id: `house-${building.sceneId}`, position: { ...building.door }, targetSceneId: building.sceneId, targetSpawnId: `${building.sceneId}-entry` })
     outdoor.spawnPoints.push({
       id: `${building.sceneId}-outside`,
-      position: {
-        x: building.sceneId === 'home-river' ? 72 : building.door.x,
-        y: building.sceneId === 'home-river' ? 70 : building.door.y + (building.sceneId === 'home-hill' ? 8 : 2),
-      },
+      position: { x: building.door.x, y: building.door.y + 2 },
     })
   }
   const decorate = (id: string, assetId: string, name: string, x: number, y: number) => outdoor.objects.push(object(id, assetId, name, x, y))
@@ -550,7 +590,7 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   outdoor.objects.push(object(NOTICE_BOARD_ID, 'town-notice-board', '小鎮布告欄', 40, 39, '看布告欄', { x: 42, y: 45 }))
   outdoor.objects.push(object('plaza-bench-west', 'town-bench', '廣場長椅', 36, 25, '在廣場休息', { x: 38, y: 31 }))
   outdoor.objects.push(object('plaza-bench-east', 'town-bench', '廣場長椅', 54, 25, '在廣場歇腳', { x: 56, y: 31 }))
-  for (const [index, x, y] of [[0, 1, 1], [1, 12, 0], [2, 33, 1], [3, 73, 1], [4, 98, 3], [5, 1, 28], [6, 7, 69], [7, 20, 69], [8, 70, 86], [9, 96, 66], [10, 1, 12], [11, 32, 4], [12, 64, 2], [13, 98, 17], [14, 2, 48], [15, 112, 46]]) {
+  for (const [index, x, y] of [[0, 1, 1], [1, 12, 0], [2, 33, 1], [3, 73, 1], [5, 1, 28], [6, 7, 69], [7, 20, 69], [8, 70, 86], [9, 96, 66], [10, 1, 12], [11, 32, 4], [12, 64, 2], [14, 2, 48], [15, 112, 46]]) {
     outdoor.objects.push(object(`tree-${index}`, 'town-tree', '街區樹木', x, y))
   }
   for (let index = 0; index < 6; index += 1) {
@@ -561,17 +601,9 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
     decorate(`flowers-${index}`, 'town-flowerbed', '門前花圃', flowerX, flowerY)
     if (index >= 4) decorate(`mailbox-${index}`, 'town-mailbox', '門邊信箱', building.door.x + 6, building.door.y)
   }
-  // 兩戶的院子：四邊在角落接起來，各留一個門。
-  // 山坡小屋：屋子南邊的菜園，門開在屋前那條小路上（x 48～54）。
-  fenceRow('hill-fence-n', [30, 35, 40, 54], 64)
-  fenceRow('hill-fence-s', [30, 35, 40, 45, 50, 54], 77)
-  fenceSide('hill-fence-w', 30, [64, 69, 74])
-  fenceSide('hill-fence-e', 57, [64, 69, 74])
-  // 溪畔小屋：屋前馬路南邊的小院子，門對著屋子，東邊不伸進河裡。
-  fenceRow('river-fence-n', [66, 76], 61)
-  fenceRow('river-fence-s', [66, 71, 76], 76)
-  fenceSide('river-fence-w', 66, [61, 66, 71])
-  fenceSide('river-fence-e', 79, [61, 66, 71])
+  // 兩間小屋原本的院子改蓋了郵局和麵包坊；山坡小屋留下西邊一小塊菜園。
+  fenceRow('hill-fence-n', [30, 35], 64)
+  fenceSide('hill-fence-w', 30, [64, 69])
   for (const [index, x, y] of [[0, 14, 38], [1, 34, 38], [2, 80, 38], [3, 98, 38], [4, 57, 82], [5, 56, 49], [6, 100, 56]]) decorate(`lamp-${index}`, 'town-street-lamp', '沿街路燈', x, y)
   for (const [index, x, y] of [[0, 6, 8], [1, 25, 5], [2, 65, 5], [3, 96, 4], [4, 13, 67], [5, 36, 82], [6, 72, 71], [7, 84, 62], [8, 91, 68], [9, 13, 73]]) decorate(`shrub-${index}`, 'town-shrub', '花葉灌叢', x, y)
   decorate('market-stall-a', 'town-market-stall', '今日蔬果', 62, 32)
@@ -582,11 +614,11 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   decorate('florist-garden-a', 'town-garden-bed', '花房育苗圃', 9, 62)
   decorate('florist-garden-b', 'town-garden-bed', '花房花床', 19, 62)
   decorate('hill-vegetables', 'town-garden-bed', '家中的蔬菜田', 35, 68)
-  decorate('hill-crates', 'town-crates', '收成的菜籃', 44, 72)
+  decorate('hill-crates', 'town-crates', '收成的菜籃', 34, 74)
   // 河對岸新街區的布置。
   decorate('gate-sign', 'town-signpost', '小鎮入口：歡迎來到晨光小鎮', 132, 28)
   outdoor.objects.push(object('river-fishing-spot', 'town-crates', '溪畔漁具箱', 101, 50, '在溪邊釣魚', { x: 99, y: 52 }, 'left'))
-  for (const [index, x, y] of [[0, 104, 1], [1, 132, 2], [2, 134, 44], [3, 106, 60], [4, 133, 62]]) {
+  for (const [index, x, y] of [[1, 132, 2], [3, 106, 60], [4, 133, 62]]) {
     outdoor.objects.push(object(`east-tree-${index}`, 'town-tree', '對岸的松樹', x, y))
   }
   for (const [index, x, y] of [[0, 110, 38], [1, 130, 38], [2, 109, 73]]) decorate(`east-lamp-${index}`, 'town-street-lamp', '新街區路燈', x, y)
@@ -598,6 +630,8 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   decorate('east-shrub-0', 'town-shrub', '花葉灌叢', 114, 4)
   decorate('east-shrub-1', 'town-shrub', '花葉灌叢', 132, 52)
   buildSouth(outdoor, tiles, riverCenter)
+  // 郵局和麵包坊門口鋪一小段路，接到南邊的大路。
+  for (const [left, top] of [[24, 39], [36, 39]]) for (let y = top; y < top + 2; y += 1) for (let x = left; x < left + 2; x += 1) tiles[`${x},${y}`] = 'town-path'
   // The river is painted with terrain tiles; a hidden collider keeps routes on land.
   const river = object('river-boundary', 'town-water', '溪流邊界', 94, 0)
   river.visible = false
@@ -613,8 +647,8 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
     scenes: [
       outdoor,
       ...[
-        ...townBuildings.filter(({ sceneId }) => sceneId !== 'apartment-lobby').map(({ sceneId, name }) => interior(sceneId, name)),
-        ...apartmentFloors.map(({ level, name }) => apartmentScene(level, name)),
+        ...townBuildings.filter(({ sceneId }) => !isTowerScene(sceneId)).map(({ sceneId, name }) => interior(sceneId, name)),
+        ...apartmentFloors.map(apartmentScene),
         ...apartmentUnits.map(apartmentUnit),
       ].map(blockFurnitureArt),
     ],
