@@ -59,14 +59,14 @@ function runUntil(state: TownSimulationState, project: MapProject, predicate: (s
 }
 
 describe('autonomous town residents', () => {
-  it('咖啡館兩張桌子各有位子，客人會分散到兩張桌子（滿了才併桌）', () => {
+  it('咖啡館兩張桌子各有一個位子，客人會分散到兩張桌子', () => {
     const project = createTownProject('cafe-tables')
     const cafe = project.scenes.find(({ id }) => id === 'cafe-interior')!
-    // 每張桌子前面有兩張椅子，客人坐在椅子上（背對我們）。
+    // 每張桌子正前面有一張椅子，客人坐在椅子上（背對我們），咖啡和點心擺在頭的兩邊。
     const seats = cafe.objects.filter(({ id, interaction }) => /-seat-\d[ab]$/.test(id) && interaction)
     const tableOf = new Map(seats.map(({ id, interaction }) => [`${interaction!.standAt.x},${interaction!.standAt.y}`, id.slice(-1)]))
     expect(new Set(tableOf.values())).toEqual(new Set(['a', 'b']))
-    expect(tableOf.size).toBe(4)
+    expect(tableOf.size).toBe(2)
     let state = createTownSimulation(project, { seed: 7, minutesPerSecond: 1 })
     const minutes = new Map<string, number>()
     for (let minute = 0; minute < 1440 * 3; minute += 1) {

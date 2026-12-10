@@ -203,14 +203,13 @@ function interior(sceneId: string, name: string): MapScene {
     add('machine', 'town-coffee-machine', '吧台上的咖啡機', 12, 6)
     add('register', 'town-shop-cash-register', '收銀台', 23, 9, '點杯咖啡', { x: 25, y: 13 }, 'up')
     add('pastries', 'town-pastry-case', '甜點展示櫃', 28, 7, '挑選甜點', { x: 29, y: 13 }, 'up')
-    // 客人區：兩張桌子，客人坐在桌子前面（背對我們），後面的椅子空著或坐朋友。
-    for (const [key, x] of [['a', 3], ['b', 9]] as const) {
+    // 客人區：兩張桌子，客人一個人一桌坐在桌子正前面（背對我們），咖啡和點心擺在頭的兩邊；後面的椅子空著。
+    // 中間（門口那一條）留給進出的走道。
+    for (const [key, x, name] of [['a', 2, '窗邊的桌子'], ['b', 8, '中央的桌子']] as const) {
       add(`chair-${key}1`, 'town-cafe-chair', '桌子後面的椅子', x + 1, 15)
       add(`chair-${key}2`, 'town-cafe-chair', '桌子後面的椅子', x + 3, 15)
-      add(`table-${key}`, 'town-dining-table', key === 'a' ? '窗邊雙人桌' : '中央雙人桌', x, 16)
-      // 椅子編號讓兩張桌子輪流排在前面：客人一個坐一桌，不會全擠在第一桌。
-      add(`seat-1${key}`, 'town-home-chair-back', '桌前的椅子', x, 20, '喝咖啡', { x: x + 1, y: 22 }, 'up')
-      add(`seat-2${key}`, 'town-home-chair-back', '桌前的椅子', x + 3, 20, '喝咖啡', { x: x + 4, y: 22 }, 'up')
+      add(`table-${key}`, 'town-dining-table', name, x, 16)
+      add(`seat-1${key}`, 'town-home-chair-back', '桌前的椅子', x + 1, 20, '喝咖啡', { x: x + 2, y: 22 }, 'up')
       add(`pendant-${key}`, 'town-pendant', '桌上吊燈', x + 1, 10)
     }
     // 右邊是沙發區。
@@ -313,26 +312,25 @@ function interior(sceneId: string, name: string): MapScene {
     add('gear-b', 'town-shop-gear-rack', '備用消防衣帽架', 5, 6)
     add('hoses', 'town-shop-hose-reel', '消防水帶架', 1, 13, '捲好消防水帶', { x: 3, y: 17 }, 'up')
     add('kitchen', 'town-kitchen', '消防局廚房', 18, 4, '準備晚餐', { x: 22, y: 10 }, 'up')
+    // 值班餐桌：坐在正前面（背對我們），飯和菜擺在頭的兩邊。
     add('dining', 'town-dining-table', '值班大餐桌', 18, 14)
     add('chair-a', 'town-cafe-chair', '餐椅', 19, 13)
-    add('chair-b', 'town-cafe-chair', '餐椅', 22, 13)
-    add('seat-a', 'town-home-chair-back', '餐桌前的椅子', 18, 18, '用餐', { x: 19, y: 20 }, 'up')
-    add('seat-b', 'town-home-chair-back', '餐桌前的椅子', 21, 18, '用餐', { x: 22, y: 20 }, 'up')
+    add('chair-b', 'town-cafe-chair', '餐椅', 21, 13)
+    add('seat-a', 'town-home-chair-back', '餐桌前的椅子', 19, 18, '用餐', { x: 20, y: 20 }, 'up')
     add('plant', 'town-room-plant', '角落盆栽', 7, 17)
   } else if (sceneId === 'bakery-interior') {
-    // 後面是烘焙區（石窯、揉麵台），前面一排甜點櫃和結帳櫃台，師傅站在櫃台後面；客人那邊有麵包架和一張雙人桌。
+    // 後面是烘焙區（石窯、揉麵台），前面一排甜點櫃和結帳櫃台，師傅站在櫃台後面；客人那邊有麵包架和一張桌子。
     add('oven', 'town-shop-bakery-oven', '石窯烤爐', 0, 4, '烤麵包和甜點', { x: 5, y: 8 }, 'left')
     add('dough', 'town-shop-dough-table', '揉麵台', 7, 6, '揉麵團、做甜點', { x: 9, y: 10 }, 'up')
     add('pastries', 'town-pastry-case', '甜點展示櫃', 8, 10, '挑選甜點', { x: 9, y: 16 }, 'up')
     add('counter', 'town-shop-bakery-counter', '麵包坊結帳櫃台', 12, 12, '招呼客人、包麵包', { x: 14, y: 11 }, 'down')
     add('bread', 'town-shop-bread-shelf', '麵包陳列架', 22, 6, '挑選麵包', { x: 24, y: 10 }, 'up')
     add('bread-b', 'town-shop-bread-shelf', '吐司與餐包架', 22, 15, '挑選吐司', { x: 24, y: 19 }, 'up')
-    // 吃麵包的雙人桌：客人坐在前面兩張椅子（背對我們），桌上擺咖啡和麵包。
+    // 吃麵包的桌子：客人坐在正前面（背對我們），咖啡和麵包擺在頭的兩邊。
     add('chair-1', 'town-cafe-chair', '桌子後面的椅子', 2, 14)
     add('chair-2', 'town-cafe-chair', '桌子後面的椅子', 4, 14)
-    add('table', 'town-dining-table', '吃麵包的雙人桌', 1, 15)
-    add('seat', 'town-home-chair-back', '桌前的椅子', 1, 19, '吃剛出爐的麵包', { x: 2, y: 21 }, 'up')
-    add('seat-2', 'town-home-chair-back', '桌前的椅子', 4, 19, '吃剛出爐的麵包', { x: 5, y: 21 }, 'up')
+    add('table', 'town-dining-table', '吃麵包的桌子', 1, 15)
+    add('seat', 'town-home-chair-back', '桌前的椅子', 2, 19, '吃剛出爐的麵包', { x: 3, y: 21 }, 'up')
   } else if (sceneId === 'post-office') {
     // 櫃台後面是分揀櫃和包裹架（郵差站在後面），前面是投信箱和候位長椅。
     add('sorting', 'town-shop-sorting-cabinet', '信件分揀櫃', 2, 6, '分揀今天的信件', { x: 4, y: 9 }, 'up')

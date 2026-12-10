@@ -8,7 +8,7 @@ import { activeSpeech } from '../simulation/interactions'
 import { aiDialogue } from './aiDialogue'
 import { liftBubble } from './bubbleLayout'
 import { residentColor, roleLabels } from './residentLabels'
-import { actionPoseFor, BED_COVER_FROM, POSE_CELL, POSE_CELL_SIZE, POSE_PIVOT, poseAtlasOf, poseSpotKey, SIT_BACK_CUT, TABLEWARE_SPRITES, tablewareFor, type ActionPose, type PoseSpot } from './actionPoses'
+import { actionPoseFor, BED_COVER_FROM, POSE_CELL, POSE_CELL_SIZE, POSE_PIVOT, poseAtlasOf, poseSpotKey, SEAT_IN_FRONT, SIT_BACK_CUT, TABLEWARE_SPRITES, tablewareFor, type ActionPose, type PoseSpot } from './actionPoses'
 import { UMBRELLA, type ResidentState } from '../simulation/townSimulation'
 import { rideSpeedOf, type RideKind } from '../simulation/vehicles'
 import { drawVehicleBeacons, RIDE_SPRITES, rideSize } from './vehicleSprites'
@@ -70,6 +70,9 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   const mealImage = useAssetImage(getTownSprite(TABLEWARE_SPRITES.meal))
   const cafeImage = useAssetImage(getTownSprite(TABLEWARE_SPRITES.cafe))
   const tablewareRef = useRef<Konva.Image>(null)
+  // 背對我們坐的椅子：椅背要擋在人的前面。
+  const backChairImage = useAssetImage(getTownSprite('town-home-chair-back'))
+  const chairFrontRef = useRef<Konva.Image>(null)
   const coverRef = useRef<Konva.Image>(null)
   const shadowRef = useRef<Konva.Circle>(null)
   const sleepRef = useRef<Konva.Text>(null)
@@ -358,6 +361,15 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
         const drift = running ? (now / 900) % 1 : 0.5
         zzz.setAttrs({ x: width * 0.22, y: -height * (0.2 + drift * 0.12), opacity: 0.35 + 0.6 * Math.sin(drift * Math.PI), fontSize: Math.max(7, height * 0.17) })
       }
+      // 坐進椅背朝我們的椅子：把椅子再畫一次蓋在人前面，只看得到椅背上露出來的頭和肩膀。
+      const chairFront = chairFrontRef.current
+      const behindBackrest = action.kind === 'sitBack' && SEAT_IN_FRONT.has(action.spot.assetId) && Boolean(backChairImage)
+      chairFront?.visible(behindBackrest)
+      if (chairFront && behindBackrest) {
+        const { bounds } = action.spot
+        chairFront.position({ x: bounds.x - action.x, y: bounds.y - action.y })
+        chairFront.size({ width: bounds.width, height: bounds.height })
+      }
       // 坐在桌前吃飯：碗盤擺在桌上這個人面前（畫在人的後面，頭擋住中間那一段）。
       const dishes = tablewareRef.current
       const ware = tablewareFor(action, doing)
@@ -384,6 +396,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       if (spriteRef.current) placeSprite(spriteRef.current, 1, -width / 2, -height)
       coverRef.current?.visible(false)
       tablewareRef.current?.visible(false)
+      chairFrontRef.current?.visible(false)
       sleepRef.current?.visible(false)
     }
     // 對話泡泡跟著居民移動；文字只在模擬時間進入或離開一句話的時段時才重排。
@@ -433,7 +446,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       bubble.destroy()
       if (bubbleRef.current === bubble) bubbleRef.current = bubbleTailRef.current = bubbleBoxRef.current = bubbleTextRef.current = null
     }
-  }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, mealImage, cafeImage, bikeImage, rideImage, rideSource, rideDownImage, rideDownSource, rideUpImage, rideUpSource, policeCarImage, fireEngineImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift, scale])
+  }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, mealImage, cafeImage, backChairImage, bikeImage, rideImage, rideSource, rideDownImage, rideDownSource, rideUpImage, rideUpSource, policeCarImage, fireEngineImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift, scale])
 
   const hit = Math.max(width, 44 / scale)
   const color = residentColor(resident.id)
@@ -496,6 +509,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       if (size) drawVehicleBeacons(context._context, shape.getAttr('vehicleKind'), shape.getAttr('side'), 0, shape.getAttr('lift'), size, shape.getAttr('seconds'))
     }} />
     {bedImage && <KonvaImage ref={coverRef} image={bedImage} visible={false} listening={false} name="resident-bed-cover" />}
+    {backChairImage && <KonvaImage ref={chairFrontRef} image={backChairImage} visible={false} listening={false} name="resident-chair-front" />}
     <Text ref={sleepRef} visible={false} text="z Z" fill="#6f7fa8" fontStyle="bold" fontFamily="Microsoft JhengHei" listening={false} name="resident-zzz" />
     {selected && <Group y={tagTop} listening={false} name="resident-name-tag">
       <Rect x={-tagWidth / 2} width={tagWidth} height={tagHeight} cornerRadius={tagHeight / 2} fill="#fffaf0" stroke={color} strokeWidth={1.5 / scale}

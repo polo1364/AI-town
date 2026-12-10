@@ -33,12 +33,12 @@ describe('桌上的碗盤', () => {
         const ware = tablewareFor(pose, eating)!
         expect(ware, `${sceneId} ${seat.objectId}`).not.toBeNull()
         const table = seat.table!.bounds
-        // 整組碗盤在桌子範圍內，底落在桌面上（桌子圖的上半段），而且就在椅子前面。
+        // 整組碗盤在桌子範圍內，底落在桌面上（桌子圖的上半段），而且正對著這個人：頭擋住中間那段空隙，兩邊的碗盤露在肩膀外。
         expect(ware.x - ware.width / 2).toBeGreaterThanOrEqual(table.x)
         expect(ware.x + ware.width / 2).toBeLessThanOrEqual(table.x + table.width)
         expect(ware.y).toBeGreaterThan(table.y)
         expect(ware.y).toBeLessThan(table.y + table.height / 2)
-        expect(Math.abs(ware.x - (seat.bounds.x + seat.bounds.width / 2))).toBeLessThanOrEqual(12)
+        expect(Math.abs(ware.x - (seat.bounds.x + seat.bounds.width / 2)), `${sceneId} ${seat.objectId} 碗盤沒有正對著人`).toBeLessThanOrEqual(1)
       }
     }
   })

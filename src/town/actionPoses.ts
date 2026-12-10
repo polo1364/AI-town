@@ -72,8 +72,8 @@ const SEATS: Record<string, { x: number; y: number }> = {
   'town-shop-waiting-bench': { x: 0.5, y: 0.55 },
   'town-couch': { x: 0.5, y: 0.6 },
   'town-home-armchair': { x: 0.5, y: 0.62 },
-  // 背對我們的椅子（餐桌前、書桌前）：坐上去就是背影。
-  'town-home-chair-back': { x: 0.5, y: 0.66 },
+  // 背對我們的椅子（餐桌前、書桌前）：坐上去就是背影；椅背擋住身體，只露出頭和肩膀（見 SEAT_IN_FRONT）。
+  'town-home-chair-back': { x: 0.5, y: 0.24 },
   'town-picnic': { x: 0.3, y: 0.74 },
   'town-boulder': { x: 0.5, y: 0.34 },
 }
@@ -87,6 +87,9 @@ const FISHING: Record<string, { x: number; y: number }> = {
 export const PILLOW = { x: 0.5, y: 0.5 }
 /** 睡覺時從這裡往下把床（被子）再畫一次，蓋住身體。 */
 export const BED_COVER_FROM = 0.44
+
+/** 椅背朝我們的椅子：人坐進去以後，整張椅子再畫一次蓋在人的前面。 */
+export const SEAT_IN_FRONT: ReadonlySet<string> = new Set(['town-home-chair-back'])
 
 /** 有互動、能擺動作的物件，用站的位置找得到。 */
 export function poseSpotKey(position: { x: number; y: number }) { return `${position.x},${position.y}` }
@@ -120,7 +123,7 @@ const TABLEWARE: Record<string, Tableware> = { '用餐': 'meal', '喝咖啡': 'c
 /** 桌面在桌子圖裡的高度（從上往下的比例）：碗盤的底放在這裡。 */
 const TABLE_TOP: Record<string, number> = { 'town-dining-table': 0.32, 'town-home-side-table': 0.42 }
 /** 一組碗盤的寬度（場景像素）：中間空一段，被坐著的人的頭擋住也看得到兩邊的碗和盤子。 */
-export const TABLEWARE_WIDTH = 34
+export const TABLEWARE_WIDTH = 42
 
 /** 坐下來吃飯時，碗盤擺在桌上這個人面前（場景像素：x 是中間，y 是底）；不是在吃就沒有。 */
 export function tablewareFor(action: ActionPose, currentAction: string): { kind: Tableware; x: number; y: number; width: number } | null {
