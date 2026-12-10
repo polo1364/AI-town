@@ -83,6 +83,11 @@ describe('novel theater mode', () => {
     expect(newsKnownBy(state, 'yu', state.timeMinutes).map(({ text }) => text)).toContain('地下室傳出鈴聲')
     expect(state.journal.some(({ text }) => text === '潘乙得知一件事：「地下室傳出鈴聲」')).toBe(true)
     expect(storyCues(state.story, state.timeMinutes)).toEqual([{ id: 'c1-2', residentId: 'yu', trigger: '剛剛得知一件事：「地下室傳出鈴聲」' }])
+    // 劇本告訴她的是祕密：一整天聊下來，還是只有她知道。
+    const secret = advance(state, 8 * 60)
+    expect(secret.news.find(({ text }) => text === '地下室傳出鈴聲')).toMatchObject({ secret: true, origin: 'story' })
+    expect(secret.residents.filter(({ id }) => newsKnownBy(secret, id, secret.timeMinutes).some(({ text }) => text === '地下室傳出鈴聲')).map(({ id }) => id)).toEqual(['yu'])
+    expect(secret.journal.some(({ text }) => text.includes('告訴') && text.includes('地下室傳出鈴聲'))).toBe(false)
     state = advance(state, 60)
     expect(storyCues(state.story, state.timeMinutes).map(({ id, residentId, trigger }) => [id, residentId, trigger])).toContainEqual(['c1-3', 'an', '聽說藏書閣的門被打開了'])
     // 存檔再讀回來（JSON 來回一次）也不會再觸發。

@@ -412,7 +412,7 @@ export class ResidentMinds {
       const source = item.heard[residentId]?.from
       const where = item.sceneId ? `地點：${this.sceneName(project, item.sceneId)}；` : ''
       const when = item.at !== null ? `時間：第${this.lifeDayAt(item.at)}天 ${clock(item.at)}；` : ''
-      return clip(`${newsTextAt(item, simulation.timeMinutes)}（${where}${when}${source === 'player' ? '有人悄悄告訴我' : source === STORY_ORIGIN ? '我自己得知的' : `聽${names[source ?? ''] ?? '鄰居'}說的`}）`, 80)
+      return clip(`${newsTextAt(item, simulation.timeMinutes)}（${where}${when}${source === 'player' ? '有人悄悄告訴我' : source === STORY_ORIGIN ? '我自己得知的祕密，不會隨便說出去' : `聽${names[source ?? ''] ?? '鄰居'}說的`}）`, 80)
     })
   }
 

@@ -392,7 +392,8 @@ function playBeat(state: TownSimulationState, project: MapProject, beat: StoryBe
   if (beat.kind !== 'whisper') return
   const resident = state.residents.find(({ id }) => id === beat.to)
   if (!resident) return
-  const news = createNews(state, { text: beat.text, origin: STORY_ORIGIN, tellIds: [resident.id] })
+  // 劇本告訴某個角色的事是他的祕密：聊天時不會傳出去，要不要說由他自己（AI）決定。
+  const news = createNews(state, { text: beat.text, origin: STORY_ORIGIN, tellIds: [resident.id], secret: true })
   if (news) logJournal(state, [resident.id], `${resident.name}得知一件事：「${news.text}」`, 'news')
 }
 
