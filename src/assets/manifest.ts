@@ -59,6 +59,7 @@ import cafeSquareTable180Src from './workshop/directions/cafe-square-table-180.p
 import cafeSquareTable270Src from './workshop/directions/cafe-square-table-270.png'
 import themePropSizes from './theme-props.json'
 import shopPropSizes from './shop-props.json'
+import homePropSizes from './home-props.json'
 
 export type AssetCategory =
   | 'terrain'
@@ -213,7 +214,7 @@ const townPropVisuals: Record<string, { width: number; height: number }> = {
   'town-round-rug': { width: 85, height: 85 },
   'town-pendant': { width: 24, height: 38 },
   'town-wall-art': { width: 36, height: 38 },
-  'town-room-plant': { width: 56, height: 70 },
+  'town-room-plant': { width: 34, height: 42 },
   // 第十輪：往南延伸的松風山、鏡湖與市集街。
   'town-pier': { width: 60, height: 112 },
   'town-boulder': { width: 46, height: 31 },
@@ -298,7 +299,8 @@ export const townAssets: readonly AssetDefinition[] = [
   townFurniture('town-reading-desk', '閱讀書桌', 52, 47), townFurniture('town-bookcase', '開放書架', 55, 96),
   townFurniture('town-couch', '布面長沙發', 76, 43), townFurniture('town-easel', '畫架', 40, 85),
   townFurniture('town-coffee-counter', '淺木咖啡吧台', 231, 56),
-  townFurniture('town-coffee-machine', '手沖咖啡工作站', 17, 29),
+  // 放在吧台上：不另外擋路。
+  { ...townFurniture('town-coffee-machine', '手沖咖啡工作站', 17, 29), defaultCollision: [] },
   townFurniture('town-pastry-case', '晨光甜點櫃', 40, 50),
   townFurniture('town-sideboard', '陶器餐邊櫃', 57, 48),
   townFurniture('town-cafe-chair', '軟墊木餐椅', 24, 46),
@@ -307,7 +309,8 @@ export const townAssets: readonly AssetDefinition[] = [
   townProp('town-round-rug', '陶土地織圓毯', 'decor', 8, 8),
   townProp('town-pendant', '暖光黃銅吊燈', 'decor', 4, 6),
   townProp('town-wall-art', '植物木框畫', 'decor', 6, 5),
-  townProp('town-room-plant', '陶盆綠植', 'decor', 5, 6, solid(5, 6)),
+  // 比人矮一截（人約 72 像素高）。
+  townProp('town-room-plant', '陶盆綠植', 'decor', 3, 4, solid(3, 4)),
   townProp('town-market-stall', '條紋蔬果攤', 'furniture', 9, 8, solid(9, 8)),
   townProp('town-street-lamp', '暖光街燈', 'decor', 3, 7, [{ x: 1, y: 6, width: 1, height: 1 }]),
   townProp('town-mailbox', '小屋信箱', 'decor', 3, 4, solid(3, 4)),
@@ -337,6 +340,7 @@ export const townAssets: readonly AssetDefinition[] = [
   townProp('town-trail-arch', '登山步道口', 'decor', 7, 6, [{ x: 0, y: 5, width: 1, height: 1 }, { x: 6, y: 5, width: 1, height: 1 }]),
   ...themePropAssets(),
   ...shopPropAssets(),
+  ...homePropAssets(),
 ]
 
 /**
@@ -350,6 +354,15 @@ function shopPropAssets(): AssetDefinition[] {
     const id = shopPropAssetId(key)
     return { ...asset(id, name, wall ? 'decor' : 'furniture', getTownSprite(id), w, h, wall ? [] : solid(w, h)),
       visualSizeByRotation: fixedVisualSize(width, height) }
+  })
+}
+
+/** 住家的家具（Codex 畫的）：footprint 是貼地的佔地（半格），圖往上長。 */
+export function homePropAssetId(id: string) { return `town-home-${id}` }
+function homePropAssets(): AssetDefinition[] {
+  return Object.entries(homePropSizes).map(([key, { name, width, height, footprint: [w, h] }]) => {
+    const id = homePropAssetId(key)
+    return { ...asset(id, name, 'furniture', getTownSprite(id), w, h, solid(w, h)), visualSizeByRotation: fixedVisualSize(width, height) }
   })
 }
 

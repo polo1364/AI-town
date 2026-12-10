@@ -1,3 +1,4 @@
+import { ON_COUNTER } from '../domain/townProject'
 import type { MapObject } from '../domain/mapProject'
 import type { PixelRect } from './ambientMotion'
 
@@ -8,7 +9,7 @@ import type { PixelRect } from './ambientMotion'
 export interface Occluder { id: string; rect: PixelRect; base: number }
 
 export function occludersOf(objects: readonly MapObject[], visualOf: (object: MapObject) => PixelRect): Occluder[] {
-  return objects.filter((object) => object.visible && object.collision.length > 0 && object.assetId !== 'portal').map((object) => {
+  return objects.filter((object) => object.visible && (object.collision.length > 0 || ON_COUNTER.has(object.assetId)) && object.assetId !== 'portal').map((object) => {
     const rect = visualOf(object)
     return { id: object.id, rect, base: rect.y + rect.height }
   })

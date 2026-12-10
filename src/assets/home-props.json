@@ -1,0 +1,110 @@
+{
+ "armchair": {
+  "name": "單人扶手椅",
+  "width": 41,
+  "height": 44,
+  "footprint": [
+   4,
+   3
+  ]
+ },
+ "coffee-table": {
+  "name": "橢圓茶几",
+  "width": 50,
+  "height": 39,
+  "footprint": [
+   5,
+   2
+  ]
+ },
+ "nightstand": {
+  "name": "床頭櫃與檯燈",
+  "width": 26,
+  "height": 40,
+  "footprint": [
+   3,
+   2
+  ]
+ },
+ "wardrobe": {
+  "name": "雙門衣櫃",
+  "width": 68,
+  "height": 96,
+  "footprint": [
+   6,
+   3
+  ]
+ },
+ "floor-lamp": {
+  "name": "立燈",
+  "width": 22,
+  "height": 64,
+  "footprint": [
+   2,
+   2
+  ]
+ },
+ "fireplace": {
+  "name": "石砌壁爐",
+  "width": 70,
+  "height": 63,
+  "footprint": [
+   6,
+   3
+  ]
+ },
+ "chair-back": {
+  "name": "餐椅（背面）",
+  "width": 27,
+  "height": 46,
+  "footprint": [
+   3,
+   2
+  ]
+ },
+ "chair-side": {
+  "name": "餐椅（側面朝右）",
+  "width": 28,
+  "height": 46,
+  "footprint": [
+   3,
+   2
+  ]
+ },
+ "chair-side-left": {
+  "name": "餐椅（側面朝左）",
+  "width": 28,
+  "height": 46,
+  "footprint": [
+   3,
+   2
+  ]
+ },
+ "dresser": {
+  "name": "五斗櫃與圓鏡",
+  "width": 49,
+  "height": 62,
+  "footprint": [
+   5,
+   3
+  ]
+ },
+ "side-table": {
+  "name": "小圓邊桌",
+  "width": 23,
+  "height": 34,
+  "footprint": [
+   2,
+   2
+  ]
+ },
+ "shoe-rack": {
+  "name": "玄關鞋櫃與掛衣架",
+  "width": 52,
+  "height": 80,
+  "footprint": [
+   5,
+   2
+  ]
+ }
+}

@@ -54,18 +54,18 @@ export const WALL_PROPS: ReadonlySet<string> = new Set([
 /** 掛畫的位置（底邊中間）。 */
 const WALL_BOTTOM = 4
 const WALLS: Readonly<Record<string, number>> = {
-  'cafe-interior': 14, 'market-interior': 14, 'library-interior': 16, 'florist-interior': 14,
+  'cafe-interior': 16, 'market-interior': 14, 'library-interior': 16, 'florist-interior': 14,
   'police-station': 16, 'fire-station': 14, 'apartment-lobby': 20,
 }
 const wall = (sceneId: string, prop: string): RoomPlacement => [sceneId, prop, WALLS[sceneId], WALL_BOTTOM]
 
 // 室內的空角落（半格座標，底邊中間）。
-const CAFE_CORNER = ['cafe-interior', 26, 9] as const
-const MARKET_AISLE = ['market-interior', 19, 10] as const
-const LIBRARY_NOOK = ['library-interior', 18, 10] as const
-const FLORIST_NOOK = ['florist-interior', 19, 17] as const
-const POLICE_NOOK = ['police-station', 18, 10] as const
-const FIRE_NOOK = ['fire-station', 11, 9] as const
+const CAFE_CORNER = ['cafe-interior', 29, 21] as const
+const MARKET_AISLE = ['market-interior', 16, 13] as const
+const LIBRARY_NOOK = ['library-interior', 5, 22] as const
+const FLORIST_NOOK = ['florist-interior', 20, 20] as const
+const POLICE_NOOK = ['police-station', 22, 13] as const
+const FIRE_NOOK = ['fire-station', 11, 12] as const
 const LOBBY_CORNER = ['apartment-lobby', 24, 17] as const
 const put = (prop: string, [sceneId, x, y]: readonly [string, number, number]): RoomPlacement => [sceneId, prop, x, y]
 

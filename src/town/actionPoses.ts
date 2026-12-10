@@ -67,7 +67,11 @@ const STANDING_ACTION = /訓練|運動|體操|伸展|跑步|巡|打掃|掃|整�
 /** 坐的位置（物件範圍內的比例）。 */
 const SEATS: Record<string, { x: number; y: number }> = {
   'town-bench': { x: 0.5, y: 0.62 },
+  'town-shop-waiting-bench': { x: 0.5, y: 0.55 },
   'town-couch': { x: 0.5, y: 0.6 },
+  'town-home-armchair': { x: 0.5, y: 0.62 },
+  // 背對我們的椅子（餐桌前、書桌前）：坐上去就是背影。
+  'town-home-chair-back': { x: 0.5, y: 0.66 },
   'town-picnic': { x: 0.3, y: 0.74 },
   'town-boulder': { x: 0.5, y: 0.34 },
 }
@@ -111,6 +115,6 @@ export function actionPoseFor(
   const seat = SEATS[spot.assetId]
   if (!seat || STANDING_ACTION.test(resident.currentAction)) return null
   // 坐在山頂、湖邊的岩石上看風景：背對我們，一起看遠方。
-  const back = spot.assetId === 'town-boulder' && /風景|看湖/.test(`${resident.currentAction}${spot.action}`)
+  const back = spot.assetId === 'town-home-chair-back' || (spot.assetId === 'town-boulder' && /風景|看湖/.test(`${resident.currentAction}${spot.action}`))
   return { kind: back ? 'sitBack' : 'sit', mirror: false, ...at(seat), spot }
 }

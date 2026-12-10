@@ -1041,7 +1041,7 @@ function nextPortal(project: MapProject, resident: ResidentState, targetSceneId:
 }
 
 /** 一次只能一個人用的家具（床躺一個人、沙發坐一個人）；別人已經在用或正走過去，就換別的地方。 */
-const SINGLE_USE = new Set(['town-bed', 'town-couch'])
+const SINGLE_USE = new Set(['town-bed', 'town-couch', 'town-home-armchair', 'town-home-chair-back'])
 
 /** 直接走到指定的點做事（維修師修車站的車、保養警車）。 */
 function pointRoute(scene: MapScene, resident: ResidentState, standAt: HalfGridPoint, action: string, facing: Facing): { destination: Destination; path: HalfGridPoint[] } | null {
