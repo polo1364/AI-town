@@ -93,7 +93,7 @@ public/story-packs/<id>.json ＋ public/story-packs/index.json
 
 ### 步驟
 
-1. **讀清單**：讀 `manifest.json`，使用者以參數指定書與集數，例如 `npm run story-pack -- --book 隋唐書院祭 --volume 1`。
+1. **讀清單**：讀 `manifest.json`，使用者以參數指定書與集數，例如 `npm run story-pack -- --source <小說工坊資料夾> --book 隋唐書院祭 --volume 1`；加 `--split-only` 只切分、不呼叫 AI。
 2. **切分**（純程式，不用 LLM）：
    - 一律以 `/\r?\n/` 切行。
    - 集：`^═══ 《(.+)》(?:第(.+)集|([上中下])集) ═══$`；沒有集標的檔案整本視為第 1 集，略過開頭的 `《書名》` 行。
@@ -106,7 +106,8 @@ public/story-packs/<id>.json ＋ public/story-packs/index.json
 5. **對應到小鎮**：
    - 角色 → 居民槽位：依重要度排序，再依性別挑造型相近的居民 id。鎮長槽位由玩家扮演，不分配給書中角色。警察、消防員、修車師傅只能改名，優先給配角。可用槽位共 21 個（22 個扣掉鎮長）；超過的角色不出場，並列入報告。
    - 地點 → 小鎮地點 id：只能對到 AI 看得到的 10 個場景（小鎮街道、咖啡館、雜貨鋪、書屋、花房、山坡小屋、溪畔小屋、松林小屋、警察局、消防局）。LLM 依用途提出對照（例如書院 → 書屋、社辦 → 咖啡館），工具輸出對照表，使用者確認後才寫入劇本包。
-6. **壓縮與驗證**：所有文字截到下方格式的上限，用 zod schema 驗證；超出、缺漏、id 不存在的項目都列在轉換報告，不靜默丟棄。
+6. **確認對照表**：第一次執行把角色與地點對照寫到 `.story-cache/<id>/mapping.json`（`confirmed: false`）就停下；使用者檢查、可手動改槽位與地點，把 `confirmed` 改成 `true` 再執行一次。AI 的回答都已快取，第二次不再花錢。
+7. **壓縮與驗證**：所有文字截到下方格式的上限，用 zod schema 驗證；超出、缺漏、id 不存在的項目都列在 `.story-cache/<id>/report.md`，不靜默丟棄。
 
 ### LLM 使用
 
@@ -155,6 +156,7 @@ interface StoryChapter {
 }
 
 interface StoryBeat {
+  id: string                      // 例如 c1-2，依時間排序後編號，讀檔時用來避免重複觸發
   at: string                      // 'HH:MM'；decide 限 07:30–19:30，其他限 07:00–21:00
   kind: 'notice' | 'whisper' | 'decide'
   to?: string                     // whisper、decide 的對象 slot
@@ -228,6 +230,8 @@ interface StoryBeat {
 ## 先處理的既有問題
 
 `src/town/residentMinds.ts:408`（decide）與 `:485`（plan）送出的 `others` 沒有截斷，但 `server/townMind.ts` 的 schema 限制 `others` 最多 8 人（plan `:21`、decide `:43`、think `:64`）；只有 think（`:318`）有 `.slice(0, 8)`。開局就有 10 人，`others` 是 9 人，所以依程式碼判斷，目前每一局從第 1 天起 plan 與 decide 都會被 schema 擋下（伺服器與瀏覽器版都是）；重試 3 次後放棄，居民退回固定作息，表面看不出錯。劇場模式人更多，影響更大。
+
+**第一期已完成（2026-12-10）**：轉換工具在 `tools/story-pack/`，劇本包格式與檢查在 `src/story/storyPack.ts`。三本書六集都能正確切分（共 42 章）；試跑前後來源資料夾的檔案大小、修改時間與雜湊都相同。試點《隋唐書院祭》第一集已用 Haiku 產生劇本包（4 章、7 個角色、3 個地點，每章 4 到 5 個事件），通過格式與小鎮對應檢查。試點中發現原著高潮多在深夜，已在提示詞要求把夜間情節壓進 07:00–21:00；居民只換名不換工作，所以對照時要讓角色的身分配合居民的工作地點。
 
 **第零期已處理（2026-12-10）**：`src/town/residentMinds.test.ts` 新增測試，以 11 人的小鎮檢查 plan 與 decide 請求能通過伺服器 schema；修正前失敗，兩處加上 `.slice(0, 8)` 後通過，全部 346 個測試與 `tsc -b` 都通過。尚未實際開 AI 跑小鎮。目前取的是居民清單的前 8 人，不是最相關的 8 人；劇場模式要改成優先放同章登場的角色，列入第二期。
 

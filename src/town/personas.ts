@@ -1,4 +1,5 @@
 /** 給 AI 看的居民個性、工作與各地點的用途。 */
+import type { MapProject } from '../domain/mapProject'
 import { apartmentFloors, apartmentUnits, isHomeScene, isTowerScene } from '../domain/townProject'
 import { ORIGINAL_PERSONALITY_ID, personalityFor } from '../simulation/personalities'
 import { newOccupationOf } from '../simulation/occupations'
@@ -96,6 +97,9 @@ export const placeUses: Record<string, string> = {
   ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level, towerName }) => [sceneId, `${towerName} ${level} 樓的走廊，搭電梯上下樓`])),
   ...Object.fromEntries(apartmentUnits.map(({ sceneId, name }) => [sceneId, `${name}，一個人住的家（別人要先按門鈴）`])),
 }
+
+/** AI 排行程時看得到的地點：專案裡 id 合格的前 10 個場景（伺服器的 schema 最多收 10 個）。 */
+export const aiPlaceScenes = (project: MapProject) => project.scenes.filter(({ id }) => /^[a-z][a-z-]{0,31}$/.test(id)).slice(0, 10)
 
 export const placeNames: Record<string, string> = {
   'cafe-interior': '小麥咖啡館', 'market-interior': '山谷雜貨鋪', 'library-interior': '森林書屋',

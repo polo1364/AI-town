@@ -5,7 +5,7 @@ import { dayOf, type DecisionInput, type PlanInput, type WhisperInput } from '..
 import { allResidentDefinitions, definitionOf } from '../simulation/residents'
 import { activePlan, type TownSimulationState } from '../simulation/townSimulation'
 import type { AiLine } from './aiDialogue'
-import { aiOf, personaOf, placeNames, placeUseOf, workOf } from './personas'
+import { aiOf, aiPlaceScenes, personaOf, placeNames, placeUseOf, workOf } from './personas'
 import { townFetch } from './townFetch'
 
 /**
@@ -370,9 +370,7 @@ export class ResidentMinds {
   }
 
   private places(project: MapProject) {
-    return project.scenes
-      .filter(({ id }) => /^[a-z][a-z-]{0,31}$/.test(id))
-      .slice(0, 10)
+    return aiPlaceScenes(project)
       .map(({ id, name }) => ({ id, name: clip(name || this.sceneName(project, id), 16), use: clip(placeUseOf(id) ?? '可以去走走', 40) }))
   }
 

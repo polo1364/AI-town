@@ -22,3 +22,7 @@ tmp/
 
 # 截圖、備份、比較圖等工作檔（很大，只留在本機）
 artifacts/
+
+# 小說劇場：轉換工具的工作檔與產出的劇本包（內容是小說摘要，只留在本機）
+.story-cache/
+public/story-packs/
