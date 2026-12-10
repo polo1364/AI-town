@@ -1108,6 +1108,11 @@ function destinationValid(project: MapProject, scene: MapScene, destination: Des
 /** 走過去準備做某件事：「準備晨間散步」；本來就是「準備……」的不再重複。 */
 const getReady = (action: string) => action.startsWith('準備') ? action : `準備${action}`
 
+/** 廚房家具的互動、餐桌椅的互動，和煮好之後坐下來吃多久。 */
+const COOKING = '準備晚餐'
+const EATING = '用餐'
+const MEAL_MINUTES = 25
+
 /** 廚房家具寫的是「準備晚餐」：照時間說成早餐、午餐、點心或晚餐。 */
 export function mealOf(action: string, now: number): string {
   if (!action.includes('晚餐')) return action
@@ -1288,6 +1293,9 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   }
   if (resident.activity !== 'walking' && resident.activity !== 'waiting') {
     if (now < resident.activityUntil) return
+    // 剛在廚房煮好飯：先坐下來吃，吃完再照原本的安排走。
+    const cooked = resident.destination?.kind === 'activity' && resident.destination.action === COOKING
+    const finished = resident.activity
     const plan = activePlan(resident, now)
     // 晚上醒著的人照自己的習慣輪流做事：不走白天的計畫，也不臨時起意去找已經睡了的人。
     const lateNight = quietHours(now)
@@ -1301,6 +1309,12 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
         const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')
         if (outdoor) resident.impulse = rollImpulse(town, resident, town.residents, new Set(project.scenes.map(({ id }) => id)), outdoor.id)
       }
+    }
+    const table = cooked && !resident.nextUp && resident.phase === 'day' && !lateNight
+      && scene.objects.some(({ visible, interaction }) => visible && interaction?.action === EATING)
+    if (table) resident.impulse = {
+      sceneId: scene.id, activity: finished === 'working' ? 'working' : scene.id === resident.homeSceneId ? 'resting' : 'visiting',
+      action: mealOf('吃晚餐', now), preferredActions: [EATING], durationMinutes: MEAL_MINUTES, keepAction: true,
     }
     // 剛剛決定好的事排在下一站。
     if (resident.nextUp && resident.phase === 'day') {

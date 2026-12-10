@@ -76,25 +76,27 @@ describe('內心話', () => {
 
   it('小鎮跑起來時，想過的經歷不會再想第二次，同一天也不重複', () => {
     const project = createTownProject('thought-test')
-    // 會不會想到別人看誰剛好遇到誰；種子 7 在現在的擺設下剛好沒碰到人，換一個一般的種子。
-    let state = createTownSimulation(project, { seed: 3, minutesPerSecond: 1, personalities: { lin: 'sunny', yu: 'shy', an: 'gossip', chen: 'hothead' } })
-    const seen = new Set<string>()
-    let last = 0
+    // 會不會想到別人，要看誰剛好遇到誰（一個小鎮半天常常一次都沒有）：看六個小鎮加起來。
     let aboutOthers = 0
-    for (let minute = 0; minute < 720; minute += 1) {
-      state = tickTownSimulation(state, project, 1)
-      for (const entry of state.journal) {
-        if (entry.seq <= last) break
-        if (entry.kind !== 'thought') continue
-        expect(seen.has(entry.text)).toBe(false)
-        seen.add(entry.text)
-        if (/剛剛|剛才|也在/.test(entry.text)) aboutOthers += 1
+    for (let seed = 1; seed <= 6; seed += 1) {
+      let state = createTownSimulation(project, { seed, minutesPerSecond: 1, personalities: { lin: 'sunny', yu: 'shy', an: 'gossip', chen: 'hothead' } })
+      const seen = new Set<string>()
+      let last = 0
+      for (let minute = 0; minute < 720; minute += 1) {
+        state = tickTownSimulation(state, project, 1)
+        for (const entry of state.journal) {
+          if (entry.seq <= last) break
+          if (entry.kind !== 'thought') continue
+          expect(seen.has(entry.text)).toBe(false)
+          seen.add(entry.text)
+          if (/剛剛|剛才|也在/.test(entry.text)) aboutOthers += 1
+        }
+        last = state.journal[0]?.seq ?? last
       }
-      last = state.journal[0]?.seq ?? last
+      expect(seen.size, `seed ${seed}`).toBeGreaterThan(5)
     }
-    expect(seen.size).toBeGreaterThan(5)
     expect(aboutOthers).toBeGreaterThan(0)
-  })
+  }, 60000)
 })
 
 describe('公告裡的日子', () => {

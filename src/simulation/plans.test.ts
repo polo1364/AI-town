@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
 import { validatePlan, type PlanInput } from './plans'
-import { residentDefinitions } from './residents'
+import { residentDefinitions, serviceDefinitions } from './residents'
 import { activePlan, applyResidentDecision, applyResidentPlan, createTownSimulation, replayDecision, tellResident, tickTownSimulation, type TownSimulationState } from './townSimulation'
 
 const project = createTownProject('plan-test')
@@ -59,6 +59,40 @@ describe('resident self-made daily plans', () => {
     expect(find(arrived, 'lin')).toMatchObject({ sceneId: 'library-interior', activity: 'visiting' })
     const next = tickUntil(arrived, (current) => find(current, 'lin').currentAction === '沖泡咖啡')
     expect(find(next, 'lin')).toMatchObject({ sceneId: 'cafe-interior', activity: 'working' })
+  })
+
+  it('AI 排的上班行程寫得很籠統（「煮咖啡招呼客人」）：咖啡師還是站到吧台後面，不會坐到客人的位子', () => {
+    const start = createTownSimulation(project, { interactions: false })
+    const day: PlanInput = { day: 0, thought: '開店。', stops: [{ sceneId: 'cafe-interior', activity: 'working', action: '煮咖啡招呼客人', minutes: 120 }, { sceneId: 'library-interior', activity: 'visiting', action: '讀詩集', minutes: 40 }] }
+    const { state, plan } = applyResidentPlan(start, project, 'lin', day)
+    expect(plan).not.toBeNull()
+    const working = tickUntil(state, (current) => find(current, 'lin').currentAction === '煮咖啡招呼客人' && find(current, 'lin').activity === 'working')
+    const linNow = find(working, 'lin')
+    expect(linNow).toMatchObject({ sceneId: 'cafe-interior', currentAction: '煮咖啡招呼客人' })
+    expect(linNow.destination).toMatchObject({ kind: 'activity', objectId: 'cafe-interior-counter' })
+  })
+
+  it('AI 排「回家煮晚餐」：先到廚房煮，煮好坐到餐桌吃', () => {
+    const plan = validatePlan({ day: 0, thought: '回家吃飯。', stops: [
+      { sceneId: 'home-river', activity: 'resting', action: '回家煮晚餐', minutes: 60 },
+      { sceneId: 'home-river', activity: 'resting', action: '看書休息', minutes: 30 },
+    ] }, lin, sceneIds, residentIds)!
+    expect(plan.stops[0].preferredActions[0]).toBe('準備晚餐')
+    expect(plan.stops[1].preferredActions).not.toContain('準備晚餐')
+  })
+
+  it('消防員排「煮大鍋飯」：到消防局的廚房煮，不是站到裝備架前', () => {
+    const yong = serviceDefinitions.find(({ id }) => id === 'yong')!
+    const plan = validatePlan({ day: 0, thought: '今天輪我煮飯。', stops: [
+      { sceneId: 'fire-station', activity: 'working', action: '保養消防裝備', minutes: 60 },
+      { sceneId: 'fire-station', activity: 'working', action: '煮大鍋飯', minutes: 60 },
+    ] }, yong, sceneIds, residentIds)!
+    const words = plan.stops[1].preferredActions
+    expect(words.indexOf('準備晚餐')).toBeGreaterThanOrEqual(0)
+    expect(words.indexOf('準備晚餐')).toBeLessThan(words.findIndex((word) => /裝備/.test(word)))
+    // 保養裝備還是先找裝備架。
+    const gear = plan.stops[0].preferredActions
+    expect(gear.findIndex((word) => /裝備/.test(word))).toBeLessThan(gear.indexOf('準備晚餐'))
   })
 
   it('a busy resident finishes what they are doing before starting the first stop', () => {

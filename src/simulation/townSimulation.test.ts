@@ -4,7 +4,7 @@ import { assets } from '../assets/manifest'
 import type { MapObject, MapProject, MapScene } from '../domain/mapProject'
 import { createTownProject } from '../domain/townProject'
 import { buildWalkGrid } from '../preview/navigation'
-import { createTownSimulation, residentDefinitions, tickTownSimulation, type TownSimulationState } from './index'
+import { createTownSimulation, residentDefinitions, tickTownSimulation, type ResidentState, type TownSimulationState } from './index'
 
 it('starts residents on spaced walkable positions instead of overlapping in a pile', () => {
   const project = createTownProject()
@@ -91,6 +91,27 @@ describe('autonomous town residents', () => {
       easel = mu.destination?.kind === 'activity' && mu.destination.objectId === 'home-hill-easel'
     }
     expect(easel).toBe(true)
+  })
+
+  it('在家煮好晚餐就坐到餐桌前吃，吃完再照原本的安排走', () => {
+    const project = createTownProject('dinner')
+    let state = createTownSimulation(project, { seed: 3, minutesPerSecond: 1, startTimeMinutes: 18 * 60 })
+    state = { ...state, residents: state.residents.map((resident) => resident.id !== 'lin' ? resident : {
+      ...resident, sceneId: 'home-river', position: { x: 12, y: 20 }, destination: null, path: [], activity: 'waiting', retryAtMinutes: state.timeMinutes, plan: null,
+      impulse: { sceneId: 'home-river', activity: 'resting', action: '準備晚餐', preferredActions: ['準備晚餐'], durationMinutes: 15, keepAction: true },
+    }) }
+    const seen: string[] = []
+    let eating: ResidentState | undefined
+    for (let minute = 0; minute < 60 && !eating; minute += 1) {
+      state = tickTownSimulation(state, project, 1)
+      const lin = state.residents.find(({ id }) => id === 'lin')!
+      if (lin.activity !== 'walking' && lin.activity !== 'waiting') seen.push(lin.currentAction)
+      if (lin.currentAction === '吃晚餐' && lin.activity !== 'walking') eating = lin
+    }
+    expect(seen).toContain('準備晚餐')
+    expect(eating?.destination).toMatchObject({ kind: 'activity', objectId: 'home-river-chair-front' })
+    for (let minute = 0; minute < 40; minute += 1) state = tickTownSimulation(state, project, 1)
+    expect(state.residents.find(({ id }) => id === 'lin')!.currentAction).not.toBe('吃晚餐')
   })
 
   it('存檔裡站在現在不能站的地方（例如吧台上）：走到最近能站的地方繼續過日子', () => {
