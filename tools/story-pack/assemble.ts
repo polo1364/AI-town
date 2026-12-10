@@ -2,7 +2,7 @@
  * 把 AI 抽出來的角色、地點、章節，對應到小鎮的槽位與場所，截到小鎮的欄位上限，組成劇本包。
  * 每一個被截短、被略過的東西都記成一則備註，寫進轉換報告，不靜默丟棄。
  */
-import { BEAT_WINDOW, DECIDE_WINDOW, minutesOf, packProblems, STORY_LIMITS, storyPackSchema, type StoryPack } from '../../src/story/storyPack'
+import { BEAT_WINDOW, DECIDE_WINDOW, minutesOf, packProblems, sameNotice, STORY_LIMITS, storyPackSchema, type StoryPack } from '../../src/story/storyPack'
 import type { CastReply, ChapterReply, PlaceReply } from './extract'
 
 export interface TownSlot { id: string; name: string; gender: 'male' | 'female'; fixed: boolean }
@@ -141,6 +141,11 @@ export function buildPack(input: BuildInput): { pack: StoryPack; notes: Note[]; 
       }
       const to = beat.kind === 'notice' ? undefined : slotOf(beat.who)
       if (beat.kind !== 'notice' && !to) { notes.push({ level: 'drop', text: `${what}的對象「${beat.who}」沒有角色，略過` }); continue }
+      // 這一章的公告早上就會貼；內容差不多的公告事件只會讓布告欄出現兩張一樣的。
+      if (beat.kind === 'notice' && [reply.notice, ...beats.filter(({ kind }) => kind === 'notice').map(({ text }) => text)].some((text) => sameNotice(beat.text, text))) {
+        notes.push({ level: 'drop', text: `${what}和這一章已有的公告重複，略過` })
+        continue
+      }
       beats.push({ at, kind: beat.kind, ...(to ? { to } : {}), text: clipNoted(beat.text, STORY_LIMITS.beat, what, notes) })
     }
     beats.sort((a, b) => minutesOf(a.at) - minutesOf(b.at))

@@ -24,6 +24,28 @@ export const minutesOf = (value: string) => Number(value.slice(0, 2)) * 60 + Num
 export const BEAT_WINDOW = { earliest: 7 * 60, latest: 21 * 60 } as const
 export const DECIDE_WINDOW = { earliest: 7 * 60 + 30, latest: 19 * 60 + 30 } as const
 
+/** 兩句話有多像（0 到 1）：去掉空白與標點後，比較相連兩個字的重疊程度。 */
+export function textSimilarity(left: string, right: string): number {
+  const pairs = (text: string) => {
+    const chars = [...text.replace(/[\s\p{P}\p{S}]/gu, '')]
+    const counts = new Map<string, number>()
+    for (let index = 0; index + 1 < chars.length; index += 1) {
+      const pair = chars[index] + chars[index + 1]
+      counts.set(pair, (counts.get(pair) ?? 0) + 1)
+    }
+    return { counts, total: Math.max(0, chars.length - 1) }
+  }
+  const a = pairs(left), b = pairs(right)
+  if (!a.total || !b.total) return left.trim() === right.trim() ? 1 : 0
+  let shared = 0
+  for (const [pair, count] of a.counts) shared += Math.min(count, b.counts.get(pair) ?? 0)
+  return (2 * shared) / (a.total + b.total)
+}
+
+/** 公告事件和這一章的公告（或同一章較早的公告事件）這麼像，就算重複，不再貼一次。 */
+export const SAME_NOTICE = 0.5
+export const sameNotice = (left: string, right: string) => textSimilarity(left, right) >= SAME_NOTICE
+
 const beatSchema = z.object({
   id: z.string().min(1).max(32),
   at: clock,

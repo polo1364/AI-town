@@ -16,7 +16,7 @@ import { serviceIncidents, type Incident } from './incidents'
 import { maybeBreakBike, rentableBikes, serviceRepairs, type RepairJob } from './repairs'
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, newsKnownBy, newsTextAt, type NewsItem } from './news'
 import { themedWeather, themeThoughtsFor, type TownTheme } from './themes'
-import type { StoryPack } from '../story/storyPack'
+import { sameNotice, type StoryPack } from '../story/storyPack'
 import { chapterFor, createStory, dueBeats, STORY_ORIGIN, storyCast, storyResidentIds, storyThemeFor, type StoryBeat, type TownStory } from '../story/storyMode'
 import { closeEpisode, noteEpisode, type EpisodeNotes, type EpisodeRecord } from './episodes'
 import { describeExperience, PATTERN_MEMORY, pickThought, THOUGHT_MEMORY, type Experience } from './thoughts'
@@ -382,7 +382,13 @@ function advanceStory(state: TownSimulationState, project: MapProject) {
  * 改主意只記下來，由畫面層請居民的 AI 想一想（見 storyCues）。
  */
 function playBeat(state: TownSimulationState, project: MapProject, beat: StoryBeat) {
-  if (beat.kind === 'notice') { Object.assign(state, queueMayorNotice(state, project, { text: beat.text }).state); return }
+  if (beat.kind === 'notice') {
+    // 舊的劇本包可能有和這一章公告差不多的公告事件：不再貼一張一樣的。
+    const chapter = chapterFor(state.story, dayOf(state.timeMinutes))
+    if (chapter && sameNotice(beat.text, chapter.notice)) return
+    Object.assign(state, queueMayorNotice(state, project, { text: beat.text }).state)
+    return
+  }
   if (beat.kind !== 'whisper') return
   const resident = state.residents.find(({ id }) => id === beat.to)
   if (!resident) return

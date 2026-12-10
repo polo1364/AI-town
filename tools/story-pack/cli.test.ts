@@ -21,6 +21,7 @@ const chapterReply = (number: number): ChapterReply => ({
   beats: [
     { time: '15:00', kind: 'whisper', who: '潘乙', text: '聽說藏書閣晚上有光' },
     { time: '9:00', kind: 'notice', who: '', text: '社團今天暫停' },
+    { time: '10:00', kind: 'notice', who: '', text: '今晚請勿靠近社辦！' },
     { time: '20:00', kind: 'decide', who: '梁甲', text: '太晚了，改主意不會被處理' },
   ],
 })
@@ -119,6 +120,7 @@ describe('story pack converter', () => {
     expect(report).toContain('來源資料夾執行前後沒有變動')
     expect(report).toMatch(/路人.*略過/)
     expect(report).toMatch(/20:00.*略過/)
+    expect(report).toMatch(/今晚請勿靠近社辦！.*重複.*略過/)
     expect(await snapshot(join(town.source, 'novels'))).toEqual(before)
   })
 

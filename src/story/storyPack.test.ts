@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { packProblems, storyPackSchema, type StoryPack } from './storyPack'
+import { packProblems, sameNotice, storyPackSchema, textSimilarity, type StoryPack } from './storyPack'
 
 const pack = (): StoryPack => ({
   version: 1, id: 'test-v1', title: '測試書', emoji: '📖',
@@ -18,6 +18,16 @@ const pack = (): StoryPack => ({
 })
 
 describe('story pack', () => {
+  it('tells near-duplicate notices apart from different ones', () => {
+    // 自己寫的句子：只差後半句的兩張公告算重複。
+    expect(sameNotice('社辦即日封閉，三名社員昏睡未醒，閒人勿入。', '社辦即日封閉，三名社員昏睡未醒，學生會徹查中。')).toBe(true)
+    expect(sameNotice('「今晚」請勿靠近社辦', '今晚請勿靠近社辦！')).toBe(true)
+    expect(sameNotice('社團今天暫停', '今晚請勿靠近社辦')).toBe(false)
+    expect(sameNotice('圖書館提早閉館', '圖書館延長開放到晚上')).toBe(false)
+    expect(textSimilarity('', '')).toBe(1)
+    expect(textSimilarity('甲', '乙')).toBe(0)
+  })
+
   it('accepts a well-formed pack that fits the town', () => {
     expect(storyPackSchema.safeParse(pack()).success).toBe(true)
     expect(packProblems(pack(), { slots: ['an', 'yu', 'lin'], places: ['library-interior'] })).toEqual([])

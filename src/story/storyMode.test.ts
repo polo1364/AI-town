@@ -91,6 +91,16 @@ describe('novel theater mode', () => {
     expect(posted(state)).toHaveLength(1)
   })
 
+  it('does not post a beat notice that repeats the chapter notice (older packs)', () => {
+    const pack = testPack()
+    pack.chapters[0].beats[0] = { id: 'c1-1', at: '09:00', kind: 'notice', text: '茶道社暫停活動喔' }
+    let state = createTownSimulation(project, { seed: 1, story: pack, startTimeMinutes: 8 * 60 + 50 })
+    state = advance(state, 20)
+    expect(state.story?.firedBeats).toContain('c1-1')
+    const posted = [...state.pendingNotices.map(({ input }) => input.text), ...state.board.map(({ text }) => text)].filter((text) => text.includes('茶道社'))
+    expect(posted).toHaveLength(1)
+  })
+
   it('catches up on the morning beats when the play starts late, and only decides during the day', () => {
     const state = createTownSimulation(project, { seed: 1, story: testPack(), startTimeMinutes: 12 * 60 })
     expect(dueBeats(state.story, state.timeMinutes).map(({ id }) => id)).toEqual(['c1-1', 'c1-2', 'c1-3'])
