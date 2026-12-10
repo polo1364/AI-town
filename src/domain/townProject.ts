@@ -320,15 +320,19 @@ function interior(sceneId: string, name: string): MapScene {
     add('seat-b', 'town-home-chair-back', '餐桌前的椅子', 21, 18, '用餐', { x: 22, y: 20 }, 'up')
     add('plant', 'town-room-plant', '角落盆栽', 7, 17)
   } else if (sceneId === 'bakery-interior') {
-    // 後面是烘焙區（石窯、揉麵台），前面一排甜點櫃和結帳櫃台，師傅站在櫃台後面；客人那邊有麵包架和一張小桌。
+    // 後面是烘焙區（石窯、揉麵台），前面一排甜點櫃和結帳櫃台，師傅站在櫃台後面；客人那邊有麵包架和一張雙人桌。
     add('oven', 'town-shop-bakery-oven', '石窯烤爐', 0, 4, '烤麵包和甜點', { x: 5, y: 8 }, 'left')
     add('dough', 'town-shop-dough-table', '揉麵台', 7, 6, '揉麵團、做甜點', { x: 9, y: 10 }, 'up')
     add('pastries', 'town-pastry-case', '甜點展示櫃', 8, 10, '挑選甜點', { x: 9, y: 16 }, 'up')
     add('counter', 'town-shop-bakery-counter', '麵包坊結帳櫃台', 12, 12, '招呼客人、包麵包', { x: 14, y: 11 }, 'down')
     add('bread', 'town-shop-bread-shelf', '麵包陳列架', 22, 6, '挑選麵包', { x: 24, y: 10 }, 'up')
     add('bread-b', 'town-shop-bread-shelf', '吐司與餐包架', 22, 15, '挑選吐司', { x: 24, y: 19 }, 'up')
-    add('table', 'town-home-side-table', '吃麵包的小圓桌', 2, 16)
-    add('seat', 'town-home-chair-back', '小圓桌前的椅子', 1, 18, '吃剛出爐的麵包', { x: 2, y: 20 }, 'up')
+    // 吃麵包的雙人桌：客人坐在前面兩張椅子（背對我們），桌上擺咖啡和麵包。
+    add('chair-1', 'town-cafe-chair', '桌子後面的椅子', 2, 14)
+    add('chair-2', 'town-cafe-chair', '桌子後面的椅子', 4, 14)
+    add('table', 'town-dining-table', '吃麵包的雙人桌', 1, 15)
+    add('seat', 'town-home-chair-back', '桌前的椅子', 1, 19, '吃剛出爐的麵包', { x: 2, y: 21 }, 'up')
+    add('seat-2', 'town-home-chair-back', '桌前的椅子', 4, 19, '吃剛出爐的麵包', { x: 5, y: 21 }, 'up')
   } else if (sceneId === 'post-office') {
     // 櫃台後面是分揀櫃和包裹架（郵差站在後面），前面是投信箱和候位長椅。
     add('sorting', 'town-shop-sorting-cabinet', '信件分揀櫃', 2, 6, '分揀今天的信件', { x: 4, y: 9 }, 'up')

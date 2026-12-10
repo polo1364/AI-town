@@ -1,14 +1,14 @@
 import Konva from 'konva'
 import { memo, useEffect, useMemo, useRef } from 'react'
 import { Circle, Group, Image as KonvaImage, Rect, Shape, Text } from 'react-konva'
-import { getTownSprite } from '../assets/manifest'
+import { getTownSprite, hasTownSprite } from '../assets/manifest'
 import { useAssetImage } from '../canvas/assetImage'
 import type { WalkGrid } from '../preview/navigation'
 import { activeSpeech } from '../simulation/interactions'
 import { aiDialogue } from './aiDialogue'
 import { liftBubble } from './bubbleLayout'
 import { residentColor, roleLabels } from './residentLabels'
-import { actionPoseFor, BED_COVER_FROM, POSE_CELL, POSE_CELL_SIZE, POSE_PIVOT, poseAtlasOf, poseSpotKey, SIT_BACK_CUT, type ActionPose, type PoseSpot } from './actionPoses'
+import { actionPoseFor, BED_COVER_FROM, POSE_CELL, POSE_CELL_SIZE, POSE_PIVOT, poseAtlasOf, poseSpotKey, SIT_BACK_CUT, TABLEWARE_SPRITES, tablewareFor, type ActionPose, type PoseSpot } from './actionPoses'
 import { UMBRELLA, type ResidentState } from '../simulation/townSimulation'
 import { rideSpeedOf, type RideKind } from '../simulation/vehicles'
 import { drawVehicleBeacons, RIDE_SPRITES, rideSize } from './vehicleSprites'
@@ -66,6 +66,10 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   const poseSource = poseAtlasOf(resident.id)
   const poseImage = useAssetImage(poseSource ?? getTownSprite(resident.spriteId))
   const bedImage = useAssetImage(getTownSprite('town-bed'))
+  // 坐在桌前吃飯、喝咖啡時桌上的碗盤（圖還沒畫好就不擺）。
+  const mealImage = useAssetImage(getTownSprite(TABLEWARE_SPRITES.meal))
+  const cafeImage = useAssetImage(getTownSprite(TABLEWARE_SPRITES.cafe))
+  const tablewareRef = useRef<Konva.Image>(null)
   const coverRef = useRef<Konva.Image>(null)
   const shadowRef = useRef<Konva.Circle>(null)
   const sleepRef = useRef<Konva.Text>(null)
@@ -180,10 +184,11 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
         ? actionPoseFor(currentResident, spots?.get(poseSpotKey(currentResident.position))) : null
       if (action) {
         // 坐著、釣魚是靜止畫面：姿勢沒變就不用每一幀重畫整個居民圖層。只有睡覺飄的 z 需要持續更新。
-        const poseKey = `${action.kind}:${action.x}:${action.y}:${action.mirror ? 1 : 0}:${currentClock.running ? 1 : 0}`
+        const ware = tablewareFor(action, currentResident.currentAction)?.kind ?? ''
+        const poseKey = `${action.kind}:${action.x}:${action.y}:${action.mirror ? 1 : 0}:${currentClock.running ? 1 : 0}:${ware}`
         if (group.getAttr('poseKey') === poseKey && !(action.kind === 'sleep' && currentClock.running)) return bubbleChanged
         group.setAttr('poseKey', poseKey)
-        paintAction(action, now, currentClock.running)
+        paintAction(action, now, currentClock.running, currentResident.currentAction)
         group.setAttrs({ residentId: currentResident.id, motionSceneId: pose.sceneId, motionPose: action.kind, motionWalking: false, motionPaused: !currentClock.running })
         return true
       }
@@ -320,7 +325,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       return true
     }
     /** 擺動作：人放到椅面、枕頭或釣魚點上，換成動作圖集的那一格。 */
-    function paintAction(action: ActionPose, now: number, running: boolean) {
+    function paintAction(action: ActionPose, now: number, running: boolean, doing: string) {
       const sprite = spriteRef.current
       if (!group || !sprite || !poseImage) return
       group.setAttr('posing', action.kind)
@@ -353,6 +358,17 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
         const drift = running ? (now / 900) % 1 : 0.5
         zzz.setAttrs({ x: width * 0.22, y: -height * (0.2 + drift * 0.12), opacity: 0.35 + 0.6 * Math.sin(drift * Math.PI), fontSize: Math.max(7, height * 0.17) })
       }
+      // 坐在桌前吃飯：碗盤擺在桌上這個人面前（畫在人的後面，頭擋住中間那一段）。
+      const dishes = tablewareRef.current
+      const ware = tablewareFor(action, doing)
+      const wareImage = ware && hasTownSprite(TABLEWARE_SPRITES[ware.kind]) ? (ware.kind === 'meal' ? mealImage : cafeImage) : undefined
+      dishes?.visible(Boolean(ware && wareImage))
+      if (dishes && ware && wareImage) {
+        const wareHeight = ware.width * wareImage.height / wareImage.width
+        dishes.image(wareImage)
+        dishes.size({ width: ware.width, height: wareHeight })
+        dishes.position({ x: ware.x - action.x - ware.width / 2, y: ware.y - action.y - wareHeight })
+      }
       // 釣魚的釣線和浮標畫在環境動畫層（AmbientLayer），從竿尖垂到真正的水面。
     }
     function placeSprite(sprite: Konva.Image, scaleX: number, x: number, y: number, shownHeight = height) {
@@ -367,6 +383,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       shadowRef.current?.visible(true)
       if (spriteRef.current) placeSprite(spriteRef.current, 1, -width / 2, -height)
       coverRef.current?.visible(false)
+      tablewareRef.current?.visible(false)
       sleepRef.current?.visible(false)
     }
     // 對話泡泡跟著居民移動；文字只在模擬時間進入或離開一句話的時段時才重排。
@@ -416,7 +433,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       bubble.destroy()
       if (bubbleRef.current === bubble) bubbleRef.current = bubbleTailRef.current = bubbleBoxRef.current = bubbleTextRef.current = null
     }
-  }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, bikeImage, rideImage, rideSource, rideDownImage, rideDownSource, rideUpImage, rideUpSource, policeCarImage, fireEngineImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift, scale])
+  }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, mealImage, cafeImage, bikeImage, rideImage, rideSource, rideDownImage, rideDownSource, rideUpImage, rideUpSource, policeCarImage, fireEngineImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift, scale])
 
   const hit = Math.max(width, 44 / scale)
   const color = residentColor(resident.id)
@@ -425,6 +442,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     {selected && <Circle radius={height * 0.28} scaleY={0.35} stroke="#fff1b8" strokeWidth={3} listening={false} />}
     <Rect x={-hit / 2} y={-Math.max(height, hit)} width={hit} height={Math.max(height, hit)} fill="#ffffff" opacity={0.001} />
     {boatImage && <KonvaImage ref={boatRef} visible={false} x={0} y={-height * 0.45} offsetX={width * 0.85} width={width * 1.7} height={width * 1.7 * boatImage.height / boatImage.width} image={boatImage} listening={false} name="resident-boat" />}
+    {(mealImage || cafeImage) && <KonvaImage ref={tablewareRef} image={(mealImage ?? cafeImage)!} visible={false} listening={false} name="resident-tableware" />}
     {image && <KonvaImage ref={spriteRef} x={-width / 2} y={-height} width={width} height={height} image={image} crop={initialCrop} listening={false} />}
     {/* 腳踏車畫在人前面：車架、龍頭擋住腿，看起來就是坐在車上踩。 */}
     {bikeImage && <KonvaImage ref={bikeRef} image={bikeImage} visible={false} listening={false} name="resident-bike" />}

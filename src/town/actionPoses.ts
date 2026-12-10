@@ -40,6 +40,8 @@ export interface PoseSpot {
   action: string
   facing: 'up' | 'down' | 'left' | 'right'
   bounds: { x: number; y: number; width: number; height: number }
+  /** 背對我們的椅子前面那張桌子（吃飯時碗盤擺在上面）。 */
+  table?: { assetId: string; bounds: { x: number; y: number; width: number; height: number } }
 }
 
 export interface ActionPose {
@@ -91,13 +93,45 @@ export function poseSpotKey(position: { x: number; y: number }) { return `${posi
 
 export function poseSpotsOf(objects: readonly MapObject[], boundsOf: (object: MapObject) => PoseSpot['bounds']) {
   const spots = new Map<string, PoseSpot>()
+  const tables = objects.filter(({ visible, assetId }) => visible && assetId in TABLE_TOP).map((object) => ({ assetId: object.assetId, bounds: boundsOf(object) }))
   for (const object of objects) {
     if (!object.interaction || !(object.assetId in SEATS || object.assetId in FISHING || object.assetId === 'town-bed')) continue
+    const bounds = boundsOf(object)
+    // 椅子前面（畫面上方）、左右有重疊、桌腳落在椅背範圍裡的那張桌子。
+    const table = object.assetId === 'town-home-chair-back' ? tables
+      .filter((candidate) => {
+        const bottom = candidate.bounds.y + candidate.bounds.height
+        return candidate.bounds.x < bounds.x + bounds.width && candidate.bounds.x + candidate.bounds.width > bounds.x
+          && bottom >= bounds.y - 4 && bottom <= bounds.y + bounds.height - 4
+      })
+      .sort((left, right) => (right.bounds.y + right.bounds.height) - (left.bounds.y + left.bounds.height))[0] : undefined
     spots.set(poseSpotKey(object.interaction.standAt), {
-      objectId: object.id, assetId: object.assetId, action: object.interaction.action, facing: object.interaction.facing, bounds: boundsOf(object),
+      objectId: object.id, assetId: object.assetId, action: object.interaction.action, facing: object.interaction.facing, bounds,
+      ...(table ? { table } : {}),
     })
   }
   return spots
+}
+
+/** 坐在桌前時桌上擺的東西：餐桌擺家常菜，咖啡館、麵包坊擺咖啡和點心。 */
+export type Tableware = 'meal' | 'cafe'
+export const TABLEWARE_SPRITES: Record<Tableware, string> = { meal: 'town-dishes-meal', cafe: 'town-dishes-cafe' }
+const TABLEWARE: Record<string, Tableware> = { '用餐': 'meal', '喝咖啡': 'cafe', '吃剛出爐的麵包': 'cafe' }
+/** 桌面在桌子圖裡的高度（從上往下的比例）：碗盤的底放在這裡。 */
+const TABLE_TOP: Record<string, number> = { 'town-dining-table': 0.32, 'town-home-side-table': 0.42 }
+/** 一組碗盤的寬度（場景像素）：中間空一段，被坐著的人的頭擋住也看得到兩邊的碗和盤子。 */
+export const TABLEWARE_WIDTH = 34
+
+/** 坐下來吃飯時，碗盤擺在桌上這個人面前（場景像素：x 是中間，y 是底）；不是在吃就沒有。 */
+export function tablewareFor(action: ActionPose, currentAction: string): { kind: Tableware; x: number; y: number; width: number } | null {
+  const table = action.spot.table
+  const kind = TABLEWARE[action.spot.action]
+  if (action.kind !== 'sitBack' || !table || !kind) return null
+  if (kind === 'meal' && !/吃|餐|飯|宵夜|點心/.test(currentAction)) return null
+  const width = Math.min(TABLEWARE_WIDTH, table.bounds.width - 4)
+  const seat = action.spot.bounds.x + action.spot.bounds.width / 2
+  const x = Math.min(Math.max(seat, table.bounds.x + 2 + width / 2), table.bounds.x + table.bounds.width - 2 - width / 2)
+  return { kind, x, y: table.bounds.y + table.bounds.height * (TABLE_TOP[table.assetId] ?? 0.32), width }
 }
 
 /** 這位居民現在在這個地點要擺什麼動作；不用擺（站著就好）回 null。 */
