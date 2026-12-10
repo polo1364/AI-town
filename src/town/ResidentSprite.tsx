@@ -431,16 +431,16 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     {/* 傘：傘面在頭上，傘柄握在手上（畫在人前面）。 */}
     <Shape ref={umbrellaRef} visible={false} listening={false} name="resident-umbrella" sceneFunc={(context) => {
       const ctx = context._context
-      const radius = width * 0.82
-      const top = -height * 1.02
-      const rim = top + radius * 0.5
+      // 傘緣在頭頂上方一點：臉露出來，傘面不會蓋住整顆頭。
+      const radius = width * 0.78
+      const rim = -height * 0.96
       ctx.save()
       // 傘柄。
       ctx.strokeStyle = '#5b4a33'
       ctx.lineWidth = Math.max(1, width * 0.06)
       ctx.lineCap = 'round'
       ctx.beginPath()
-      ctx.moveTo(0, top)
+      ctx.moveTo(0, rim - radius * 0.6)
       ctx.lineTo(0, -height * 0.5)
       ctx.arc(-width * 0.07, -height * 0.5, width * 0.07, 0, Math.PI)
       ctx.stroke()
