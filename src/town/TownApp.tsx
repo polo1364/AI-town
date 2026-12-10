@@ -19,6 +19,7 @@ import { endingDue } from '../simulation/endings'
 import { personalityFor, traitTags, uniquePersonalities } from '../simulation/personalities'
 import { AI_TAGS, aiOf, setAiChoices, setPersonaChoices, setStory, workOf } from './personas'
 import { canDecideAt, scriptGoalOf, storyCues, storyStyle } from '../story/storyMode'
+import { sleepTag } from '../simulation/nightHabits'
 import { storyPackSchema, type StoryPack } from '../story/storyPack'
 import { residentColor, roleLabels } from './residentLabels'
 import { DigestLine, TownToday } from './TownToday'
@@ -607,7 +608,7 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
           <span className={`resident-state-dot ${resident.activity}`} aria-hidden="true" />
         </button>)}</div>
         {selected && <div className="resident-story"><span>認識 {selected.name}{<em className="resident-ai-badge" data-ai={aiOf(selected.id)} title="這位居民的想法和說的話由這一家 AI 寫（有設定金鑰時）">{aiOf(selected.id) === 'claude' ? '[C] Claude' : '[D] DeepSeek'}</em>}</span>
-          {selectedPersonality && <p className="resident-personality"><b>{selectedPersonality.emoji} {selectedPersonality.name}</b>{selectedPersonality.summary}{traitTags(selectedPersonality.traits).map((tag) => <i key={tag}>{tag}</i>)}</p>}
+          {selectedPersonality && <p className="resident-personality"><b>{selectedPersonality.emoji} {selectedPersonality.name}</b>{selectedPersonality.summary}{[...traitTags(selectedPersonality.traits), ...(sleepTag(selectedPersonality.id) ? [`🌙 ${sleepTag(selectedPersonality.id)}`] : [])].map((tag) => <i key={tag}>{tag}</i>)}</p>}
           <p>{dailyLifeOf(selected.id)}</p><small>家在 {project.scenes.find(({ id }) => id === selected.homeSceneId)?.name ?? '小鎮'}{selected.arrivedAt !== undefined && ` · 第 ${Math.floor(selected.arrivedAt / 1440) + 1} 天從${newcomerOf(selected.id)?.origin ?? '外地'}搬來`}</small>
           <div className="resident-friends" aria-label={`${selected.name}的鄰里關係`}><b>最要好的鄰居</b>{simulation.residents.filter(({ id }) => id !== selected.id)
             .map((other) => ({ other, value: friendshipOf(simulation, selected.id, other.id) }))

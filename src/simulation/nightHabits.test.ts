@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+import { createTownProject } from '../domain/townProject'
+import { asleepAt, INSOMNIA, NIGHT_HABITS, nightHabitOf, nightOf, quietHours, sleeplessTonight, sleepTag } from './nightHabits'
+import { PERSONALITIES } from './personalities'
+import { createTownSimulation, tickTownSimulation, type TownSimulationState } from './townSimulation'
+
+const project = createTownProject('night-test')
+
+function advance(state: TownSimulationState, minutes: number) {
+  let next = state
+  for (let left = minutes; left > 0; left -= 5) next = tickTownSimulation(next, project, Math.min(5, left) / next.minutesPerSecond)
+  return next
+}
+const find = (state: TownSimulationState, id: string) => state.residents.find((resident) => resident.id === id)!
+const actionsOf = (personality: string) => NIGHT_HABITS[personality].stops.map(({ action }) => action)
+
+describe('night habits', () => {
+  it('works out who is asleep from each schedule, across midnight too', () => {
+    expect(asleepAt(20 * 60 + 59, null)).toBe(false)
+    expect(asleepAt(21 * 60, null)).toBe(true)
+    expect(asleepAt(1440 + 6 * 60 + 59, null)).toBe(true)
+    expect(asleepAt(1440 + 7 * 60, null)).toBe(false)
+    const owl = NIGHT_HABITS.nightowl
+    expect(asleepAt(23 * 60, owl)).toBe(false)
+    expect(asleepAt(1440 + 2 * 60, owl)).toBe(true)
+    expect(asleepAt(1440 + 9 * 60 + 59, owl)).toBe(true)
+    expect(asleepAt(1440 + 10 * 60, owl)).toBe(false)
+    const early = NIGHT_HABITS.early
+    expect(asleepAt(20 * 60 + 30, early)).toBe(true)
+    expect(asleepAt(1440 + 5 * 60 + 30, early)).toBe(false)
+    expect(quietHours(1440 + 5 * 60 + 30)).toBe(true)
+    expect(quietHours(12 * 60)).toBe(false)
+    // 21:00 到隔天 21:00 算同一晚。
+    expect(nightOf(21 * 60)).toBe(0)
+    expect(nightOf(1440 + 6 * 60)).toBe(0)
+    expect(nightOf(1440 + 21 * 60)).toBe(1)
+  })
+
+  it('only uses personalities that exist, and tags them on the personality card', () => {
+    const ids = new Set(PERSONALITIES.map(({ id }) => id))
+    for (const id of Object.keys(NIGHT_HABITS)) expect(ids.has(id), id).toBe(true)
+    expect(sleepTag('nightowl')).toBe('晚睡 02:00')
+    expect(sleepTag('early')).toBe('早起 05:30')
+    expect(sleepTag('sunny')).toBeNull()
+  })
+
+  it('lets ordinary people lose sleep now and then, the same way every time', () => {
+    let sleepless = 0
+    for (let night = 0; night < 200; night += 1) for (const id of ['lin', 'yu', 'chen', 'an', 'mu', 'xia', 'mayor', 'zheng', 'yong', 'lun']) if (sleeplessTonight(id, night)) sleepless += 1
+    expect(sleepless / 2000).toBeGreaterThan(0.03)
+    expect(sleepless / 2000).toBeLessThan(0.1)
+    expect(sleeplessTonight('lin', 5)).toBe(sleeplessTonight('lin', 5))
+    // 有自己作息的性格不看失眠。
+    expect(nightHabitOf('lin', 'nightowl', 0)).toBe(NIGHT_HABITS.nightowl)
+    const night = [...Array(200).keys()].find((index) => sleeplessTonight('lin', index))!
+    expect(nightHabitOf('lin', 'sunny', night * 1440 + 22 * 60)).toBe(INSOMNIA)
+  })
+
+  it('keeps a night owl up doing night things while the others sleep, then sleeps in', () => {
+    let state = createTownSimulation(project, { seed: 3, personalities: { lin: 'nightowl' }, startTimeMinutes: 20 * 60 + 30 })
+    state = advance(state, 2 * 60 + 30)
+    const lin = find(state, 'lin')
+    expect(lin.phase).toBe('day')
+    expect(actionsOf('nightowl').some((action) => lin.currentAction.includes(action))).toBe(true)
+    expect(state.journal.filter(({ text }) => text.startsWith('小霖還不想睡，'))).toHaveLength(1)
+    // 沒失眠的人都睡了。
+    const asleep = state.residents.filter(({ id }) => id !== 'lin' && !sleeplessTonight(id, 0))
+    expect(asleep.every(({ phase }) => phase === 'night')).toBe(true)
+    // 兩點睡，十點才起床；這一晚只記一筆。
+    state = advance(state, 4 * 60)
+    expect(find(state, 'lin').phase).toBe('night')
+    state = advance(state, 6 * 60)
+    expect(state.timeMinutes % 1440).toBe(9 * 60)
+    expect(find(state, 'lin').phase).toBe('night')
+    expect(find(state, 'yu').phase).toBe('day')
+    state = advance(state, 75)
+    expect(find(state, 'lin').phase).toBe('day')
+    expect(state.journal.filter(({ text }) => text.startsWith('小霖還不想睡，'))).toHaveLength(1)
+  })
+
+  it('sends a workaholic back to work at night and an early riser out before dawn', () => {
+    let state = createTownSimulation(project, { seed: 3, personalities: { lin: 'workaholic', chen: 'early' }, startTimeMinutes: 20 * 60 + 30 })
+    const seen = new Set<string>()
+    for (let step = 0; step < 30; step += 1) {
+      state = advance(state, 10)
+      const lin = find(state, 'lin')
+      if (lin.phase === 'day') seen.add(`${lin.sceneId}:${lin.currentAction}`)
+    }
+    expect(seen).toContain('cafe-interior:回去加班')
+    expect(find(state, 'chen').phase).toBe('night')
+    state = advance({ ...state, timeMinutes: 1440 + 5 * 60 + 20 }, 40)
+    const chen = find(state, 'chen')
+    expect(chen.phase).toBe('day')
+    expect(actionsOf('early').some((action) => chen.currentAction.includes(action) || chen.currentAction.includes('前往'))).toBe(true)
+    expect(state.journal.some(({ text }) => text.startsWith('阿辰天還沒亮就起床，'))).toBe(true)
+  })
+})

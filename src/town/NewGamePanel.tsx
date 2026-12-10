@@ -7,6 +7,7 @@ import { AI_NAMES, type AiProvider } from '../../server/aiPricing.ts'
 import { castNameIn, castRoleIn, duplicateNames, randomAis, randomCast, rerollCast, SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
 import { CUSTOM_THEME_ID, CUSTOM_THEME_LIMIT, cleanThemeText, THEME_GROUPS, THEME_PRESETS, themeGroupOf, themePreset } from '../simulation/themes'
 import { townFetch } from './townFetch'
+import { sleepTag } from '../simulation/nightHabits'
 import { roleLabels } from './residentLabels'
 import { StoryPicker } from './StoryPicker'
 import type { StoryPack } from '../story/storyPack'
@@ -116,7 +117,7 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
           </optgroup>)}
         </select>
         <p>{personality.summary}</p>
-        <span className="new-game-tags">{traitTags(personality.traits).map((tag) => <i key={tag}>{tag}</i>)}</span>
+        <span className="new-game-tags">{[...traitTags(personality.traits), ...(sleepTag(personality.id) ? [`🌙 ${sleepTag(personality.id)}`] : [])].map((tag) => <i key={tag}>{tag}</i>)}</span>
       </div>
       <button type="button" className="new-game-dice" aria-label={`隨機挑${label}的名字、職業和性格`} title="隨機換名字、職業和性格" onClick={() => randomOne(definition.id)}>🎲</button>
     </li>

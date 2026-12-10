@@ -19,6 +19,7 @@ import { themedWeather, themeThoughtsFor, type TownTheme } from './themes'
 import { sameNotice, type StoryPack } from '../story/storyPack'
 import { chapterFor, createStory, dueBeats, STORY_ORIGIN, storyCast, storyResidentIds, storyThemeFor, type StoryBeat, type TownStory } from '../story/storyMode'
 import { closeEpisode, noteEpisode, type EpisodeNotes, type EpisodeRecord } from './episodes'
+import { asleepAt, nightHabitOf, nightOf, quietHours, type NightHabit } from './nightHabits'
 import { describeExperience, PATTERN_MEMORY, pickThought, THOUGHT_MEMORY, type Experience } from './thoughts'
 import {
   cleanThought, dayOf, validatePlan, validateStop,
@@ -69,6 +70,8 @@ export interface ResidentState {
   speech: Speech | null
   /** 臨時起意插入的行程，完成後回到原本的作息。 */
   impulse: ImpulseStop | null
+  /** 晚上醒著（夜貓子、失眠）的事已經記進生活紀錄的那一晚（nightOf）。 */
+  nightNoted?: number
   socialCooldownUntil: number
   /** 居民自己排的今天計畫；沒有或不是今天的就照固定作息。 */
   plan: ResidentPlan | null
@@ -289,9 +292,27 @@ export function activePlan(resident: Pick<ResidentState, 'plan'>, now: number): 
   return plan && plan.day === dayOf(now) && plan.stops.length ? plan : null
 }
 
+/** 這個人今晚的作息（看性格與今晚會不會失眠）。 */
+const habitOf = (town: Pick<TownSimulationState, 'personalities'> | undefined, residentId: string, now: number) => nightHabitOf(residentId, town?.personalities?.[residentId], now)
+
+/** 大家都睡了，這個人還醒著（或天沒亮就起床）：照他的習慣輪流做晚上的事。 */
+function nightStopFor(resident: ResidentState, definition: ResidentDefinition, habit: NightHabit, outdoorId: string | undefined, town?: TownSimulationState): ImpulseStop {
+  const stop = habit.stops[resident.routineIndex % habit.stops.length]
+  const job = definition.routine.find(({ activity }) => activity === 'working')
+  if (stop.where === 'work' && job) return { sceneId: job.sceneId, activity: 'working', action: stop.action, preferredActions: [...job.preferredActions], durationMinutes: stop.minutes, keepAction: true }
+  // 下雨天不出門，在家裡做。
+  const sceneId = stop.where === 'outdoor' && outdoorId && !(town && isRainy(town.weather)) ? outdoorId : resident.homeSceneId
+  return { sceneId, activity: sceneId === resident.homeSceneId ? 'resting' : stop.activity, action: stop.action, preferredActions: [...stop.preferredActions], durationMinutes: stop.minutes, keepAction: true }
+}
+
+/** 這一站是不是晚上醒著做的事（不是臨時有事、不是在睡覺）。 */
+const upAtNight = (resident: ResidentState, now: number, habit: NightHabit | null): habit is NightHabit => Boolean(habit) && resident.phase === 'day' && !resident.impulse && quietHours(now)
+
 function routineFor(resident: ResidentState, definition: ResidentDefinition, now: number, town?: TownSimulationState, outdoorId?: string): ImpulseStop {
   if (resident.phase === 'night') return { sceneId: definition.homeSceneId, activity: 'resting', action: '回家睡覺', preferredActions: ['睡', '休息'], durationMinutes: 60 }
   if (resident.impulse) return resident.impulse
+  const habit = habitOf(town, resident.id, now)
+  if (upAtNight(resident, now, habit)) return nightStopFor(resident, definition, habit, outdoorId, town)
   const plan = activePlan(resident, now)
   if (plan) return plan.stops[plan.index % plan.stops.length]
   const stop = definition.routine[resident.routineIndex % definition.routine.length]
@@ -1128,7 +1149,9 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   }
   // 聊天中的居民停在原地；聊完由 finishInteractions 還原原本的活動。
   if (resident.interaction) return
-  const phase = nightAt(now) ? 'night' : 'day'
+  // 作息看性格：夜貓子晚睡晚起、早起的人早睡早起；平常人偶爾失眠。
+  const habit = habitOf(town, resident.id, now)
+  const phase = asleepAt(now, habit) ? 'night' : 'day'
   if (resident.phase !== phase) {
     resident.phase = phase
     resident.routineIndex = 0
@@ -1165,13 +1188,15 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   if (resident.activity !== 'walking' && resident.activity !== 'waiting') {
     if (now < resident.activityUntil) return
     const plan = activePlan(resident, now)
+    // 晚上醒著的人照自己的習慣輪流做事：不走白天的計畫，也不臨時起意去找已經睡了的人。
+    const lateNight = quietHours(now)
     if (resident.impulse) resident.impulse = null
-    else if (resident.phase === 'day' && plan) {
+    else if (resident.phase === 'day' && plan && !lateNight) {
       // 自己排的計畫裡已經決定了要去哪，不再擲骰子臨時起意。
       resident.plan = plan.started ? { ...plan, index: plan.index + 1 } : { ...plan, started: true }
     } else if (resident.phase === 'day') {
       resident.routineIndex = (resident.routineIndex + 1) % definition.routine.length
-      if (town.interactionsEnabled && !resident.nextUp) {
+      if (town.interactionsEnabled && !resident.nextUp && !lateNight) {
         const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')
         if (outdoor) resident.impulse = rollImpulse(town, resident, town.residents, new Set(project.scenes.map(({ id }) => id)), outdoor.id)
       }
@@ -1196,6 +1221,14 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     }
     resident.destination = route.destination
     resident.path = route.path
+    // 今晚第一次醒著做事：記一筆（例如「小霖還不想睡，熬夜追劇」）。
+    if (upAtNight(resident, now, habit) && resident.nightNoted !== nightOf(now)) {
+      resident.nightNoted = nightOf(now)
+      const saved = town.timeMinutes
+      town.timeMinutes = now
+      logJournal(town, [resident.id], `${resident.name}${habit.note}，${stop.action}`, 'impulse')
+      town.timeMinutes = saved
+    }
     // 在街上走遠路：看要不要騎腳踏車、開警車或消防車。
     if (scene.kind === 'outdoor') planTravel(town, resident, scene, grid)
     // 新的路線：之前等到一半的電梯、按到一半的門鈴都不算。
