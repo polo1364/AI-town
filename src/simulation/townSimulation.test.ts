@@ -77,6 +77,22 @@ describe('autonomous town residents', () => {
     for (const table of ['a', 'b']) expect(minutes.get(table) ?? 0, table).toBeGreaterThan(30)
   })
 
+  it('AI 把整句行程當成想做的事（「在小屋裡慢慢作畫」）：照句子裡的事去畫架，不是隨便坐扶手椅', () => {
+    const project = createTownProject('whole-sentence')
+    let state = createTownSimulation(project, { seed: 3, minutesPerSecond: 1 })
+    state = { ...state, residents: state.residents.map((resident) => resident.id !== 'mu' ? resident : {
+      ...resident, sceneId: 'home-hill', position: { x: 18, y: 22 }, destination: null, path: [], activity: 'waiting', retryAtMinutes: state.timeMinutes, plan: null,
+      impulse: { sceneId: 'home-hill', activity: 'working', action: '在小屋裡慢慢作畫', preferredActions: ['在小屋裡慢慢作畫', '休息'], durationMinutes: 60, keepAction: true },
+    }) }
+    let easel = false
+    for (let minute = 0; minute < 20 && !easel; minute += 1) {
+      state = tickTownSimulation(state, project, 1)
+      const mu = state.residents.find(({ id }) => id === 'mu')!
+      easel = mu.destination?.kind === 'activity' && mu.destination.objectId === 'home-hill-easel'
+    }
+    expect(easel).toBe(true)
+  })
+
   it('存檔裡站在現在不能站的地方（例如吧台上）：走到最近能站的地方繼續過日子', () => {
     const project = createTownProject('blocked-spot')
     const state = createTownSimulation(project, { seed: 7, minutesPerSecond: 1 })

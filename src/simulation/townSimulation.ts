@@ -1052,9 +1052,13 @@ function pointRoute(scene: MapScene, resident: ResidentState, standAt: HalfGridP
 function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineStop, others: readonly ResidentState[] = []): { destination: Destination; path: HalfGridPoint[] } | null {
   const grid = walkGrid(scene)
   const interactions = scene.objects.filter((object) => object.visible && object.interaction)
+  // AI 有時把整句（「在小屋裡慢慢作畫」）當成想做的事：互動名稱出現在那句話裡也算對上。
+  const fits = (word: string, action: string) => action.includes(word) || word.includes(action)
   const rank = (object: MapObject) => {
-    const match = stop.preferredActions.findIndex((word) => object.interaction!.action.includes(word))
-    return match < 0 ? stop.preferredActions.length : match
+    const action = object.interaction!.action
+    const match = stop.preferredActions.findIndex((word) => fits(word, action))
+    if (match >= 0) return match
+    return stop.action.includes(action) ? stop.preferredActions.length : stop.preferredActions.length + 1
   }
   const taken = (object: MapObject) => SINGLE_USE.has(object.assetId) && others.some((other) => other.id !== resident.id && other.sceneId === scene.id
     && ((other.destination?.kind === 'activity' && other.destination.objectId === object.id) || samePoint(other.position, object.interaction!.standAt)))
