@@ -1049,9 +1049,34 @@ function pointRoute(scene: MapScene, resident: ResidentState, standAt: HalfGridP
   return path ? { destination: { kind: 'activity', position: { ...standAt }, objectId: null, action, facing }, path: path.slice(1) } : null
 }
 
-function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineStop, others: readonly ResidentState[] = []): { destination: Destination; path: HalfGridPoint[] } | null {
+/**
+ * 櫃台後面、工作檯前這些店員做事的位置：客人不會走進去。
+ * 店裡客人那一側的（點咖啡的收銀台、郵局櫃台前）不算。
+ */
+export const STAFF_POSTS: ReadonlySet<string> = new Set([
+  'cafe-interior-counter', 'cafe-interior-beans',
+  'bakery-interior-oven', 'bakery-interior-dough', 'bakery-interior-counter',
+  'market-interior-register',
+  'library-interior-desk',
+  'florist-interior-workbench', 'florist-interior-pack-table',
+  'post-office-sorting', 'post-office-parcels',
+  'police-station-lockers', 'police-station-desk', 'police-station-work-seat', 'police-station-lost-found',
+  'fire-station-gear-a', 'fire-station-hoses', 'fire-station-kitchen',
+])
+const isStaffPost = (objectId: string) => STAFF_POSTS.has(objectId) || objectId.endsWith('lobby-counter')
+
+/**
+ * 這一站能不能用店員的位置：要是上班，而且是在自己工作的地方上班（事件裡被叫去幫忙、調查的也算）。
+ * AI 排的「去咖啡館烤可頌」不算：麵包師傅不會跑到咖啡館的吧台後面烤麵包。
+ */
+function staffAt(definition: ResidentDefinition, sceneId: string, stop: RoutineStop & { planned?: boolean }) {
+  if (stop.activity !== 'working') return false
+  return !stop.planned || definition.routine.some((own) => own.activity === 'working' && own.sceneId === sceneId)
+}
+
+function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineStop, others: readonly ResidentState[] = [], staff = stop.activity === 'working'): { destination: Destination; path: HalfGridPoint[] } | null {
   const grid = walkGrid(scene)
-  const interactions = scene.objects.filter((object) => object.visible && object.interaction)
+  const interactions = scene.objects.filter((object) => object.visible && object.interaction && (staff || !isStaffPost(object.id)))
   // AI 有時把整句（「在小屋裡慢慢作畫」）當成想做的事：互動名稱出現在那句話裡也算對上。
   const fits = (word: string, action: string) => action.includes(word) || word.includes(action)
   const rank = (object: MapObject) => {
@@ -1337,7 +1362,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   if (!resident.destination) {
     if (now < resident.retryAtMinutes) return
     const route = scene.id !== stop.sceneId ? nextPortal(project, resident, stop.sceneId)
-      : 'standAt' in stop && stop.standAt ? pointRoute(scene, resident, stop.standAt, stop.action, stop.facing ?? 'down') : activityRoute(scene, resident, stop, town.residents)
+      : 'standAt' in stop && stop.standAt ? pointRoute(scene, resident, stop.standAt, stop.action, stop.facing ?? 'down') : activityRoute(scene, resident, stop, town.residents, staffAt(definition, scene.id, stop))
     if (!route) {
       waitSafely(resident, now, '目前沒有可通行路線，稍後再試')
       return

@@ -8,6 +8,8 @@ const project = createTownProject('plan-test')
 const sceneIds = new Set(project.scenes.map(({ id }) => id))
 const residentIds = new Set(residentDefinitions.map(({ id }) => id))
 const lin = residentDefinitions.find(({ id }) => id === 'lin')!
+// 咖啡館吧台後面店員做事的地方。
+const BEHIND_THE_BAR = ['cafe-interior-counter', 'cafe-interior-beans']
 const find = (state: TownSimulationState, id: string) => state.residents.find((resident) => resident.id === id)!
 
 const libraryDay = (day = 0): PlanInput => ({
@@ -70,6 +72,42 @@ describe('resident self-made daily plans', () => {
     const linNow = find(working, 'lin')
     expect(linNow).toMatchObject({ sceneId: 'cafe-interior', currentAction: '煮咖啡招呼客人' })
     expect(linNow.destination).toMatchObject({ kind: 'activity', objectId: 'cafe-interior-counter' })
+  })
+
+  // 咖啡館客人的位子（兩張桌子和沙發）都已經有人坐了。
+  const cafeFull = (start: TownSimulationState, sitters: readonly string[]): TownSimulationState => {
+    const cafe = project.scenes.find(({ id }) => id === 'cafe-interior')!
+    const seats = ['cafe-interior-seat-1a', 'cafe-interior-seat-1b', 'cafe-interior-sofa']
+    return { ...start, residents: start.residents.map((resident) => {
+      const objectId = seats[sitters.indexOf(resident.id)]
+      if (!objectId) return resident
+      const { standAt, action, facing } = cafe.objects.find(({ id }) => id === objectId)!.interaction!
+      return { ...resident, sceneId: cafe.id, position: { ...standAt }, path: [], plan: null, activity: 'visiting' as const, activityUntil: start.timeMinutes + 600,
+        destination: { kind: 'activity' as const, position: { ...standAt }, objectId, action, facing },
+        impulse: { sceneId: cafe.id, activity: 'visiting' as const, action: '喝咖啡', preferredActions: ['喝咖啡'], durationMinutes: 600 } }
+    }) }
+  }
+
+  it('客人來喝咖啡、客人的位子都坐滿了：不會走進吧台後面店員的位置', () => {
+    const start = cafeFull(createTownSimulation(project, { interactions: false }), ['an', 'xia', 'mu'])
+    let state: TownSimulationState = { ...start, residents: start.residents.map((resident) => resident.id !== 'chen' ? resident : {
+      ...resident, sceneId: 'cafe-interior', position: { x: 16, y: 20 }, destination: null, path: [], plan: null, activity: 'waiting' as const, retryAtMinutes: start.timeMinutes,
+      impulse: { sceneId: 'cafe-interior', activity: 'visiting' as const, action: '喝咖啡找阿雨聊天', preferredActions: ['喝', '咖啡'], durationMinutes: 60, keepAction: true },
+    }) }
+    state = tickUntil(state, (current) => find(current, 'chen').destination?.kind === 'activity', 30)
+    const chen = find(state, 'chen')
+    expect(chen.destination?.kind).toBe('activity')
+    expect(BEHIND_THE_BAR).not.toContain(chen.destination?.kind === 'activity' ? chen.destination.objectId : null)
+  })
+
+  it('AI 排不在咖啡館上班的人去咖啡館「上班」（畫家去烤可頌）：客人的位子坐滿了也不會跑到吧台後面', () => {
+    const day: PlanInput = { day: 0, thought: '去咖啡館。', stops: [{ sceneId: 'cafe-interior', activity: 'working', action: '烤可頌和麵包', minutes: 120 }, { sceneId: 'library-interior', activity: 'visiting', action: '讀詩集', minutes: 40 }] }
+    const { state, plan } = applyResidentPlan(cafeFull(createTownSimulation(project, { interactions: false }), ['an', 'xia', 'chen']), project, 'mu', day)
+    expect(plan).not.toBeNull()
+    const there = tickUntil(state, (current) => find(current, 'mu').sceneId === 'cafe-interior' && find(current, 'mu').destination?.kind === 'activity')
+    const mu = find(there, 'mu')
+    expect(mu.destination?.kind).toBe('activity')
+    expect(BEHIND_THE_BAR).not.toContain(mu.destination?.kind === 'activity' ? mu.destination.objectId : null)
   })
 
   it('AI 排「回家煮晚餐」：先到廚房煮，煮好坐到餐桌吃', () => {
