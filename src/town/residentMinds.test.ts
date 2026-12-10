@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createTownProject } from '../domain/townProject'
 import type { DecisionInput, PlanInput } from '../simulation/plans'
-import { applyResidentDecision, applyResidentPlan, createTownSimulation, tellResident, tickTownSimulation, type TownSimulationState } from '../simulation/townSimulation'
+import { decideRequestSchema, planRequestSchema } from '../../server/townMind'
+import { applyResidentDecision, applyResidentPlan, createTownSimulation, moveInResident, tellResident, tickTownSimulation, type TownSimulationState } from '../simulation/townSimulation'
 import { ResidentMinds, type MindActions } from './residentMinds'
 
 const project = createTownProject('mind-test')
@@ -203,6 +204,27 @@ describe('resident minds', () => {
     // 剛想過，兩小時內不會再為同一件事想一次。
     town.minds.observe(town.simulation, project, town.actions)
     expect(town.calls.filter(({ path, body }) => path === '/api/mind/decide' && body.resident.id === 'lin')).toHaveLength(1)
+  })
+
+  it('keeps plan and decide requests within the server limits when the town is full', async () => {
+    const town = setup()
+    town.minds.load('town-full')
+    // 開局有警消修車，再搬來一位新居民：鎮上 11 人，每個人身邊都超過 8 位鄰居。
+    let state = createTownSimulation(project, { seed: 3, incidents: true, newcomers: true })
+    state = moveInResident(state, project, 'bo').state
+    expect(state.residents.length).toBeGreaterThan(9)
+    town.simulation = state
+    await town.minds.checkAvailability()
+    town.minds.observe(town.simulation, project, town.actions)
+    const plans = town.calls.filter(({ path }) => path === '/api/mind/plan')
+    expect(plans.length).toBeGreaterThan(0)
+    for (const { body } of plans) expect(planRequestSchema.safeParse(body).success).toBe(true)
+    await settle()
+    for (const resident of town.simulation.residents) town.minds.mindOf(resident.id)!.planDay = 1
+    town.minds.decideNow('xia', '剛剛聽說廣場有市集')
+    town.minds.observe(town.simulation, project, town.actions)
+    const decide = town.calls.find(({ path, body }) => path === '/api/mind/decide' && body.resident.id === 'xia')!
+    expect(decideRequestSchema.safeParse(decide.body).success).toBe(true)
   })
 
   it('thinks right away after hearing a whisper, and passes known news to the AI', async () => {

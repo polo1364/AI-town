@@ -405,7 +405,7 @@ export class ResidentMinds {
       ai: aiOf(residentId),
       resident: { id: residentId, name: resident.name, persona: personaOf(residentId) },
       places: this.places(project),
-      others: simulation.residents.filter(({ id }) => id !== residentId).map((other) => ({
+      others: simulation.residents.filter(({ id }) => id !== residentId).slice(0, 8).map((other) => ({
         id: other.id, name: other.name, persona: personaOf(other.id),
         now: clip(`在${this.sceneName(project, other.sceneId)}${other.currentAction}`, 40),
       })),
@@ -482,7 +482,7 @@ export class ResidentMinds {
       ai: aiOf(residentId),
       resident: { id: residentId, name: resident.name, persona: personaOf(residentId), work: workOf(residentId) },
       places,
-      others: simulation.residents.filter(({ id }) => id !== residentId).map(({ id, name }) => ({ id, name, persona: personaOf(id) })),
+      others: simulation.residents.filter(({ id }) => id !== residentId).slice(0, 8).map(({ id, name }) => ({ id, name, persona: personaOf(id) })),
       lifeDay, forToday,
       time: clock(simulation.timeMinutes),
       reflections: mind.reflections.slice(-5).map(({ text }) => clip(text, 80)),
