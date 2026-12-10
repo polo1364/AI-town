@@ -93,6 +93,31 @@ describe('autonomous town residents', () => {
     expect(easel).toBe(true)
   })
 
+  it('AI 把煮晚餐排了兩小時、八點多才開始煮：煮四十分鐘左右就好，坐下來吃，過了九點也吃完才去做晚上的事', () => {
+    const project = createTownProject('late-dinner')
+    let state = createTownSimulation(project, { seed: 3, minutesPerSecond: 1, startTimeMinutes: 20 * 60 + 10 })
+    state = { ...state, residents: state.residents.map((resident) => resident.id !== 'lin' ? resident : {
+      ...resident, sceneId: 'home-river', position: { x: 12, y: 20 }, destination: null, path: [], activity: 'waiting', retryAtMinutes: state.timeMinutes, plan: null,
+      impulse: { sceneId: 'home-river', activity: 'resting', action: '煮晚餐早點休息', preferredActions: ['準備晚餐'], durationMinutes: 120, keepAction: true },
+    }) }
+    let cookedUntil = 0
+    const afterNine: string[] = []
+    for (let minute = 0; minute < 90; minute += 1) {
+      state = tickTownSimulation(state, project, 1)
+      const lin = state.residents.find(({ id }) => id === 'lin')!
+      if (lin.destination?.kind === 'activity' && lin.destination.objectId === 'home-river-kitchen' && lin.activity !== 'walking') cookedUntil = state.timeMinutes
+      if (state.timeMinutes > 21 * 60 && lin.activity !== 'walking' && lin.activity !== 'waiting') {
+        afterNine.push(`${lin.currentAction}@${lin.destination?.kind === 'activity' ? lin.destination.objectId : ''}`)
+      }
+    }
+    // 沒有煮到兩小時：五十分鐘內就離開廚房。
+    expect(cookedUntil).toBeGreaterThan(0)
+    expect(cookedUntil).toBeLessThanOrEqual(20 * 60 + 10 + 50)
+    // 九點過後沒有直接去睡：先坐到餐桌前把晚餐吃完（二十分鐘以上），才去做晚上的事。
+    expect(afterNine[0]).toBe('吃晚餐@home-river-chair-front')
+    expect(afterNine.filter((seen) => seen === '吃晚餐@home-river-chair-front').length).toBeGreaterThanOrEqual(20)
+  })
+
   it('在家煮好晚餐就坐到餐桌前吃，吃完再照原本的安排走', () => {
     const project = createTownProject('dinner')
     let state = createTownSimulation(project, { seed: 3, minutesPerSecond: 1, startTimeMinutes: 18 * 60 })

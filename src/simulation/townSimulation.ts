@@ -1112,6 +1112,8 @@ const getReady = (action: string) => action.startsWith('準備') ? action : `準
 const COOKING = '準備晚餐'
 const EATING = '用餐'
 const MEAL_MINUTES = 25
+/** 煮一頓飯最多花的時間：AI 常把「煮晚餐」排成兩小時，煮到天黑都還沒吃到。 */
+const COOK_MINUTES = 40
 
 /** 廚房家具寫的是「準備晚餐」：照時間說成早餐、午餐、點心或晚餐。 */
 export function mealOf(action: string, now: number): string {
@@ -1186,7 +1188,9 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
     resident.activity = stop.activity
     resident.currentAction = mealOf(stop.planned || stop.keepAction ? stop.action : destination.action, now)
     resident.facing = destination.facing
-    resident.activityUntil = now + stayMinutes(town, resident.id, stop)
+    // 煮飯不會煮上兩小時：煮好就去坐下來吃（剩下的時間照原本的計畫走）。
+    const cooking = destination.kind === 'activity' && destination.action === COOKING
+    resident.activityUntil = now + (cooking ? Math.min(COOK_MINUTES, stayMinutes(town, resident.id, stop)) : stayMinutes(town, resident.id, stop))
     // 睡著的人每小時會原地「重新抵達」一次；夜裡不寫內心話，免得一整晚的夢話把日誌洗掉。
     if (resident.id !== MAYOR_ID && resident.phase === 'day') personalThought(town, resident, project, now)
   }
@@ -1241,7 +1245,10 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   if (resident.interaction) return
   // 作息看性格：夜貓子晚睡晚起、早起的人早睡早起；平常人偶爾失眠。
   const habit = habitOf(town, resident.id, now)
-  const phase = asleepAt(now, habit) ? 'night' : 'day'
+  // 正在煮飯、或煮好正要（正在）吃：吃完才去睡、才放下手邊的事，不會飯煮好了一口都沒吃。
+  const meal = (resident.destination?.kind === 'activity' && resident.destination.action === COOKING)
+    || Boolean(resident.impulse?.preferredActions[0] === EATING && resident.impulse.keepAction)
+  const phase = asleepAt(now, habit) && !(meal && resident.phase === 'day') ? 'night' : 'day'
   if (resident.phase !== phase) {
     resident.phase = phase
     resident.routineIndex = 0
@@ -1259,7 +1266,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   const late = resident.phase === 'day' && quietHours(now)
   if (late !== Boolean(resident.lateNight)) {
     resident.lateNight = late || undefined
-    const duty = resident.impulse && (resident.impulse.incidentId !== undefined || resident.impulse.repair)
+    const duty = meal || (resident.impulse && (resident.impulse.incidentId !== undefined || resident.impulse.repair))
     if (resident.phase === 'day' && !duty) {
       resident.routineIndex = 0
       resident.impulse = null
@@ -1310,7 +1317,8 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
         if (outdoor) resident.impulse = rollImpulse(town, resident, town.residents, new Set(project.scenes.map(({ id }) => id)), outdoor.id)
       }
     }
-    const table = cooked && !resident.nextUp && resident.phase === 'day' && !lateNight
+    // 煮好了一定吃，晚上九點以後才煮好也一樣（吃完再去做晚上的事）。
+    const table = cooked && !resident.nextUp && resident.phase === 'day'
       && scene.objects.some(({ visible, interaction }) => visible && interaction?.action === EATING)
     if (table) resident.impulse = {
       sceneId: scene.id, activity: finished === 'working' ? 'working' : scene.id === resident.homeSceneId ? 'resting' : 'visiting',
