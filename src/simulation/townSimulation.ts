@@ -75,6 +75,8 @@ export interface ResidentState {
   nightNoted?: number
   /** 大家睡了還醒著（21:00–07:00 之間醒著）。換成晚上的作息時用。 */
   lateNight?: boolean
+  /** 上一次坐下來吃東西（吃飯、吃早點、吃麵包）的時間：到了午餐、晚餐時間還沒吃就會去吃。 */
+  ateAt?: number
   socialCooldownUntil: number
   /** 居民自己排的今天計畫；沒有或不是今天的就照固定作息。 */
   plan: ResidentPlan | null
@@ -1142,9 +1144,54 @@ const COOK_MINUTES = 40
 
 /** 廚房家具寫的是「準備晚餐」：照時間說成早餐、午餐、點心或晚餐。 */
 export function mealOf(action: string, now: number): string {
-  if (!action.includes('晚餐')) return action
+  // 「早午餐」本來就是半上午吃的，不改。
+  const meal = /早午餐/.test(action) ? null : /早餐|午餐|晚餐/.exec(action)
+  if (!meal) return action
   const hour = Math.floor((((now % 1440) + 1440) % 1440) / 60)
-  return action.replace('晚餐', hour < 10 ? '早餐' : hour < 14 ? '午餐' : hour < 17 ? '點心' : '晚餐')
+  return action.replace(meal[0], hour < 10 ? '早餐' : hour < 15 ? '午餐' : hour < 17 ? '點心' : '晚餐')
+}
+
+/** 出去吃飯（hungryStop 排的）：要有位子坐下來吃；走到了位子被坐走了就買外帶。 */
+const EAT_OUT = /^(在咖啡館吃|吃麵包當)(早餐|午餐|點心|晚餐)$/
+const EAT_OUT_SEATS = new Set(['喝咖啡', '吃剛出爐的麵包'])
+/** 算是吃了一餐的事（喝咖啡不算）。 */
+const ATE = /吃|餐|飯|早點|宵夜|便當/
+/** 午餐、晚餐時間（分鐘）：這段時間還沒吃，手上的事做完就去吃。 */
+const MEALTIMES = [{ from: 11 * 60 + 30, until: 13 * 60 + 30, meal: '午餐' }, { from: 17 * 60 + 30, until: 20 * 60 + 30, meal: '晚餐' }] as const
+
+/**
+ * 到了吃飯時間還沒吃（從那一餐前一個半小時算起都沒吃過東西）、接下來的行程也沒排吃飯：去吃。
+ * 午餐在外面吃（咖啡館、麵包坊，常碰到鎮上的人）；晚餐家裡有廚房就回家煮（煮好坐下來吃）。
+ */
+function hungryStop(resident: ResidentState, project: MapProject, now: number, next: ImpulseStop | null, others: readonly ResidentState[] = []): ImpulseStop | null {
+  const clock = ((now % 1440) + 1440) % 1440
+  const time = MEALTIMES.find(({ from, until }) => clock >= from && clock < until)
+  if (!time) return null
+  const dayStart = now - clock
+  if (resident.ateAt !== undefined && resident.ateAt >= dayStart + time.from - 90) return null
+  if (next && ATE.test(next.action)) return null
+  const home = project.scenes.find(({ id }) => id === resident.homeSceneId)
+  const kitchen = home?.objects.some(({ visible, interaction }) => visible && interaction?.action === COOKING)
+  const day = Math.floor(now / 1440)
+  const salt = [...resident.id].reduce((sum, char) => sum + char.charCodeAt(0), day)
+  const cook: ImpulseStop = {
+    sceneId: resident.homeSceneId, activity: 'resting', action: `回家煮${time.meal}`, preferredActions: [COOKING], durationMinutes: COOK_MINUTES, keepAction: true,
+  }
+  if (kitchen && time.meal === '晚餐') return cook
+  // 去外面吃要有位子坐：咖啡館、麵包坊的座位都有人（或有人正要去坐）就回家煮，不會站在麵包架前吃午餐。
+  const seats = (sceneId: string, action: string) => {
+    const scene = project.scenes.find(({ id }) => id === sceneId)
+    const chairs = scene?.objects.filter(({ visible, interaction }) => visible && interaction?.action === action) ?? []
+    return chairs.filter((chair) => !others.some((other) => other.id !== resident.id && other.sceneId === sceneId
+      && ((other.destination?.kind === 'activity' && other.destination.objectId === chair.id) || samePoint(other.position, chair.interaction!.standAt)))).length
+  }
+  const free = { 'cafe-interior': seats('cafe-interior', '喝咖啡'), 'bakery-interior': seats('bakery-interior', '吃剛出爐的麵包') }
+  const first = salt % 2 === 0 ? 'cafe-interior' : 'bakery-interior'
+  const place = free[first] > 0 ? first : first === 'cafe-interior' ? 'bakery-interior' : 'cafe-interior'
+  if (free[place] <= 0) return kitchen ? cook : null
+  return place === 'cafe-interior'
+    ? { sceneId: place, activity: 'visiting', action: `在咖啡館吃${time.meal}`, preferredActions: ['喝咖啡'], durationMinutes: 35, keepAction: true }
+    : { sceneId: place, activity: 'visiting', action: `吃麵包當${time.meal}`, preferredActions: ['吃剛出爐的麵包', '挑選麵包'], durationMinutes: 35, keepAction: true }
 }
 
 /** 下雨天在外面：撐傘（騎腳踏車的穿雨衣，坐在警車、消防車裡的不用）。 */
@@ -1211,11 +1258,17 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
     resident.retryAtMinutes = now
   } else {
     resident.activity = stop.activity
-    resident.currentAction = mealOf(stop.planned || stop.keepAction ? stop.action : destination.action, now)
+    // 特地來吃飯的（「去咖啡館享用晚餐」）顯示吃飯，不是座位上通用的「喝咖啡」。
+    resident.currentAction = mealOf(stop.planned || stop.keepAction || ATE.test(stop.action) ? stop.action : destination.action, now)
+    // 走到了才發現位子都被坐走：買個外帶就走，不會站在麵包架前吃一頓飯。
+    const eatOut = EAT_OUT.exec(resident.currentAction)
+    const takeaway = Boolean(eatOut && !EAT_OUT_SEATS.has(destination.action))
+    if (eatOut && takeaway) resident.currentAction = `買外帶當${eatOut[2]}`
+    if (ATE.test(resident.currentAction) || takeaway) resident.ateAt = now
     resident.facing = destination.facing
-    // 煮飯不會煮上兩小時：煮好就去坐下來吃（剩下的時間照原本的計畫走）。
+    // 煮飯不會煮上兩小時：煮好就去坐下來吃（剩下的時間照原本的計畫走）。買外帶的待一下就走。
     const cooking = destination.kind === 'activity' && destination.action === COOKING
-    resident.activityUntil = now + (cooking ? Math.min(COOK_MINUTES, stayMinutes(town, resident.id, stop)) : stayMinutes(town, resident.id, stop))
+    resident.activityUntil = now + (takeaway ? 10 : cooking ? Math.min(COOK_MINUTES, stayMinutes(town, resident.id, stop)) : stayMinutes(town, resident.id, stop))
     // 睡著的人每小時會原地「重新抵達」一次；夜裡不寫內心話，免得一整晚的夢話把日誌洗掉。
     if (resident.id !== MAYOR_ID && resident.phase === 'day') personalThought(town, resident, project, now)
   }
@@ -1244,7 +1297,8 @@ function atHomeDoor(resident: ResidentState, target: MapScene, now: number, town
   if (now < resident.doorAt) return 'wait'
   resident.doorAt = undefined
   if (own || responder || sneaking) return 'enter'
-  const answers = host && host.sceneId === target.id && host.phase === 'day' && !host.interaction
+  // 屋主正要出門（下一站不在家）就不會來應門，免得客人一進門屋主就走了。
+  const answers = host && host.sceneId === target.id && host.phase === 'day' && !host.interaction && host.targetSceneId === target.id
   if (!answers) {
     resident.currentAction = `${bell ? '按了門鈴' : '敲了門'}，${hostName}不在家`
     resident.speech = { text: '好像沒人在家……', from: now, until: now + 3 }
@@ -1252,6 +1306,8 @@ function atHomeDoor(resident: ResidentState, target: MapScene, now: number, town
     return 'turned-away'
   }
   host.speech = { text: `來了～是${resident.name}啊，請進！`, from: now, until: now + 3 }
+  // 請客人進門了：至少陪客人坐一會兒再出門。
+  if (host.activity !== 'walking' && host.activity !== 'waiting') host.activityUntil = Math.max(host.activityUntil, now + 30)
   resident.currentAction = `${hostName}開門讓${resident.name}進來`
   logJournal(town, [resident.id, host.id], `${resident.name}${bell ? '按了' : '敲了'}${hostName}家的${bell ? '門鈴' : '門'}，${hostName}開門讓${resident.name}進來`, 'event')
   return 'enter'
@@ -1342,15 +1398,28 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
         if (outdoor) resident.impulse = rollImpulse(town, resident, town.residents, new Set(project.scenes.map(({ id }) => id)), outdoor.id)
       }
     }
+    // 到了吃飯時間還沒吃：先去吃（家裡煮、或去咖啡館麵包坊），吃完再照原本的安排走。
+    // 剛臨時起意要去做的事（例如為主題跑腿）不取消，吃完再去。事件、修車這種要緊的事先做。
+    const urgent = resident.impulse && (resident.impulse.incidentId !== undefined || resident.impulse.repair || resident.impulse.friendId)
+    let ateFirst = false
+    if (resident.phase === 'day' && !lateNight && !resident.nextUp && !urgent && !cooked) {
+      const current = activePlan(resident, now)
+      const hungry = hungryStop(resident, project, now, resident.impulse ?? (current ? current.stops[current.index % current.stops.length] ?? null : null), town.residents)
+      if (hungry) {
+        if (resident.impulse) resident.nextUp = { ...resident.impulse, planned: true }
+        resident.impulse = hungry
+        ateFirst = true
+      }
+    }
     // 煮好了一定吃，晚上九點以後才煮好也一樣（吃完再去做晚上的事）。
-    const table = cooked && !resident.nextUp && resident.phase === 'day'
+    const table = cooked && resident.phase === 'day'
       && scene.objects.some(({ visible, interaction }) => visible && interaction?.action === EATING)
     if (table) resident.impulse = {
       sceneId: scene.id, activity: finished === 'working' ? 'working' : scene.id === resident.homeSceneId ? 'resting' : 'visiting',
       action: mealOf('吃晚餐', now), preferredActions: [EATING], durationMinutes: MEAL_MINUTES, keepAction: true,
     }
-    // 剛剛決定好的事排在下一站。
-    if (resident.nextUp && resident.phase === 'day') {
+    // 剛剛決定好的事排在下一站（剛煮好飯的先吃，吃完再去）。
+    if (resident.nextUp && resident.phase === 'day' && !table && !ateFirst) {
       resident.impulse = resident.nextUp
       resident.nextUp = null
     }

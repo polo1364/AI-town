@@ -93,6 +93,27 @@ describe('autonomous town residents', () => {
     expect(easel).toBe(true)
   })
 
+  it('到了午餐、晚餐時間還沒吃的人會去吃：回家煮或去咖啡館、麵包坊，不會整天沒吃飯', () => {
+    for (const seed of [1, 3]) {
+      const project = createTownProject('meals')
+      let state = createTownSimulation(project, { seed, minutesPerSecond: 1, startTimeMinutes: 7 * 60 })
+      const lunch = new Set<string>()
+      const dinner = new Set<string>()
+      for (let minute = 0; minute < 14 * 60; minute += 1) {
+        state = tickTownSimulation(state, project, 1)
+        const clock = state.timeMinutes % 1440
+        for (const resident of state.residents) {
+          if (resident.activity === 'walking' || resident.activity === 'waiting' || !/吃|餐|飯/.test(resident.currentAction)) continue
+          if (clock >= 11 * 60 + 30 && clock < 15 * 60) lunch.add(resident.id)
+          if (clock >= 17 * 60 + 30 && clock < 21 * 60) dinner.add(resident.id)
+        }
+      }
+      // 吃飯以外臨時被事件叫走的人可能少吃一餐，其他人都吃了。
+      expect(lunch.size, `seed ${seed} 午餐`).toBeGreaterThanOrEqual(state.residents.length - 1)
+      expect(dinner.size, `seed ${seed} 晚餐`).toBeGreaterThanOrEqual(state.residents.length - 1)
+    }
+  }, 60000)
+
   it('AI 把煮晚餐排了兩小時、八點多才開始煮：煮四十分鐘左右就好，坐下來吃，過了九點也吃完才去做晚上的事', () => {
     const project = createTownProject('late-dinner')
     let state = createTownSimulation(project, { seed: 3, minutesPerSecond: 1, startTimeMinutes: 20 * 60 + 10 })
@@ -328,7 +349,8 @@ describe('autonomous town residents', () => {
     let state = createTownSimulation(project)
     const visited = new Map(residentDefinitions.map(({ id }) => [id, new Set<string>()]))
     const actions = new Map(residentDefinitions.map(({ id }) => [id, new Set<string>()]))
-    for (let index = 0; index < 180; index += 1) {
+    // 08:00 到 15:00（中間會花半小時到一小時吃午餐）。
+    for (let index = 0; index < 210; index += 1) {
       state = tickTownSimulation(state, project, 1)
       state.residents.forEach((resident) => {
         visited.get(resident.id)!.add(resident.sceneId)

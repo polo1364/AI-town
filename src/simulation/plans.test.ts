@@ -100,6 +100,19 @@ describe('resident self-made daily plans', () => {
     expect(BEHIND_THE_BAR).not.toContain(chen.destination?.kind === 'activity' ? chen.destination.objectId : null)
   })
 
+  it('出去吃午餐、走到咖啡館位子都被坐走了：買外帶就走，不會站在甜點櫃前吃一頓飯', () => {
+    const start = cafeFull(createTownSimulation(project, { interactions: false, startTimeMinutes: 12 * 60 }), ['an', 'xia', 'mu'])
+    let state: TownSimulationState = { ...start, residents: start.residents.map((resident) => resident.id !== 'chen' ? resident : {
+      ...resident, sceneId: 'cafe-interior', position: { x: 16, y: 20 }, destination: null, path: [], plan: null, activity: 'waiting' as const, retryAtMinutes: start.timeMinutes,
+      impulse: { sceneId: 'cafe-interior', activity: 'visiting' as const, action: '在咖啡館吃午餐', preferredActions: ['喝咖啡'], durationMinutes: 35, keepAction: true },
+    }) }
+    state = tickUntil(state, (current) => find(current, 'chen').activity === 'visiting', 30)
+    const chen = find(state, 'chen')
+    expect(chen.currentAction).toBe('買外帶當午餐')
+    expect(chen.activityUntil - state.timeMinutes).toBeLessThanOrEqual(10)
+    expect(chen.ateAt).toBeDefined()
+  })
+
   it('AI 排不在咖啡館上班的人去咖啡館「上班」（畫家去烤可頌）：客人的位子坐滿了也不會跑到吧台後面', () => {
     const day: PlanInput = { day: 0, thought: '去咖啡館。', stops: [{ sceneId: 'cafe-interior', activity: 'working', action: '烤可頌和麵包', minutes: 120 }, { sceneId: 'library-interior', activity: 'visiting', action: '讀詩集', minutes: 40 }] }
     const { state, plan } = applyResidentPlan(cafeFull(createTownSimulation(project, { interactions: false }), ['an', 'xia', 'chen']), project, 'mu', day)

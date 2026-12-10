@@ -47,6 +47,11 @@ describe('weather sense', () => {
     expect(mealOf('準備晚餐', at(15))).toBe('準備點心')
     expect(mealOf('準備晚餐', at(19))).toBe('準備晚餐')
     expect(mealOf('看書', at(19))).toBe('看書')
+    // AI 寫的餐名跟時間對不上（下午一點半「吃早餐」）：照時間改；「早午餐」不改。
+    expect(mealOf('吃早餐', at(13))).toBe('吃午餐')
+    expect(mealOf('回家吃午餐', at(19))).toBe('回家吃晚餐')
+    expect(mealOf('回家煮午餐', at(14))).toBe('回家煮午餐')
+    expect(mealOf('吃早午餐喝杯咖啡', at(11))).toBe('吃早午餐喝杯咖啡')
   })
 
   it('opens an umbrella outside in the rain, and only there', () => {
