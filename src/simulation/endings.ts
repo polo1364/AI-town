@@ -160,6 +160,11 @@ export interface ThemeOutcome { emoji: string; title: string; text: string }
  * 沒有主題就回傳 null。
  */
 export function themeOutcome(state: TownSimulationState, metrics: TownMetrics, nameOf: (id: string) => string = (id) => id): ThemeOutcome | null {
+  // 小說劇場：不評分，告訴大家這齣戲演完了（劇中名字不能被換掉，所以不走 renameText）。
+  if (state.story) {
+    const { pack } = state.story
+    return { emoji: pack.emoji, title: `《${pack.title}》全劇終`, text: `${pack.cast.map(({ name }) => name).join('、')}這 ${pack.chapters.length} 天演完了第 ${pack.source.volume} 集的 ${pack.chapters.length} 章，一路上聊了 ${metrics.chats} 次。和原著比起來演得像不像，就交給你來評斷了。` }
+  }
   const outcome = rawThemeOutcome(state, metrics, nameOf)
   // 結局裡寫死的「阿正」「阿辰」換成這場遊戲做那個職業的人。
   return outcome && { ...outcome, title: renameText(outcome.title), text: renameText(outcome.text) }

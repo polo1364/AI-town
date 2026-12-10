@@ -16,6 +16,8 @@ import { serviceIncidents, type Incident } from './incidents'
 import { maybeBreakBike, rentableBikes, serviceRepairs, type RepairJob } from './repairs'
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, newsKnownBy, newsTextAt, type NewsItem } from './news'
 import { themedWeather, themeThoughtsFor, type TownTheme } from './themes'
+import type { StoryPack } from '../story/storyPack'
+import { chapterFor, createStory, storyCast, storyResidentIds, storyThemeFor, type TownStory } from '../story/storyMode'
 import { closeEpisode, noteEpisode, type EpisodeNotes, type EpisodeRecord } from './episodes'
 import { describeExperience, PATTERN_MEMORY, pickThought, THOUGHT_MEMORY, type Experience } from './thoughts'
 import {
@@ -140,6 +142,8 @@ export interface TownSimulationState {
   theme?: TownTheme
   /** 開新遊戲時改的名字和職業（讀檔時要先套回去）。 */
   cast?: Cast
+  /** 小說劇場：照劇本包一天演一章（沒選就沒有）。 */
+  story?: TownStory
   /** 警車、消防車停在哪、誰在開。舊存檔沒有，第一次用到時才建立。 */
   vehicles?: Vehicle[]
   /** 每個租借站現在有幾台腳踏車。 */
@@ -218,6 +222,11 @@ export interface SimulationOptions {
   cast?: Cast
   /** 開啟後警察阿正、消防員阿勇一開始就住在局裡，小鎮偶爾發生失竊、火警、有人受傷等事件（小鎮畫面會開啟；測試預設關閉）。 */
   incidents?: boolean
+  /**
+   * 小說劇場的劇本包：一天演一章。會取代 theme 與 gameDays；角色名字套到 cast 上；
+   * 劇本用到的新居民開局就住在鎮上，也不再有隨機搬來的人。
+   */
+  story?: StoryPack
 }
 
 /** 每天幾點看有沒有人搬來（一天中的分鐘數）。 */
@@ -294,13 +303,19 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
     ? options.startTimeMinutes! : 480
   const minutesPerSecond = Number.isFinite(options.minutesPerSecond) && options.minutesPerSecond! > 0
     ? options.minutesPerSecond! : 2
+  const pack = options.story
+  const firstChapter = pack?.chapters[0]
+  const theme = pack && firstChapter ? storyThemeFor(pack, firstChapter) : options.theme
   // 名字和職業：每場遊戲重新設定，之後的作息、搬來的新居民都照這個。
-  const cast = cleanCast(options.cast)
+  const cast = cleanCast(pack ? storyCast(pack, options.cast) : options.cast)
   setCast(cast)
+  // 劇本裡有戲的新居民：開局就已經住在鎮上，大家也都認識。
+  const storyNewcomers = pack ? newcomerDefinitions.filter(({ id }) => storyResidentIds(pack).includes(id)).map(({ id }) => newcomerOf(id)!) : []
+  const starting: ResidentDefinition[] = [...residentDefinitions, ...storyNewcomers]
   const outdoor = project.scenes.find((scene) => scene.kind === 'outdoor') ?? project.scenes[0]
   const candidates = outdoor ? nearbyPoints(walkGrid(outdoor), outdoor.spawnPoints[0]?.position ?? { x: 0, y: 0 }) : []
   const startingPositions: HalfGridPoint[] = []
-  for (let index = 0; index < residentDefinitions.length; index += 1) {
+  for (let index = 0; index < starting.length; index += 1) {
     const spaced = candidates.find((point) => startingPositions.every((other) => Math.abs(point.x - other.x) + Math.abs(point.y - other.y) >= 4))
     startingPositions.push(spaced ?? candidates[index] ?? candidates[0] ?? { x: 0, y: 0 })
   }
@@ -308,27 +323,48 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
   const state: TownSimulationState = {
     timeMinutes, minutesPerSecond, remainderMinutes: 0,
     interactionsEnabled: options.interactions ?? true,
-    rngState: seed, friendships: initialFriendships(residentDefinitions), pairCooldowns: {}, journal: [], journalSeq: 0,
+    rngState: seed, friendships: initialFriendships(starting), pairCooldowns: {}, journal: [], journalSeq: 0,
     residents: [
-      ...residentDefinitions.map((definition, index) => residentFrom(definition, outdoor?.id ?? '', startingPositions[index], timeMinutes)),
+      ...starting.map((definition, index) => residentFrom(definition, outdoor?.id ?? '', startingPositions[index], timeMinutes)),
       ...(options.incidents ? serviceStaff(project, timeMinutes) : []),
     ],
     decisionLog: [], news: [], newsSeq: 0,
-    newcomersEnabled: options.newcomers ?? false,
+    newcomersEnabled: pack ? false : options.newcomers ?? false,
     moveInRngState: (seed ^ 0x9e3779b9) >>> 0,
     // 開始的那天如果還沒到 10:00，當天就會有第一位新居民。
     moveInDay: timeMinutes % 1440 < MOVE_IN_MINUTE ? dayOf(timeMinutes) - 1 : dayOf(timeMinutes),
     moveInMisses: 0,
     board: [], boardSeq: 0, pendingNotices: [],
     ...(options.personalities ? personalityState(options.personalities) : {}),
-    gameDays: options.gameDays ?? null,
+    gameDays: pack ? pack.chapters.length : options.gameDays ?? null,
     ...(options.incidents ? { incidentsEnabled: true, incidentRngState: (seed ^ 0x27d4eb2f) >>> 0, incidents: [], incidentSeq: 0, nextIncidentCheck: 0, incidentsHandled: {} } : {}),
-    ...(options.weather ? { weatherEnabled: true, weatherSeed: (seed ^ 0x5bd1e995) >>> 0, weather: themedWeather(options.theme ?? undefined, timeMinutes, weatherAt((seed ^ 0x5bd1e995) >>> 0, timeMinutes)) } : {}),
-    ...(options.theme ? { theme: options.theme } : {}),
+    ...(options.weather ? { weatherEnabled: true, weatherSeed: (seed ^ 0x5bd1e995) >>> 0, weather: themedWeather(theme ?? undefined, timeMinutes, weatherAt((seed ^ 0x5bd1e995) >>> 0, timeMinutes)) } : {}),
+    ...(theme ? { theme } : {}),
     ...(Object.keys(cast).length ? { cast } : {}),
+    ...(pack ? { story: createStory(pack, dayOf(timeMinutes)) } : {}),
   }
-  // 有主題的話，一開場鎮長就拿著第一張公告往布告欄走。
-  return options.theme ? queueMayorNotice(state, project, { text: options.theme.notice }).state : state
+  // 有主題的話，一開場鎮長就拿著第一張公告往布告欄走（劇場的第 1 章公告也是這張）。
+  return theme ? queueMayorNotice(state, project, { text: theme.notice }).state : state
+}
+
+/** 劇場每天早上幾點貼出當天這一章的公告（第 1 章開場就貼了）。 */
+export const STORY_NOTICE_MINUTE = 420
+
+/**
+ * 小說劇場換章（會直接修改傳入的狀態，呼叫端負責先複製）：
+ * 過了午夜就把主題換成當天這一章；早上 07:00 鎮長貼出這一章的公告。
+ * 明天的行程在前一晚 21:00 就排了，那一次的請求由居民心智依「目標日」直接查章節，不靠這裡。
+ */
+function advanceStory(state: TownSimulationState, project: MapProject) {
+  const story = state.story
+  if (!story) return
+  const chapter = chapterFor(story, dayOf(state.timeMinutes))
+  if (!chapter) return
+  const theme = storyThemeFor(story.pack, chapter)
+  if (state.theme?.name !== theme.name) state.theme = theme
+  if ((story.noticed ?? 1) >= chapter.index || state.timeMinutes % 1440 < STORY_NOTICE_MINUTE) return
+  state.story = { ...story, noticed: chapter.index }
+  Object.assign(state, queueMayorNotice(state, project, { text: chapter.notice }).state)
 }
 
 /** 天氣換了就記一筆；下起雨來，在外面玩的人會收拾回室內。 */
@@ -1398,6 +1434,7 @@ export function tickTownSimulation(state: TownSimulationState, project: MapProje
     updateWeather(next, outdoorId)
     if (next.interactionsEnabled) finishInteractions(next.residents, next.timeMinutes)
     checkMoveIn(next, project)
+    advanceStory(next, project)
     for (const resident of next.residents) {
       const definition = definitionOf(resident.id)
       if (definition) advanceResident(resident, definition, project, next.timeMinutes, next)

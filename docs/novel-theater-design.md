@@ -178,19 +178,19 @@ interface StoryBeat {
 - 開局時把劇本 `cast` 轉成 `Cast`（只改 name，不改 role，讓居民保留原本的作息與工作地點），走現有的 `setCast`。
 - `personas.ts` 新增 `setStoryPersonas(map)`；`personaOf()` 先查劇本人設，沒有才走原本「身分＋性格」。
 - 地點：`residentMinds.ts` 的 `places()` 與 `personas.ts` 的 `placeNames` / `placeUses` 都要先查劇本地點覆寫，AI 看到的才會是書中名稱。
-- 入住：劇本用到的新居民槽位，開局時逐一呼叫 `moveInResident()` 讓他們直接在鎮上；劇場模式關掉每天 10:00 的隨機搬入，避免沒寫進劇本的人搬來。
-- 接著玩：`resumeTown()` 要先載入劇本包、呼叫 `setStoryPersonas`，居民才開始思考。
+- 入住：劇本用到的新居民槽位，開局時直接放進起始居民名單（和原本的 7 位一起建立友誼）；劇場模式關掉每天 10:00 的隨機搬入，避免沒寫進劇本的人搬來。
+- 接著玩：整份劇本包存在 `simulation.story.pack` 裡，`resumeTown()` 驗證格式後呼叫 `setStory(pack)`，不必再讀檔案；網頁版沒有劇本包檔案也能接著演。
 
 ### 3. 每天一章（以「目標日」查章節）
 
 行程是前一晚 21:00 回想完就排好的，所以「哪一章」不能只看現在時刻，要看請求所針對的那一天：
 
-- 模擬狀態新增 `story: { packId: string; startDay: number; firedBeats: string[] }`，跟著存檔走。第 N 天（從 `startDay` 算起）演第 N 章。
+- 模擬狀態新增 `story: { pack: StoryPack; startDay: number; firedBeats: string[]; noticed?: number }`，跟著存檔走（整份劇本包約 10 KB）。第 N 天（從 `startDay` 算起）演第 N 章；`noticed` 記錄已貼過第幾章的公告，讀檔後不重貼。
 - 新增 `chapterFor(day)`。排行程的請求用「目標日」的章節，其他請求（改主意、念頭、回想、對話）用「今天」的章節。這樣 21:00 排明天行程時，用的就是下一章的情境與目標。
 - `simulation.theme` 在每天 00:00 換成當天章節轉出的 `TownTheme`，給畫面、對話與影集使用：
   - `id` 用 `story:<packId>`，避開預設主題的 id，不會誤套預設主題的規則、天氣、裝飾與結局。
   - `name` 用「書名・第 N 章」，`emoji` 用劇本的 emoji，`prompt` ← `premise`，`notice` ← `notice`，`goals` 留空（目標改由下一節處理）。
-- 公告：第 1 章的公告沿用 `createTownSimulation` 開局時貼的那一張；第 2 章起在 07:00 由 `queueMayorNotice` 貼出。
+- 公告：第 1 章的公告沿用 `createTownSimulation` 開局時貼的那一張；第 2 章起在 07:00（`STORY_NOTICE_MINUTE`）由 `queueMayorNotice` 貼出。
 - 劇終：最後一天 22:00 改用劇場模式自己的結局內容（例如「全劇終」加上各角色的一句心得），不走 `endings.ts` 的通用結局。
 
 ### 4. 劇本目標不被洗掉
@@ -230,6 +230,8 @@ interface StoryBeat {
 ## 先處理的既有問題
 
 `src/town/residentMinds.ts:408`（decide）與 `:485`（plan）送出的 `others` 沒有截斷，但 `server/townMind.ts` 的 schema 限制 `others` 最多 8 人（plan `:21`、decide `:43`、think `:64`）；只有 think（`:318`）有 `.slice(0, 8)`。開局就有 10 人，`others` 是 9 人，所以依程式碼判斷，目前每一局從第 1 天起 plan 與 decide 都會被 schema 擋下（伺服器與瀏覽器版都是）；重試 3 次後放棄，居民退回固定作息，表面看不出錯。劇場模式人更多，影響更大。
+
+**第二期已完成（2026-12-10）**：模擬層在 `src/story/storyMode.ts` 與 `townSimulation.ts` 的 `advanceStory()`；心智層的 `goalsFor`、`othersFor`、`situationFor` 在 `residentMinds.ts`；對話新增每位說話者的 `goal`；開新遊戲的「小說劇場」選單在 `src/town/StoryPicker.tsx`。驗證：新增的劇場、心智與對話測試通過，全部 368 個測試與 `tsc -b` 通過；瀏覽器實跑《隋唐書院祭》第一集：13 位居民的名字照劇本、遊戲天數為 4、第 1 章公告貼出、AI 排的行程使用劇中地點名並繞著劇本目標、居民卡顯示劇本目標、重新整理後劇本仍在。已知限制：地點改名對所有人生效，所以沒入戲的居民也會在「茶道社社辦」（原咖啡館）照常煮咖啡；選了劇本後「玩幾天」的設定不生效，以章數為準。
 
 **第一期已完成（2026-12-10）**：轉換工具在 `tools/story-pack/`，劇本包格式與檢查在 `src/story/storyPack.ts`。三本書六集都能正確切分（共 42 章）；試跑前後來源資料夾的檔案大小、修改時間與雜湊都相同。試點《隋唐書院祭》第一集已用 Haiku 產生劇本包（4 章、7 個角色、3 個地點，每章 4 到 5 個事件），通過格式與小鎮對應檢查。試點中發現原著高潮多在深夜，已在提示詞要求把夜間情節壓進 07:00–21:00；居民只換名不換工作，所以對照時要讓角色的身分配合居民的工作地點。
 

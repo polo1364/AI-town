@@ -417,6 +417,16 @@
 .ending-theme p { margin: 0; color: #6f5f42; font-size: 13px; line-height: 1.6; }
 .new-game-theme { display: grid; gap: 8px; padding: 12px 20px; border-bottom: 1px solid #e5dcbd; background: #fbf6e6; }
 .new-game-theme-options { display: grid; gap: 8px; }
+.new-game-story { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 8px; border-bottom: 1px dashed #e2d5ad; }
+.new-game-story h3 { margin: 0 6px 0 0; color: #6f5b34; font-size: 14px; }
+.new-game-story > small { color: #9b906c; font-size: 12px; }
+.new-game-story button { display: inline-flex; align-items: baseline; gap: 8px; min-height: 36px; padding: 6px 12px; border: 1px solid #d0c5a3; background: #fffbef; color: #7a6845; font-size: 13px; cursor: pointer; }
+.new-game-story button small { color: #9b906c; font-size: 11px; }
+.new-game-story button:hover { border-color: #c49a63; background: #fff4d8; }
+.new-game-story button[aria-checked='true'] { border-color: #b8864a; background: #f6e2b8; color: #7a4a1e; font-weight: 600; box-shadow: inset 0 0 0 1px #b8864a; }
+.new-game-story p { flex-basis: 100%; margin: 0; color: #7d6a45; font-size: 13px; line-height: 1.5; }
+.new-game-story p strong { color: #7a4a1e; }
+.new-game-story p small { display: block; margin-top: 2px; color: #9b906c; font-size: 11px; }
 .new-game-theme-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .new-game-theme-top h3 { margin: 0 6px 0 0; color: #6f5b34; font-size: 14px; }
 .new-game-theme-options button { min-height: 36px; padding: 6px 12px; border: 1px solid #d0c5a3; background: #fffbef; color: #7a6845; font-size: 13px; cursor: pointer; }

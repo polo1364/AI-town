@@ -28,6 +28,16 @@ describe('town talk endpoint', () => {
     expect(prompt).toContain('小夏在小麥咖啡館點了一杯咖啡')
   })
 
+  it('tells each speaker their goal for the day only when the novel theater gives one', () => {
+    expect(buildTalkPrompt(request)).not.toContain('今天想做的事')
+    const withGoal: TalkRequest = { ...request, speakers: [{ ...request.speakers[0], goal: '查出地下怪聲的來源' }, request.speakers[1]] }
+    expect(talkRequestSchema.safeParse(withGoal).success).toBe(true)
+    const prompt = buildTalkPrompt(withGoal)
+    expect(prompt).toContain('A 今天想做的事：查出地下怪聲的來源')
+    expect(prompt).not.toContain('B 今天想做的事')
+    expect(talkRequestSchema.safeParse({ ...request, speakers: [{ ...request.speakers[0], goal: 'x'.repeat(41) }, request.speakers[1]] }).success).toBe(false)
+  })
+
   it('mentions the weather and what is happening in town only when given', () => {
     expect(buildTalkPrompt(request)).not.toContain('天氣')
     const prompt = buildTalkPrompt({ ...request, weather: '外面下著小雨', alert: '花房的廚房冒出濃煙（正在處理）' })

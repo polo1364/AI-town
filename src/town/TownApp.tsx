@@ -17,7 +17,9 @@ import { MOTION_SAMPLE_INTERVAL_MS } from './residentMotion'
 import { castDefinitions, definitionOf, MAYOR_ID, newcomerOf, originalOf, setCast } from '../simulation/residents'
 import { endingDue } from '../simulation/endings'
 import { personalityFor, traitTags, uniquePersonalities } from '../simulation/personalities'
-import { AI_TAGS, aiOf, setAiChoices, setPersonaChoices, workOf } from './personas'
+import { AI_TAGS, aiOf, setAiChoices, setPersonaChoices, setStory, workOf } from './personas'
+import { scriptGoalOf } from '../story/storyMode'
+import { storyPackSchema, type StoryPack } from '../story/storyPack'
 import { residentColor, roleLabels } from './residentLabels'
 import { DigestLine, TownToday } from './TownToday'
 import { createMarker, LANDMARKS } from './textMarks'
@@ -77,15 +79,17 @@ const SAVE_INTERVAL_MS = 3000
 
 const randomSeed = () => Math.floor(Math.random() * 0x100000000)
 /** 照新遊戲設定開一座小鎮：每次種子不同，居民的偶遇與臨時行程每次都不同。 */
-function startTown(project: MapProject, setup: GameSetup) {
+function startTown(project: MapProject, setup: GameSetup, story?: StoryPack | null) {
   // 一場遊戲裡每種性格只給一個人。
   const personalities = uniquePersonalities(SETUP_RESIDENT_IDS, setup.personalities)
   setPersonaChoices(personalities)
   setAiChoices(setup.ais)
   // 先套用名字和職業，主題裡的名字和每個人的主題目標才會對。
   setCast(setup.cast)
-  const theme = townThemeFor(setup.theme, castDefinitions())
-  return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities, gameDays: setup.gameDays, theme, cast: setup.cast })
+  // 小說劇場：書中角色的人設與地點的劇中名稱（沒演就清掉）；主題由劇本每天一章給。
+  setStory(story ?? undefined)
+  const theme = story ? null : townThemeFor(setup.theme, castDefinitions())
+  return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities, gameDays: setup.gameDays, theme, cast: setup.cast, ...(story ? { story } : {}) })
 }
 
 /** 接著上次存下來的小鎮：把那場遊戲的性格和 AI 分配套回去。 */
@@ -93,7 +97,10 @@ function resumeTown(simulation: TownSimulationState, setup: GameSetup) {
   setPersonaChoices(simulation.personalities ?? uniquePersonalities(SETUP_RESIDENT_IDS, setup.personalities))
   setAiChoices(setup.ais)
   setCast(simulation.cast)
-  return simulation
+  // 劇本整份存在進度裡；壞掉的就當成沒在演。
+  const story = simulation.story && storyPackSchema.safeParse(simulation.story.pack).success ? simulation.story : undefined
+  setStory(story?.pack)
+  return story === simulation.story ? simulation : { ...simulation, story }
 }
 
 export default function TownApp({ project: baseProject }: { project: MapProject }) {
@@ -229,11 +236,11 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
     resetTown(startTown(baseProject, setup))
   }, [baseProject, setup, resetTown])
 
-  function startNewGame(next: GameSetup) {
+  function startNewGame(next: GameSetup, story: StoryPack | null) {
     saveSetup(next)
     clearTown()
     setSetup(next)
-    resetTown(startTown(projectRef.current, next))
+    resetTown(startTown(projectRef.current, next, story))
     // 新的一場遊戲：居民重新認識彼此，AI 的記憶也清空。
     residentMinds.forget()
     setSelectedId(null)
@@ -606,7 +613,12 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
                 <li key={index} aria-current={!selected.impulse && selected.plan && selected.plan.index % selected.plan.stops.length === index && selected.plan.started ? 'step' : undefined} title={stop.note}>
                   <span>{stop.action}</span><small>{stop.place}{stop.meet ? ` · 想見${stop.meet}` : ''}</small>
                 </li>)}</ol>}
-              {selectedMind.goals.length > 0 && <p className="resident-goals"><small>想做的事</small>{selectedMind.goals.join('、')}</p>}
+              {(() => {
+                // 劇場裡今天的劇本目標排第一個。
+                const script = scriptGoalOf(simulation.story, selected.id, dayOf(simulation.timeMinutes))
+                const goals = [...(script ? [script] : []), ...selectedMind.goals.filter((goal) => goal !== script)]
+                return goals.length > 0 && <p className="resident-goals"><small>{script ? '劇本與想做的事' : '想做的事'}</small>{goals.join('、')}</p>
+              })()}
               {selectedMind.reflections.length > 0 && <div className="resident-reflections"><small>最近的心得</small>{selectedMind.reflections.slice(-2).reverse().map((reflection, index) => <p key={index}>第 {reflection.day} 天 · {reflection.text}</p>)}</div>}
             </>}
             {selectedNews.length > 0 && <div className="resident-news" aria-label={`${selected.name}知道的消息`}><small>知道的消息</small><ul>{selectedNews.slice(0, 3).map((item) => {

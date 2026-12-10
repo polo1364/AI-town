@@ -5,7 +5,8 @@ import { dayOf, type DecisionInput, type PlanInput, type WhisperInput } from '..
 import { allResidentDefinitions, definitionOf } from '../simulation/residents'
 import { activePlan, type TownSimulationState } from '../simulation/townSimulation'
 import type { AiLine } from './aiDialogue'
-import { aiOf, aiPlaceScenes, personaOf, placeNames, placeUseOf, workOf } from './personas'
+import { aiOf, aiPlaceScenes, personaOf, placeNames, placeUseOf, storyPlaceOf, workOf } from './personas'
+import { chapterCast, chapterFor, scriptGoalOf } from '../story/storyMode'
 import { townFetch } from './townFetch'
 
 /**
@@ -73,6 +74,22 @@ const clock = (minutes: number) => {
   return `${String(Math.floor(day / 60)).padStart(2, '0')}:${String(day % 60).padStart(2, '0')}`
 }
 const clip = (text: string, limit: number) => [...text].slice(0, limit).join('')
+
+/** 伺服器一次最多收幾位鄰居。 */
+const OTHERS_LIMIT = 8
+/** 送給 AI 的鄰居：劇場裡那一天有戲的人排前面，最多 8 位。 */
+function othersFor(simulation: TownSimulationState, residentId: string, day: number) {
+  const onStage = new Set(chapterCast(simulation.story, day))
+  const others = simulation.residents.filter(({ id }) => id !== residentId)
+  return [...others.filter(({ id }) => onStage.has(id)), ...others.filter(({ id }) => !onStage.has(id))].slice(0, OTHERS_LIMIT)
+}
+
+/** 天氣、事件與主題；劇場裡的主題是那一天那一章的情境（晚上排明天的行程時就是明天那一章）。 */
+function situationFor(simulation: TownSimulationState, day: number) {
+  const situation = townSituation(simulation)
+  const chapter = chapterFor(simulation.story, day)
+  return chapter ? { ...situation, theme: clip(chapter.premise, 120) } : situation
+}
 
 const emptyMind = (): ResidentMind => ({ memories: [], reflections: [], goals: [], mood: '', thought: '', plan: null, planDay: 0, reflectDay: 0, lastDecision: null })
 
@@ -258,7 +275,7 @@ export class ResidentMinds {
         const today = mind.memories.filter(({ day }) => day === lifeDay)
         const key = `reflect:${resident.id}:${lifeDay}`
         if (today.length < 2 || (this.attempts.get(key)?.count ?? 0) >= MAX_ATTEMPTS) { mind.reflectDay = lifeDay; continue }
-        if (this.ready(key)) this.requestReflection(resident.id, resident.name, lifeDay, today, key, actions, simulation.theme?.prompt)
+        if (this.ready(key)) this.requestReflection(resident.id, resident.name, lifeDay, today, key, actions, simulation.theme?.prompt, this.goalsFor(simulation, resident.id, dayOf(simulation.timeMinutes)), scriptGoalOf(simulation.story, resident.id, dayOf(simulation.timeMinutes)))
         continue
       }
       // 白天排今天；晚上回想完再排明天；半夜到清晨補排今天。
@@ -315,7 +332,7 @@ export class ResidentMinds {
     void this.post('/api/mind/think', {
       ai: aiOf(residentId),
       resident: { id: residentId, name: resident.name, persona: personaOf(residentId) },
-      others: simulation.residents.filter(({ id }) => id !== residentId).slice(0, 8).map((other) => ({
+      others: othersFor(simulation, residentId, dayOf(simulation.timeMinutes)).map((other) => ({
         id: other.id, name: other.name, persona: personaOf(other.id),
         now: clip(`在${this.sceneName(project, other.sceneId)}${other.currentAction}`, 40),
       })),
@@ -327,11 +344,11 @@ export class ResidentMinds {
       recentThoughts: (resident.recentThoughts ?? []).filter((text) => text !== pending.text).slice(-8).map((text) => clip(text, 48)),
       ...(mind.mood ? { mood: clip(mind.mood, 8) } : {}),
       news: this.newsFor(simulation, project, residentId),
-      goals: mind.goals.slice(0, 3).map((goal) => clip(goal, 40)),
+      goals: this.goalsFor(simulation, residentId, dayOf(simulation.timeMinutes)),
       reflections: mind.reflections.slice(-3).map(({ text }) => clip(text, 80)),
       // 聊天的記憶裡有對方實際說的話，是念頭最重要的來源。
       memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-10).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 120)),
-      ...townSituation(simulation),
+      ...situationFor(simulation, dayOf(simulation.timeMinutes)),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
       const body = response.ok ? await response.json() as { thought?: string; aboutId?: string | null; say?: string } : null
@@ -371,11 +388,21 @@ export class ResidentMinds {
 
   private places(project: MapProject) {
     return aiPlaceScenes(project)
-      .map(({ id, name }) => ({ id, name: clip(name || this.sceneName(project, id), 16), use: clip(placeUseOf(id) ?? '可以去走走', 40) }))
+      .map(({ id, name }) => {
+        const story = storyPlaceOf(id)
+        return { id, name: clip(story?.name ?? (name || this.sceneName(project, id)), 16), use: clip(story?.use ?? placeUseOf(id) ?? '可以去走走', 40) }
+      })
+  }
+
+  /** 送給 AI 的目標：劇場裡當天的劇本目標固定放第一個，後面才是居民自己的（重複的拿掉）。 */
+  private goalsFor(simulation: TownSimulationState, residentId: string, day: number) {
+    const script = scriptGoalOf(simulation.story, residentId, day)
+    const own = this.minds.get(residentId)?.goals ?? []
+    return [...(script ? [script] : []), ...own.filter((goal) => goal !== script)].slice(0, 3).map((goal) => clip(goal, 40))
   }
 
   private sceneName(project: MapProject, sceneId: string) {
-    return placeNames[sceneId] ?? project.scenes.find(({ id }) => id === sceneId)?.name ?? sceneId
+    return storyPlaceOf(sceneId)?.name ?? placeNames[sceneId] ?? project.scenes.find(({ id }) => id === sceneId)?.name ?? sceneId
   }
 
   /** 居民知道的消息，寫成給 AI 看的句子。 */
@@ -403,7 +430,7 @@ export class ResidentMinds {
       ai: aiOf(residentId),
       resident: { id: residentId, name: resident.name, persona: personaOf(residentId) },
       places: this.places(project),
-      others: simulation.residents.filter(({ id }) => id !== residentId).slice(0, 8).map((other) => ({
+      others: othersFor(simulation, residentId, dayOf(simulation.timeMinutes)).map((other) => ({
         id: other.id, name: other.name, persona: personaOf(other.id),
         now: clip(`在${this.sceneName(project, other.sceneId)}${other.currentAction}`, 40),
       })),
@@ -412,10 +439,10 @@ export class ResidentMinds {
       next: clip(`${this.sceneName(project, upcoming.sceneId)}${upcoming.action}`, 40),
       trigger,
       news: this.newsFor(simulation, project, residentId),
-      goals: mind.goals.slice(0, 3).map((goal) => clip(goal, 40)),
+      goals: this.goalsFor(simulation, residentId, dayOf(simulation.timeMinutes)),
       reflections: mind.reflections.slice(-3).map(({ text }) => clip(text, 80)),
       memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-8).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 80)),
-      ...townSituation(simulation),
+      ...situationFor(simulation, dayOf(simulation.timeMinutes)),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
       const body = response.ok ? await response.json() as { change?: boolean; thought?: string; stop?: { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string } | null } : null
@@ -439,7 +466,7 @@ export class ResidentMinds {
     return true
   }
 
-  private requestReflection(residentId: string, name: string, lifeDay: number, today: Memory[], key: string, actions: MindActions, theme?: string) {
+  private requestReflection(residentId: string, name: string, lifeDay: number, today: Memory[], key: string, actions: MindActions, theme: string | undefined, goals: string[], scriptGoal: string | undefined) {
     const mind = this.minds.get(residentId)!
     const generation = this.generation
     this.inFlight.add(key)
@@ -449,14 +476,15 @@ export class ResidentMinds {
       lifeDay,
       memories: today.slice(-20).map((memory) => clip(`${memory.clock} ${memory.text}`, 80)),
       previous: mind.reflections.slice(-5).map(({ text }) => clip(text, 80)),
-      goals: mind.goals.slice(0, 3).map((goal) => clip(goal, 40)),
+      goals,
       ...(theme ? { theme: clip(theme, 120) } : {}),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
       const body = response.ok ? await response.json() as { reflections?: string[]; goals?: string[]; mood?: string; share?: string } : null
       if (!body?.reflections?.length) { this.failed(key); return }
       mind.reflections = [...mind.reflections, ...body.reflections.slice(0, 3).map((text) => ({ day: lifeDay, clock: '21:00', kind: 'reflection' as const, text: clip(String(text), 40) }))].slice(-REFLECTION_LIMIT)
-      mind.goals = (body.goals ?? []).slice(0, 2).map((goal) => clip(String(goal), 24))
+      // 劇本目標不存進心裡（每天由劇本給）；AI 照抄回來的就拿掉。
+      mind.goals = (body.goals ?? []).map((goal) => String(goal)).filter((goal) => goal !== scriptGoal).slice(0, 2).map((goal) => clip(goal, 24))
       mind.mood = clip(String(body.mood ?? ''), 8)
       mind.reflectDay = lifeDay
       // 想讓大家知道的事，明天聊天時就會傳出去。
@@ -480,15 +508,16 @@ export class ResidentMinds {
       ai: aiOf(residentId),
       resident: { id: residentId, name: resident.name, persona: personaOf(residentId), work: workOf(residentId) },
       places,
-      others: simulation.residents.filter(({ id }) => id !== residentId).slice(0, 8).map(({ id, name }) => ({ id, name, persona: personaOf(id) })),
+      others: othersFor(simulation, residentId, simDay).map(({ id, name }) => ({ id, name, persona: personaOf(id) })),
       lifeDay, forToday,
       time: clock(simulation.timeMinutes),
       reflections: mind.reflections.slice(-5).map(({ text }) => clip(text, 80)),
-      goals: mind.goals.slice(0, 3).map((goal) => clip(goal, 40)),
+      // 晚上排明天的行程：用明天那一章的劇本目標與情境。
+      goals: this.goalsFor(simulation, residentId, simDay),
       memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-12).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 80)),
       usual: definition.routine.slice(0, 6).map((stop) => clip(`${sceneName(stop.sceneId)}${stop.action}`, 40)),
       news: this.newsFor(simulation, project, residentId),
-      ...townSituation(simulation),
+      ...situationFor(simulation, simDay),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
       const body = response.ok ? await response.json() as { thought?: string; stops?: { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string }[] } : null

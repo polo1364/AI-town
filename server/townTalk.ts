@@ -17,6 +17,8 @@ const speakerSchema = z.object({
   id: z.string().regex(/^[a-z]{1,16}$/),
   name: z.string().min(1).max(8),
   persona: z.string().min(1).max(80),
+  /** 小說劇場：這個角色今天的劇本目標（可省略）。 */
+  goal: z.string().max(40).optional(),
 })
 
 export const talkRequestSchema = z.object({
@@ -79,6 +81,9 @@ export function buildTalkPrompt(request: TalkRequest): string {
   return [
     `A：${a.name}（${a.persona}）`,
     `B：${b.name}（${b.persona}）`,
+    ...(a.goal ? [`A 今天想做的事：${a.goal}`] : []),
+    ...(b.goal ? [`B 今天想做的事：${b.goal}`] : []),
+    ...(a.goal || b.goal ? ['（想做的事會影響說話的方向，但不必直接說出來。）'] : []),
     `地點：${request.place}；時間：${request.time}${request.weather ? `；天氣：${request.weather}` : ''}`,
     ...(request.theme ? [`小鎮這陣子的大事：${request.theme}（兩人常會聊到，各有各的看法；但不必每次都聊這個）`] : []),
     ...(request.alert ? [`小鎮此刻發生的事：${request.alert}（可以順口提到，不必勉強）`] : []),
