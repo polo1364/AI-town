@@ -4,7 +4,9 @@ import { themeOutcome, townMetrics } from '../simulation/endings'
 import { setCast } from '../simulation/residents'
 import { createTownSimulation, MOVE_IN_MINUTE, tickTownSimulation, type TownSimulationState } from '../simulation/townSimulation'
 import { testPack } from './testPack'
-import { chapterCast, chapterFor, scriptGoalOf, storyThemeFor } from './storyMode'
+import { canDecideAt, chapterCast, chapterFor, dueBeats, scriptGoalOf, storyCues, storyStyle, storyThemeFor } from './storyMode'
+import { newsKnownBy } from '../simulation/news'
+import { closeEpisode, episodeTitle } from '../simulation/episodes'
 
 const project = createTownProject('story-test')
 
@@ -66,6 +68,62 @@ describe('novel theater mode', () => {
     expect(scriptGoalOf(story, 'an', 2)).toBeUndefined()
     expect(chapterCast(story, 2)).toEqual(['mei'])
     expect(storyThemeFor(story.pack, story.pack.chapters[1]).name).toBe('試煉書・第2章')
+  })
+
+  it('plays each beat once when its time comes: notices, whispers and cues to rethink', () => {
+    let state = createTownSimulation(project, { seed: 1, story: testPack(), startTimeMinutes: 8 * 60 + 50 })
+    expect(dueBeats(state.story, state.timeMinutes)).toEqual([])
+    const posted = (current: TownSimulationState) => [...current.pendingNotices.map(({ input }) => input.text), ...current.board.map(({ text }) => text)].filter((text) => text.includes('宵禁'))
+    state = advance(state, 15)
+    expect(state.story?.firedBeats).toEqual(['c1-1'])
+    expect(posted(state)).toHaveLength(1)
+    state = advance(state, 65)
+    expect(state.story?.firedBeats).toEqual(['c1-1', 'c1-2'])
+    // 潘乙（yu）知道了這件事，之後聊天會傳出去；生活紀錄寫的是她得知，不是玩家說的。
+    expect(newsKnownBy(state, 'yu', state.timeMinutes).map(({ text }) => text)).toContain('地下室傳出鈴聲')
+    expect(state.journal.some(({ text }) => text === '潘乙得知一件事：「地下室傳出鈴聲」')).toBe(true)
+    expect(storyCues(state.story, state.timeMinutes)).toEqual([{ id: 'c1-2', residentId: 'yu', trigger: '剛剛得知一件事：「地下室傳出鈴聲」' }])
+    state = advance(state, 60)
+    expect(storyCues(state.story, state.timeMinutes).map(({ id, residentId, trigger }) => [id, residentId, trigger])).toContainEqual(['c1-3', 'an', '聽說藏書閣的門被打開了'])
+    // 存檔再讀回來（JSON 來回一次）也不會再觸發。
+    state = advance(JSON.parse(JSON.stringify(state)) as TownSimulationState, 60)
+    expect(state.story?.firedBeats).toEqual(['c1-1', 'c1-2', 'c1-3'])
+    expect(posted(state)).toHaveLength(1)
+  })
+
+  it('catches up on the morning beats when the play starts late, and only decides during the day', () => {
+    const state = createTownSimulation(project, { seed: 1, story: testPack(), startTimeMinutes: 12 * 60 })
+    expect(dueBeats(state.story, state.timeMinutes).map(({ id }) => id)).toEqual(['c1-1', 'c1-2', 'c1-3'])
+    expect(canDecideAt(7 * 60 + 29)).toBe(false)
+    expect(canDecideAt(12 * 60)).toBe(true)
+    expect(canDecideAt(19 * 60 + 31)).toBe(false)
+    expect(storyStyle(state.story)).toEqual({ style: '奇幻懸疑的校園故事' })
+    expect(storyStyle(undefined)).toEqual({})
+  })
+
+  it('names each episode after its chapter and teases the next one', () => {
+    const state = createTownSimulation(project, { seed: 1, story: testPack(), startTimeMinutes: 22 * 60 })
+    expect(episodeTitle(state, 0)).toBe('怪聲')
+    // AI 取的下一集名字不算數，劇場照章名。
+    const withCopy = { ...state, episodes: [{ day: 0, title: '怪聲', highlights: [], teaser: [], nextTitle: 'x', copy: { recap: [], teaser: '', nextTitle: '別的名字' } }] }
+    expect(episodeTitle(withCopy, 1)).toBe('書閣')
+    const record = closeEpisode(state)!
+    expect(record).toMatchObject({ title: '怪聲', nextTitle: '書閣' })
+    expect(record.teaser).toEqual(['最終章，故事就要落幕。', '下一章「書閣」……'])
+  })
+
+  it('keeps the police and firefighters on stage but turns random incidents off unless asked', () => {
+    let state = createTownSimulation(project, { seed: 7, incidents: true, story: testPack() })
+    expect(state.randomIncidents).toBe(false)
+    expect(state.residents.map(({ id }) => id)).toEqual(expect.arrayContaining(['zheng', 'yong']))
+    state = advance(state, 12 * 60)
+    expect(state.incidents).toEqual([])
+    expect(createTownSimulation(project, { seed: 7, incidents: true, story: testPack(), randomIncidents: true }).randomIncidents).toBeUndefined()
+    expect(createTownSimulation(project, { seed: 7, incidents: true }).randomIncidents).toBeUndefined()
+    // 平常的小鎮照樣會出事（同一個種子）。
+    let town = createTownSimulation(project, { seed: 7, incidents: true })
+    town = advance(town, 12 * 60)
+    expect(town.incidents?.length).toBeGreaterThan(0)
   })
 
   it('ends with the play being over instead of a scored theme ending', () => {

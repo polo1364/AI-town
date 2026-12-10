@@ -139,7 +139,8 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
         </div>
       </div>
       <div className="new-game-theme">
-        <StoryPicker packId={storyId} onSelect={pickStory} onLoaded={setStoryPack} />
+        <StoryPicker packId={storyId} incidents={setup.story?.incidents === true} onSelect={pickStory} onLoaded={setStoryPack}
+          onIncidents={(on) => setSetup((current) => current.story ? { ...current, story: { packId: current.story.packId, ...(on ? { incidents: true } : {}) } } : current)} />
         <div className="new-game-theme-options" role="radiogroup" aria-label="這場的主題">
           <div className="new-game-theme-top">
             <h3>這場的主題</h3>

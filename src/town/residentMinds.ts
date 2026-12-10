@@ -6,7 +6,7 @@ import { allResidentDefinitions, definitionOf } from '../simulation/residents'
 import { activePlan, type TownSimulationState } from '../simulation/townSimulation'
 import type { AiLine } from './aiDialogue'
 import { aiOf, aiPlaceScenes, personaOf, placeNames, placeUseOf, storyPlaceOf, workOf } from './personas'
-import { chapterCast, chapterFor, scriptGoalOf } from '../story/storyMode'
+import { chapterCast, chapterFor, scriptGoalOf, STORY_ORIGIN, storyStyle } from '../story/storyMode'
 import { townFetch } from './townFetch'
 
 /**
@@ -88,7 +88,7 @@ function othersFor(simulation: TownSimulationState, residentId: string, day: num
 function situationFor(simulation: TownSimulationState, day: number) {
   const situation = townSituation(simulation)
   const chapter = chapterFor(simulation.story, day)
-  return chapter ? { ...situation, theme: clip(chapter.premise, 120) } : situation
+  return chapter ? { ...situation, theme: clip(chapter.premise, 120), ...storyStyle(simulation.story) } : situation
 }
 
 const emptyMind = (): ResidentMind => ({ memories: [], reflections: [], goals: [], mood: '', thought: '', plan: null, planDay: 0, reflectDay: 0, lastDecision: null })
@@ -275,7 +275,7 @@ export class ResidentMinds {
         const today = mind.memories.filter(({ day }) => day === lifeDay)
         const key = `reflect:${resident.id}:${lifeDay}`
         if (today.length < 2 || (this.attempts.get(key)?.count ?? 0) >= MAX_ATTEMPTS) { mind.reflectDay = lifeDay; continue }
-        if (this.ready(key)) this.requestReflection(resident.id, resident.name, lifeDay, today, key, actions, simulation.theme?.prompt, this.goalsFor(simulation, resident.id, dayOf(simulation.timeMinutes)), scriptGoalOf(simulation.story, resident.id, dayOf(simulation.timeMinutes)))
+        if (this.ready(key)) this.requestReflection(resident.id, resident.name, lifeDay, today, key, actions, simulation.theme?.prompt, this.goalsFor(simulation, resident.id, dayOf(simulation.timeMinutes)), scriptGoalOf(simulation.story, resident.id, dayOf(simulation.timeMinutes)), storyStyle(simulation.story).style)
         continue
       }
       // 白天排今天；晚上回想完再排明天；半夜到清晨補排今天。
@@ -412,7 +412,7 @@ export class ResidentMinds {
       const source = item.heard[residentId]?.from
       const where = item.sceneId ? `地點：${this.sceneName(project, item.sceneId)}；` : ''
       const when = item.at !== null ? `時間：第${this.lifeDayAt(item.at)}天 ${clock(item.at)}；` : ''
-      return clip(`${newsTextAt(item, simulation.timeMinutes)}（${where}${when}${source === 'player' ? '有人悄悄告訴我' : `聽${names[source ?? ''] ?? '鄰居'}說的`}）`, 80)
+      return clip(`${newsTextAt(item, simulation.timeMinutes)}（${where}${when}${source === 'player' ? '有人悄悄告訴我' : source === STORY_ORIGIN ? '我自己得知的' : `聽${names[source ?? ''] ?? '鄰居'}說的`}）`, 80)
     })
   }
 
@@ -466,7 +466,7 @@ export class ResidentMinds {
     return true
   }
 
-  private requestReflection(residentId: string, name: string, lifeDay: number, today: Memory[], key: string, actions: MindActions, theme: string | undefined, goals: string[], scriptGoal: string | undefined) {
+  private requestReflection(residentId: string, name: string, lifeDay: number, today: Memory[], key: string, actions: MindActions, theme: string | undefined, goals: string[], scriptGoal: string | undefined, style: string | undefined) {
     const mind = this.minds.get(residentId)!
     const generation = this.generation
     this.inFlight.add(key)
@@ -478,6 +478,7 @@ export class ResidentMinds {
       previous: mind.reflections.slice(-5).map(({ text }) => clip(text, 80)),
       goals,
       ...(theme ? { theme: clip(theme, 120) } : {}),
+      ...(style ? { style } : {}),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
       const body = response.ok ? await response.json() as { reflections?: string[]; goals?: string[]; mood?: string; share?: string } : null

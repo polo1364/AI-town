@@ -17,7 +17,7 @@ import { maybeBreakBike, rentableBikes, serviceRepairs, type RepairJob } from '.
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, newsKnownBy, newsTextAt, type NewsItem } from './news'
 import { themedWeather, themeThoughtsFor, type TownTheme } from './themes'
 import type { StoryPack } from '../story/storyPack'
-import { chapterFor, createStory, storyCast, storyResidentIds, storyThemeFor, type TownStory } from '../story/storyMode'
+import { chapterFor, createStory, dueBeats, STORY_ORIGIN, storyCast, storyResidentIds, storyThemeFor, type StoryBeat, type TownStory } from '../story/storyMode'
 import { closeEpisode, noteEpisode, type EpisodeNotes, type EpisodeRecord } from './episodes'
 import { describeExperience, PATTERN_MEMORY, pickThought, THOUGHT_MEMORY, type Experience } from './thoughts'
 import {
@@ -164,6 +164,8 @@ export interface TownSimulationState {
   weather?: WeatherKind
   /** 開了以後警察、消防員一開始就在，小鎮偶爾會發生不好的事。 */
   incidentsEnabled?: boolean
+  /** false：警消照樣在鎮上、處理還沒結束的事，但不會再隨機出事（小說劇場預設）。 */
+  randomIncidents?: boolean
   incidentRngState?: number
   incidents?: Incident[]
   incidentSeq?: number
@@ -222,6 +224,8 @@ export interface SimulationOptions {
   cast?: Cast
   /** 開啟後警察阿正、消防員阿勇一開始就住在局裡，小鎮偶爾發生失竊、火警、有人受傷等事件（小鎮畫面會開啟；測試預設關閉）。 */
   incidents?: boolean
+  /** 開著小鎮事件時，要不要隨機出事（預設要；小說劇場預設不要，免得打亂劇情）。 */
+  randomIncidents?: boolean
   /**
    * 小說劇場的劇本包：一天演一章。會取代 theme 與 gameDays；角色名字套到 cast 上；
    * 劇本用到的新居民開局就住在鎮上，也不再有隨機搬來的人。
@@ -338,6 +342,7 @@ export function createTownSimulation(project: MapProject, options: SimulationOpt
     ...(options.personalities ? personalityState(options.personalities) : {}),
     gameDays: pack ? pack.chapters.length : options.gameDays ?? null,
     ...(options.incidents ? { incidentsEnabled: true, incidentRngState: (seed ^ 0x27d4eb2f) >>> 0, incidents: [], incidentSeq: 0, nextIncidentCheck: 0, incidentsHandled: {} } : {}),
+    ...(options.incidents && (options.randomIncidents ?? !pack) === false ? { randomIncidents: false } : {}),
     ...(options.weather ? { weatherEnabled: true, weatherSeed: (seed ^ 0x5bd1e995) >>> 0, weather: themedWeather(theme ?? undefined, timeMinutes, weatherAt((seed ^ 0x5bd1e995) >>> 0, timeMinutes)) } : {}),
     ...(theme ? { theme } : {}),
     ...(Object.keys(cast).length ? { cast } : {}),
@@ -362,9 +367,27 @@ function advanceStory(state: TownSimulationState, project: MapProject) {
   if (!chapter) return
   const theme = storyThemeFor(story.pack, chapter)
   if (state.theme?.name !== theme.name) state.theme = theme
-  if ((story.noticed ?? 1) >= chapter.index || state.timeMinutes % 1440 < STORY_NOTICE_MINUTE) return
-  state.story = { ...story, noticed: chapter.index }
-  Object.assign(state, queueMayorNotice(state, project, { text: chapter.notice }).state)
+  if ((story.noticed ?? 1) < chapter.index && state.timeMinutes % 1440 >= STORY_NOTICE_MINUTE) {
+    state.story = { ...state.story!, noticed: chapter.index }
+    Object.assign(state, queueMayorNotice(state, project, { text: chapter.notice }).state)
+  }
+  for (const beat of dueBeats(state.story, state.timeMinutes)) {
+    state.story = { ...state.story!, firedBeats: [...state.story!.firedBeats, beat.id] }
+    playBeat(state, project, beat)
+  }
+}
+
+/**
+ * 劇本裡的一個事件（會直接修改傳入的狀態）：公告由鎮長貼出；悄悄話讓那個人知道這件事，之後聊天會傳出去。
+ * 改主意只記下來，由畫面層請居民的 AI 想一想（見 storyCues）。
+ */
+function playBeat(state: TownSimulationState, project: MapProject, beat: StoryBeat) {
+  if (beat.kind === 'notice') { Object.assign(state, queueMayorNotice(state, project, { text: beat.text }).state); return }
+  if (beat.kind !== 'whisper') return
+  const resident = state.residents.find(({ id }) => id === beat.to)
+  if (!resident) return
+  const news = createNews(state, { text: beat.text, origin: STORY_ORIGIN, tellIds: [resident.id] })
+  if (news) logJournal(state, [resident.id], `${resident.name}得知一件事：「${news.text}」`, 'news')
 }
 
 /** 天氣換了就記一筆；下起雨來，在外面玩的人會收拾回室內。 */

@@ -232,7 +232,7 @@ describe('resident minds', () => {
 
   describe('novel theater', () => {
     afterEach(() => { setStory(undefined); setCast(undefined) })
-    type StoryBody = Body & { resident: { id: string; persona: string }; goals: string[]; theme?: string; places: { id: string; name: string; use: string }[]; others: { id: string }[] }
+    type StoryBody = Body & { resident: { id: string; persona: string }; goals: string[]; theme?: string; style?: string; places: { id: string; name: string; use: string }[]; others: { id: string }[] }
 
     it('plays the book character: persona, script goal, chapter premise, place names and who is on stage', async () => {
       const town = setup()
@@ -245,6 +245,7 @@ describe('resident minds', () => {
       expect(yu.resident).toMatchObject({ name: '潘乙', persona: '膽小的占卜社員' })
       expect(yu.goals[0]).toBe('陪梁甲一起去')
       expect(yu.theme).toBe('書院地下傳出怪聲。')
+      expect(yu.style).toBe('奇幻懸疑的校園故事')
       expect(yu.places).toContainEqual({ id: 'library-interior', name: '藏書閣', use: '查古書的地方' })
       // 這一章有戲的梁甲（an）排在鄰居清單最前面。
       expect(yu.others[0].id).toBe('an')
@@ -271,6 +272,7 @@ describe('resident minds', () => {
       // 一次只問幾個人，全部問完後再看潘乙（yu）的回想請求。
       const reflect = town.calls.find(({ path, body }) => path === '/api/mind/reflect' && body.resident.id === 'yu')!.body as StoryBody
       expect(reflect.goals[0]).toBe('陪梁甲一起去')
+      expect(reflect.style).toBe('奇幻懸疑的校園故事')
       expect(town.minds.mindOf('yu')!.goals).toEqual(['明天去書屋'])
       const plans = town.calls.filter(({ path }) => path === '/api/mind/plan').map(({ body }) => body as StoryBody)
       const yu = plans.find(({ resident }) => resident.id === 'yu')!

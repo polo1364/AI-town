@@ -2,7 +2,7 @@ import { friendshipLabel, friendshipOf, pairKey } from '../simulation/interactio
 import { townSituation } from '../simulation/incidents'
 import { newsTextAt } from '../simulation/news'
 import { dayOf } from '../simulation/plans'
-import { scriptGoalOf } from '../story/storyMode'
+import { scriptGoalOf, storyStyle } from '../story/storyMode'
 import type { TownSimulationState } from '../simulation/townSimulation'
 import { aiOf, personaOf, placeNames, storyPlaceOf } from './personas'
 import { townFetch } from './townFetch'
@@ -200,6 +200,8 @@ export class AiDialogueDirector {
       ...(minds.some(Boolean) ? { minds: minds.map((text) => text.slice(0, 100)) } : {}),
       // 天氣與小鎮正在發生的事：下雨天會聊到雨，出事時會關心一下。
       ...townSituation(simulation),
+      // 小說劇場：聊天的語氣照書走。
+      ...storyStyle(simulation.story),
     }
     const generation = this.generation
     void this.fetcher('/api/talk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

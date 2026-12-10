@@ -18,7 +18,7 @@ import { castDefinitions, definitionOf, MAYOR_ID, newcomerOf, originalOf, setCas
 import { endingDue } from '../simulation/endings'
 import { personalityFor, traitTags, uniquePersonalities } from '../simulation/personalities'
 import { AI_TAGS, aiOf, setAiChoices, setPersonaChoices, setStory, workOf } from './personas'
-import { scriptGoalOf } from '../story/storyMode'
+import { canDecideAt, scriptGoalOf, storyCues, storyStyle } from '../story/storyMode'
 import { storyPackSchema, type StoryPack } from '../story/storyPack'
 import { residentColor, roleLabels } from './residentLabels'
 import { DigestLine, TownToday } from './TownToday'
@@ -89,7 +89,7 @@ function startTown(project: MapProject, setup: GameSetup, story?: StoryPack | nu
   // 小說劇場：書中角色的人設與地點的劇中名稱（沒演就清掉）；主題由劇本每天一章給。
   setStory(story ?? undefined)
   const theme = story ? null : townThemeFor(setup.theme, castDefinitions())
-  return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities, gameDays: setup.gameDays, theme, cast: setup.cast, ...(story ? { story } : {}) })
+  return createTownSimulation(project, { seed: randomSeed(), newcomers: true, weather: true, incidents: true, personalities, gameDays: setup.gameDays, theme, cast: setup.cast, ...(story ? { story, randomIncidents: setup.story?.incidents === true } : {}) })
 }
 
 /** 接著上次存下來的小鎮：把那場遊戲的性格和 AI 分配套回去。 */
@@ -145,6 +145,8 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
   const [boardReply, setBoardReply] = useState<{ text: string; ok: boolean; residentIds: string[] } | null>(null)
   const boardInputRef = useRef<HTMLInputElement>(null)
   const boardReadersRef = useRef(new Set<string>())
+  // 小說劇場：已經請居民想過的劇本事件（讀檔前就觸發過的，不再想一次）。
+  const storyCuesRef = useRef(new Set(storyCues(simulation.story, simulation.timeMinutes).map(({ id }) => id)))
   const populationRef = useRef(simulation.residents.length)
   const [, setMindVersion] = useState(0)
   const simulationRef = useRef(simulation)
@@ -218,6 +220,7 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
     setSimulationGeneration((generation) => generation + 1)
     actionsRef.current.clear()
     boardReadersRef.current.clear()
+    storyCuesRef.current.clear()
     setBoardReply(null)
     setEvents([])
     endingDoneRef.current = false
@@ -409,6 +412,7 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
       ai: aiOf(MAYOR_ID), day: day + 1, title: [...latest.title].slice(0, 24).join(''),
       highlights: latest.highlights.map(recapLine), teaser: latest.teaser.slice(0, 2).map((line) => [...line].slice(0, 60).join('')),
       final: isFinalEpisode(simulationRef.current, day + 1), ...(simulationRef.current.theme ? { theme: simulationRef.current.theme.prompt.slice(0, 120) } : {}),
+      ...storyStyle(simulationRef.current.story),
     }
     void townFetch('/api/mind/episode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then((response) => response.ok ? response.json() as Promise<EpisodeCopy> : null).catch(() => null)
@@ -478,6 +482,15 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
       }
     }
   }, [simulation.news])
+
+  // 小說劇場：劇本的悄悄話與改主意觸發後，請那個人想想要不要改行程（每個事件一次；太晚就不改了）。
+  useEffect(() => {
+    for (const cue of storyCues(simulation.story, simulation.timeMinutes)) {
+      if (storyCuesRef.current.has(cue.id)) continue
+      storyCuesRef.current.add(cue.id)
+      if (canDecideAt(simulation.timeMinutes)) residentMinds.decideNow(cue.residentId, cue.trigger)
+    }
+  }, [simulation.story, simulation.timeMinutes])
 
   // AI 台詞回來後，把「小鎮正在發生」裡那段聊天的引言換成實際說的第一句。
   useEffect(() => {
@@ -561,7 +574,7 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
   const cardRecord = card ? simulation.episodes?.find((record) => record.day === card.day) : undefined
   const cardProps = !card ? null : card.kind === 'open'
     ? { kind: 'open' as const, number: card.day + 1, title: episodeTitle(simulation, card.day), final: isFinalEpisode(simulation, card.day), lines: recapOf(simulation.episodes?.find((record) => record.day === card.day - 1)), theme: simulation.theme }
-    : cardRecord ? { kind: 'end' as const, number: card.day + 1, title: cardRecord.title, final: isFinalEpisode(simulation, card.day), lines: teaserOf(cardRecord), nextTitle: cardRecord.copy?.nextTitle || cardRecord.nextTitle, nextFinal: isFinalEpisode(simulation, card.day + 1), theme: simulation.theme } : null
+    : cardRecord ? { kind: 'end' as const, number: card.day + 1, title: cardRecord.title, final: isFinalEpisode(simulation, card.day), lines: teaserOf(cardRecord), nextTitle: (simulation.story ? '' : cardRecord.copy?.nextTitle) || cardRecord.nextTitle, nextFinal: isFinalEpisode(simulation, card.day + 1), theme: simulation.theme } : null
   const scene = project.scenes.find(({ id }) => id === activeSceneId) ?? outdoor
   const rooms = project.scenes.filter(({ kind }) => kind === 'indoor')
   // 大樓的走廊和各戶算同一棟房子（只列大廳）。

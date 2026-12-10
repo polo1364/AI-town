@@ -427,6 +427,7 @@
 .new-game-story p { flex-basis: 100%; margin: 0; color: #7d6a45; font-size: 13px; line-height: 1.5; }
 .new-game-story p strong { color: #7a4a1e; }
 .new-game-story p small { display: block; margin-top: 2px; color: #9b906c; font-size: 11px; }
+.new-game-story-incidents { display: flex; flex-basis: 100%; align-items: center; gap: 6px; color: #7d6a45; font-size: 12px; cursor: pointer; }
 .new-game-theme-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .new-game-theme-top h3 { margin: 0 6px 0 0; color: #6f5b34; font-size: 14px; }
 .new-game-theme-options button { min-height: 36px; padding: 6px 12px; border: 1px solid #d0c5a3; background: #fffbef; color: #7a6845; font-size: 13px; cursor: pointer; }

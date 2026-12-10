@@ -205,31 +205,33 @@ interface StoryBeat {
 
 ### 5. 按時觸發事件
 
-- 檢查放在 `TownApp` 的 effect（`decideNow` 在 town 層，不在純函式的模擬裡）：每次時間前進就檢查當天章節的 `beats`，時間到且 id 不在 `story.firedBeats` 就執行一次，再透過 `setSimulation` 把 id 寫回 `firedBeats`，讀檔後不會重複。
+- 觸發放在模擬裡（`townSimulation.ts` 的 `advanceStory()` → `playBeat()`）：每一步檢查當天章節的 `beats`（`dueBeats()`），時間到且 id 不在 `story.firedBeats` 就執行一次並寫回 `firedBeats`，讀檔後不會重複。中途開局時，當天早上已過的事件會補上。
   - `notice` → `queueMayorNotice`
-  - `whisper` → `tellResident`（對象是 `to`）。居民的記憶會記成「有人悄悄告訴我」，劇本撰寫時要考慮這個來源。
-  - `decide` → `decideNow(to, text)`，讓該角色依事件重排行程。只在 07:30–19:30 且有開 AI 時有效，轉換工具在這個時段外的 decide 會報錯。
+  - `whisper` → 建立一則來源為 `story` 的消息給 `to`，生活紀錄寫「某某得知一件事」；居民心智把來源寫成「我自己得知的」。之後聊天時消息會照常傳開。
+  - `decide` → 只記進 `firedBeats`。`TownApp` 的 effect 用 `storyCues()` 找出今天已觸發的悄悄話與改主意，每個只呼叫一次 `decideNow(to, text)`；只在 07:30–19:30 呼叫，劇本包格式也擋下這個時段外的 decide。
 - 對象還沒在鎮上（理論上第 2 節的入住已排除）時，該 beat 記為略過並寫進生活紀錄。
 
 ### 6. 語氣跟著書走
 
-- `server/townMind.ts` 與 `server/townTalk.ts` 的請求 schema 新增可選欄位 `style`（≤ 60 字）。
-- 有 `style` 時，上表列出的各系統提示裡「溫馨小鎮」「語氣溫暖」的句子換成 `style.tone`；沒有時維持原字串。共用規則（台灣繁中、不提遊戲／AI／真人品牌）保留。
+- `server/townMind.ts` 與 `server/townTalk.ts` 的請求 schema 新增可選欄位 `style`（≤ 60 字），瀏覽器端由 `storyStyle()` 從劇本包的 `style.tone` 帶入。
+- 有 `style` 時，`server/storyStyle.ts` 的 `withStyle()` 把各系統提示裡「溫馨小鎮」「語氣溫暖」的句子換成中性說法，再加一行「故事基調：…」；沒有時維持原字串。共用規則（台灣繁中、不提遊戲／AI／真人品牌）保留。
 - 題材較黑暗的書（如《血月獻祭》）在 `tone` 裡寫明「不寫血腥細節」，避免模型拒答或產出不適內容。
 
 ### 7. 影集
 
-- `episodes.ts` 的 `episodeTitle`（`:106`）在劇場模式改用當天章名；`teaserFor`（`:118`）的下一集預告用下一章章名。
+- `episodes.ts` 的 `episodeTitle` 在劇場模式改用當天章名（AI 取的下一集名字不採用）；`teaserFor` 的預告第一句是「下一章「章名」……」，最後一集前改成「最終章，故事就要落幕。」
 - 旁白請求（`TownApp.tsx:393-412`）已送 `theme.prompt`，換章後自然帶入當章前提，不需另改。
 
 ### 8. 隨機事件
 
 - 目前 `incidents` 同時控制「警消修車三人在不在鎮上」和「小偷、火警等隨機事件」（`townSimulation.ts:314`）。
-- 劇場模式要保留這三個槽位給角色，但隨機事件可能打亂劇情。新增一個只關隨機事件、不移除人員的選項，劇場模式預設關閉隨機事件。
+- 劇場模式要保留這三個槽位給角色，但隨機事件可能打亂劇情。新增 `randomIncidents`：為 `false` 時警消照樣在鎮上、處理完還沒結束的事，但不會再隨機出事。劇場模式預設關閉，開新遊戲的劇場選單有勾選框可以打開（存在 `GameSetup.story.incidents`）。
 
 ## 先處理的既有問題
 
 `src/town/residentMinds.ts:408`（decide）與 `:485`（plan）送出的 `others` 沒有截斷，但 `server/townMind.ts` 的 schema 限制 `others` 最多 8 人（plan `:21`、decide `:43`、think `:64`）；只有 think（`:318`）有 `.slice(0, 8)`。開局就有 10 人，`others` 是 9 人，所以依程式碼判斷，目前每一局從第 1 天起 plan 與 decide 都會被 schema 擋下（伺服器與瀏覽器版都是）；重試 3 次後放棄，居民退回固定作息，表面看不出錯。劇場模式人更多，影響更大。
+
+**第三期已完成（2026-12-10）**：事件節拍、故事基調、影集章名與隨機事件開關都已接上。驗證：新增的劇場、語氣與影集測試通過，全部 375 個測試與 `tsc -b` 通過；瀏覽器以 4 倍速實跑《隋唐書院祭》第一集第 1 天：09:00 公告貼出、13:30 悄悄話讓梁佳雯得知並在聊天中傳開、16:00 梁佳雯照劇本改行程去探暗門，片頭集名是章名，整天沒有隨機事件；伺服器確認會擋下超過 60 字的 `style`。觀察到的問題：試點劇本第 1 章的開場公告和 09:00 的公告事件內容幾乎一樣，布告欄出現兩張相近的公告，轉換工具可以去重；悄悄話會被居民傳給所有人（包括反派），想保密的情節目前做不到。
 
 **第二期已完成（2026-12-10）**：模擬層在 `src/story/storyMode.ts` 與 `townSimulation.ts` 的 `advanceStory()`；心智層的 `goalsFor`、`othersFor`、`situationFor` 在 `residentMinds.ts`；對話新增每位說話者的 `goal`；開新遊戲的「小說劇場」選單在 `src/town/StoryPicker.tsx`。驗證：新增的劇場、心智與對話測試通過，全部 368 個測試與 `tsc -b` 通過；瀏覽器實跑《隋唐書院祭》第一集：13 位居民的名字照劇本、遊戲天數為 4、第 1 章公告貼出、AI 排的行程使用劇中地點名並繞著劇本目標、居民卡顯示劇本目標、重新整理後劇本仍在。已知限制：地點改名對所有人生效，所以沒入戲的居民也會在「茶道社社辦」（原咖啡館）照常煮咖啡；選了劇本後「玩幾天」的設定不生效，以章數為準。
 
