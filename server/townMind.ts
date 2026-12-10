@@ -205,10 +205,15 @@ export const REFLECT_SYSTEM = [
 /** 這場遊戲的主題：一直在大家心上，但不是每件事都要扯上它。 */
 export const themeLine = (theme: string) => `小鎮這陣子的大事：${theme}（依自己的個性和身分對這件事有自己的態度和行動；常會想到、聊到它，但不必每件事都扯上它）`
 
+/** 看天氣給的提醒：下雨才帶傘；起霧看不清楚遠處；其他時候不必帶傘。 */
+export const weatherHint = (weather: string) => /雨/.test(weather) ? '（下雨：戶外的行程要帶傘，或改到室內）'
+  : /霧/.test(weather) ? '（起霧：看不清楚遠處，不適合看風景、划船；沒有下雨，不必帶傘）'
+    : '（沒有下雨，不必帶傘）'
+
 /** 天氣與小鎮正在發生的事：下雨時少排戶外行程，出事時可以去關心或避開。 */
 const situationLines = ({ weather, alert, theme }: { weather?: string; alert?: string; theme?: string }) => [
   ...(theme ? [themeLine(theme)] : []),
-  ...(weather ? [`天氣：${weather}（下雨時戶外的行程要考慮帶傘或改到室內）`] : []),
+  ...(weather ? [`天氣：${weather}${weatherHint(weather)}`] : []),
   ...(alert ? [`小鎮此刻發生的事：${alert}`] : []),
 ]
 

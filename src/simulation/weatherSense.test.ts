@@ -73,6 +73,16 @@ describe('weather sense', () => {
     })
   })
 
+  it('drops an AI-written umbrella when it is not raining', () => {
+    const weatherSeed = seedFor('fog', at(6), at(11))
+    let state: TownSimulationState = { ...createTownSimulation(project, { seed: 5, weather: true, startTimeMinutes: at(8) }), weatherSeed }
+    state = { ...state, residents: state.residents.map((resident) => resident.id === 'yu' ? { ...resident, impulse: { sceneId: OUTDOOR, activity: 'visiting', action: '撐傘去廣場找阿辰', preferredActions: ['休息'], durationMinutes: 30, keepAction: true }, destination: null, path: [], activity: 'waiting', retryAtMinutes: at(8) } : resident) }
+    const seen = new Set<string>()
+    run(state, 90, (current) => { seen.add(current.residents.find(({ id }) => id === 'yu')!.currentAction) })
+    expect([...seen].some((action) => action.includes('去廣場找阿辰'))).toBe(true)
+    expect([...seen].some((action) => action.includes('傘'))).toBe(false)
+  })
+
   it('does not idle, picnic or row outside in a storm', () => {
     const weatherSeed = seedFor('storm', at(12), at(17, 30))
     const state = { ...createTownSimulation(project, { seed: 7, weather: true, incidents: true, newcomers: true, startTimeMinutes: at(12) }), weatherSeed }

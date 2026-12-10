@@ -1118,7 +1118,9 @@ const undress = (action: string) => action.startsWith(UMBRELLA) ? action.slice(U
 function dressForWeather(state: TownSimulationState, outdoorId: string | undefined) {
   const rainy = isRainy(state.weather)
   for (const resident of state.residents) {
-    const action = undress(resident.currentAction)
+    // AI 排的行程有時寫著「撐傘去……」：沒下雨就不撐（開了天氣才管）。
+    const raw = undress(resident.currentAction)
+    const action = state.weatherEnabled && !rainy ? raw.replace(/撐(著)?傘/g, '') || raw : raw
     const riding = resident.travel?.stage === 'riding' ? resident.travel.kind : null
     const asleep = resident.phase === 'night' && resident.activity === 'resting'
     const outside = rainy && resident.sceneId === outdoorId && !asleep && riding !== 'police-car' && riding !== 'fire-engine'
