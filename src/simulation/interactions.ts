@@ -3,6 +3,7 @@ import { apartmentFloors, apartmentUnits, leisureSpots } from '../domain/townPro
 import { createNews, newsKnownBy, newsTextAt, shareNews, type NewsItem } from './news'
 import { maliceOf, NEUTRAL_TRAITS, personalityFor, type Traits } from './personalities'
 import { isRainy, type WeatherKind } from './weather'
+import { fitsWeather } from './weatherSense'
 import type { RepairJob } from './repairs'
 import { themeRules } from './themes'
 import { newcomerOf, renameText, type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop } from './residents'
@@ -278,10 +279,20 @@ const roleTopics: Topic[] = [
   { speaker: 'pastry', label: '聊烘焙', lines: ['奶油要退冰到剛好，塔皮才會酥。', '原來做甜點這麼講究。'] },
 ]
 
-function timeTopics(hour: number): Topic[] {
-  if (hour < 11) return [{ label: '聊早晨的天氣', lines: ['早安！今天的陽光真舒服。', '早安～很適合出門走走。'] }]
+function timeTopics(hour: number, weather?: WeatherKind): Topic[] {
+  // 半夜還醒著的人碰到面。
+  if (weather && (hour >= 21 || hour < 5)) return [{ label: '聊怎麼還沒睡', lines: ['這麼晚了，你也睡不著嗎？', '是啊，夜裡的小鎮好安靜。'] }]
+  if (hour < 11) {
+    if (weather === 'storm') return [{ label: '聊早晨的大雨', lines: ['早安！雨下得好大，你有帶傘嗎？', '有啦，鞋子還是濕了一半。'] }]
+    if (weather === 'drizzle') return [{ label: '聊早晨的小雨', lines: ['早安！又在飄毛毛雨了。', '早安～出門記得帶把傘。'] }]
+    if (weather === 'fog') return [{ label: '聊早晨的霧', lines: ['早安！今天霧好濃，都看不清楚對面。', '早安～走路要小心喔。'] }]
+    if (weather === 'cloudy') return [{ label: '聊早晨的天氣', lines: ['早安！今天天空陰陰的。', '早安～不過涼涼的很舒服。'] }]
+    return [{ label: '聊早晨的天氣', lines: ['早安！今天的陽光真舒服。', '早安～很適合出門走走。'] }]
+  }
   if (hour < 14) return [{ label: '聊午餐吃什麼', lines: ['中午想吃點什麼呢？', '聽說咖啡館的鹹派很好吃。'] }]
-  if (hour < 18) return [{ label: '聊下午的安排', lines: ['下午有什麼計畫嗎？', '想去廣場坐一下，曬曬太陽。'] }]
+  if (hour < 18) return [weather && weather !== 'sunny'
+    ? { label: '聊下午的安排', lines: ['下午有什麼計畫嗎？', isRainy(weather) ? '雨這麼大，想待在室內看看書。' : '想去咖啡館坐一下。'] }
+    : { label: '聊下午的安排', lines: ['下午有什麼計畫嗎？', '想去廣場坐一下，曬曬太陽。'] }]
   return [{ label: '聊晚餐要煮什麼', lines: ['今晚打算煮什麼？', '大概煮一鍋蔬菜湯吧。'] }]
 }
 
@@ -297,7 +308,7 @@ export function chooseTopic(state: SocialState, a: SocialResident, b: SocialResi
   const hour = Math.floor(state.timeMinutes / 60) % 24
   const options: Array<{ topic: Topic; first: SocialResident; second: SocialResident }> = []
   const add = (topic: Topic, first = a, second = b) => options.push({ topic, first, second })
-  for (const topic of timeTopics(hour)) add(topic)
+  for (const topic of timeTopics(hour, state.weather)) add(topic)
   add({ label: '交換小鎮近況', lines: ['最近小鎮好熱鬧呢。', '對呀，大家都忙著自己的事。'] })
   for (const topic of roleTopics) {
     if (topic.speaker === a.role) add(topic, a, b)
@@ -315,7 +326,9 @@ export function chooseTopic(state: SocialState, a: SocialResident, b: SocialResi
       for (const lines of personalityFor(self.id, state.personalities[self.id]).lines) add({ label: '聊起心裡話', lines: [renameText(lines[0]), renameText(lines[1])] }, self, other)
     }
   }
-  return pick(state, options)
+  // 說的話要和天氣、時間對得上（下大雨不說「天氣這麼好」）。沒開天氣時不擋。
+  const fitting = options.filter(({ topic }) => topic.lines.every((line) => fitsWeather(line, state.weather, state.timeMinutes)))
+  return pick(state, fitting.length ? fitting : options)
 }
 
 const serviceLines: Record<string, { label: string; lines: [string, string] }[]> = {
@@ -485,7 +498,8 @@ function startService(state: SocialState, worker: SocialResident, customer: Soci
 
 function startGreeting(state: SocialState, a: SocialResident, b: SocialResident, now: number) {
   const hour = Math.floor(now / 60) % 24
-  const hello = hour < 11 ? '早安' : hour < 18 ? '午安' : '晚安'
+  // 晚安是睡前說的：傍晚說「晚上好」，九點以後到天亮前才說晚安。
+  const hello = hour < 5 || hour >= 21 ? '晚安' : hour < 11 ? '早安' : hour < 18 ? '午安' : '晚上好'
   a.speech = { text: `${hello}，${b.name}！`, from: now, until: now + 2 }
   b.speech = { text: pick(state, ['你好呀～', '嗨！今天也加油！', '要去哪裡呀？']), from: now + 1, until: now + 3 }
   befriend(state, a.id, b.id, 1)

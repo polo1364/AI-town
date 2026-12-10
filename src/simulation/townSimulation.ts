@@ -8,6 +8,7 @@ import {
 } from './interactions'
 import { personalityFor, traitsFrom, type Traits } from './personalities'
 import { isRainy, weatherAt, weatherInfo, type WeatherKind } from './weather'
+import { clearSky } from './weatherSense'
 import {
   BOARDING_MINUTES, bikeDropFor, doorSideOf, bikeStation, curbNear, RIDE_SPEED, routeBetween, EMERGENCY_MIN_WALK, initialBikes, initialVehicles, planBikeTrip, rideSpeedOf, roadGridOf, VEHICLE_HOMES,
   type Travel, type Vehicle,
@@ -19,7 +20,7 @@ import { themedWeather, themeThoughtsFor, type TownTheme } from './themes'
 import { sameNotice, type StoryPack } from '../story/storyPack'
 import { chapterFor, createStory, dueBeats, STORY_ORIGIN, storyCast, storyResidentIds, storyThemeFor, type StoryBeat, type TownStory } from '../story/storyMode'
 import { closeEpisode, noteEpisode, type EpisodeNotes, type EpisodeRecord } from './episodes'
-import { asleepAt, nightHabitOf, nightOf, quietHours, type NightHabit } from './nightHabits'
+import { asleepAt, nightHabitOf, nightOf, nightStopsAt, quietHours, type NightHabit } from './nightHabits'
 import { describeExperience, PATTERN_MEMORY, pickThought, THOUGHT_MEMORY, type Experience } from './thoughts'
 import {
   cleanThought, dayOf, validatePlan, validateStop,
@@ -72,6 +73,8 @@ export interface ResidentState {
   impulse: ImpulseStop | null
   /** 晚上醒著（夜貓子、失眠）的事已經記進生活紀錄的那一晚（nightOf）。 */
   nightNoted?: number
+  /** 大家睡了還醒著（21:00–07:00 之間醒著）。換成晚上的作息時用。 */
+  lateNight?: boolean
   socialCooldownUntil: number
   /** 居民自己排的今天計畫；沒有或不是今天的就照固定作息。 */
   plan: ResidentPlan | null
@@ -296,12 +299,14 @@ export function activePlan(resident: Pick<ResidentState, 'plan'>, now: number): 
 const habitOf = (town: Pick<TownSimulationState, 'personalities'> | undefined, residentId: string, now: number) => nightHabitOf(residentId, town?.personalities?.[residentId], now)
 
 /** 大家都睡了，這個人還醒著（或天沒亮就起床）：照他的習慣輪流做晚上的事。 */
-function nightStopFor(resident: ResidentState, definition: ResidentDefinition, habit: NightHabit, outdoorId: string | undefined, town?: TownSimulationState): ImpulseStop {
-  const stop = habit.stops[resident.routineIndex % habit.stops.length]
+function nightStopFor(resident: ResidentState, definition: ResidentDefinition, habit: NightHabit, now: number, outdoorId: string | undefined, town?: TownSimulationState): ImpulseStop {
+  // 下雨天（或鎮上沒有街道）不出門：只挑室內的事做，不會在家裡「看星星」。
+  const goOut = Boolean(outdoorId) && !(town && isRainy(town.weather))
+  const stops = nightStopsAt(habit, now, goOut, clearSky(town?.weather))
+  const stop = stops[resident.routineIndex % stops.length]
   const job = definition.routine.find(({ activity }) => activity === 'working')
   if (stop.where === 'work' && job) return { sceneId: job.sceneId, activity: 'working', action: stop.action, preferredActions: [...job.preferredActions], durationMinutes: stop.minutes, keepAction: true }
-  // 下雨天不出門，在家裡做。
-  const sceneId = stop.where === 'outdoor' && outdoorId && !(town && isRainy(town.weather)) ? outdoorId : resident.homeSceneId
+  const sceneId = stop.where === 'outdoor' && goOut ? outdoorId! : resident.homeSceneId
   return { sceneId, activity: sceneId === resident.homeSceneId ? 'resting' : stop.activity, action: stop.action, preferredActions: [...stop.preferredActions], durationMinutes: stop.minutes, keepAction: true }
 }
 
@@ -310,15 +315,53 @@ const upAtNight = (resident: ResidentState, now: number, habit: NightHabit | nul
 
 function routineFor(resident: ResidentState, definition: ResidentDefinition, now: number, town?: TownSimulationState, outdoorId?: string): ImpulseStop {
   if (resident.phase === 'night') return { sceneId: definition.homeSceneId, activity: 'resting', action: '回家睡覺', preferredActions: ['睡', '休息'], durationMinutes: 60 }
-  if (resident.impulse) return resident.impulse
+  if (resident.impulse) return rainCheck(resident.impulse, definition, now, town, outdoorId)
   const habit = habitOf(town, resident.id, now)
-  if (upAtNight(resident, now, habit)) return nightStopFor(resident, definition, habit, outdoorId, town)
+  if (upAtNight(resident, now, habit)) return nightStopFor(resident, definition, habit, now, outdoorId, town)
   const plan = activePlan(resident, now)
-  if (plan) return plan.stops[plan.index % plan.stops.length]
-  const stop = definition.routine[resident.routineIndex % definition.routine.length]
-  // 下大雨時，原本要在外面閒晃的行程改到咖啡館躲雨（在外面工作的人照常）。
-  if (town?.weather === 'storm' && stop.sceneId === outdoorId && stop.activity === 'visiting' && isRainy(town.weather)) {
-    return { sceneId: 'cafe-interior', activity: 'visiting', action: '到咖啡館躲雨', preferredActions: ['喝', '咖啡'], durationMinutes: stop.durationMinutes }
+  if (plan) return rainCheck(plan.stops[plan.index % plan.stops.length], definition, now, town, outdoorId)
+  return rainCheck(definition.routine[resident.routineIndex % definition.routine.length], definition, now, town, outdoorId)
+}
+
+/** 下雨天不適合的戶外休閒（小雨也不做）。 */
+const NOT_IN_RAIN = /野餐|划船|看星星|等流星|月亮|跳舞|許願|寫生|曬太陽|看風景|看湖景|觀景台/
+/** 大雨時改到室內做的戶外工作：[符合的動作, 改到哪裡（home、cafe 或 fire-station）, 改做什麼]。 */
+const STORM_WORK: ReadonlyArray<readonly [RegExp, 'home' | 'cafe-interior' | 'fire-station', string]> = [
+  [/釣魚/, 'home', '下大雨，在家整理釣具'],
+  [/彈吉他|演奏|賣藝|唱歌/, 'cafe-interior', '到咖啡館裡彈吉他'],
+  [/體能訓練/, 'fire-station', '在消防局裡做體能訓練'],
+  [/和居民打招呼/, 'cafe-interior', '到咖啡館和躲雨的居民打招呼'],
+  [/顧.*攤/, 'home', '下大雨收攤，回家整理貨'],
+]
+
+/**
+ * 看天氣調整這一站：大雨時在外面閒晃改去咖啡館躲雨（晚上咖啡館關了就回家），小雨也不野餐、划船、看星星；
+ * 大雨時在外面釣魚、彈吉他、訓練的人改到室內。巡邏、送信、修車照常（撐傘或穿雨衣）。
+ * 出勤、修車、溜進別人家、指定站位的行程不改。
+ */
+function rainCheck(stop: ImpulseStop, definition: ResidentDefinition, now: number, town: TownSimulationState | undefined, outdoorId: string | undefined): ImpulseStop {
+  if (!town?.weather || !outdoorId || stop.sceneId !== outdoorId) return stop
+  if (stop.incidentId !== undefined || stop.repair || stop.sneak || stop.standAt) return stop
+  if (!isRainy(town.weather)) {
+    // 起霧看不到風景、不划船；沒有太陽就不曬太陽。
+    if (stop.activity === 'visiting' && town.weather === 'fog' && /划船|看風景|看湖景|觀景台|看湖/.test(stop.action)) {
+      return { ...stop, action: '霧太濃看不到風景，在湖邊散散步', preferredActions: ['欣賞', '休息'], keepAction: true }
+    }
+    if (/曬太陽/.test(stop.action) && town.weather !== 'sunny') return { ...stop, action: stop.action.replace('曬太陽', '休息'), keepAction: true }
+    return stop
+  }
+  const storm = town.weather === 'storm'
+  const shelter = (action: string): ImpulseStop => quietHours(now)
+    ? { sceneId: definition.homeSceneId, activity: 'resting', action: '雨太大，回家待著', preferredActions: ['休息'], durationMinutes: stop.durationMinutes }
+    : { sceneId: 'cafe-interior', activity: 'visiting', action, preferredActions: ['喝', '咖啡'], durationMinutes: stop.durationMinutes }
+  if (stop.activity === 'visiting' && (storm || NOT_IN_RAIN.test(stop.action))) return shelter(storm ? '到咖啡館躲雨' : '下雨了，改到咖啡館坐坐')
+  if (stop.activity === 'working' && storm) {
+    const swap = STORM_WORK.find(([pattern]) => pattern.test(stop.action))
+    if (!swap) return stop
+    const [, where, action] = swap
+    if (where === 'cafe-interior' && quietHours(now)) return shelter(action)
+    const sceneId = where === 'home' ? definition.homeSceneId : where
+    return { sceneId, activity: where === 'home' ? 'resting' : 'working', action, preferredActions: where === 'fire-station' ? ['裝備', '休息'] : where === 'home' ? ['休息'] : ['休息', '咖啡'], durationMinutes: stop.durationMinutes, keepAction: true }
   }
   return stop
 }
@@ -427,8 +470,7 @@ function updateWeather(state: TownSimulationState, outdoorId: string) {
   state.weather = weather
   const info = weatherInfo[weather]
   logJournal(state, [], `${info.emoji} ${info.start}`, 'weather')
-  if (!info.rainy) return
-  for (const resident of state.residents) {
+  if (info.rainy) for (const resident of state.residents) {
     if (resident.sceneId !== outdoorId || resident.interaction || !resident.impulse || resident.impulse.sceneId !== outdoorId) continue
     resident.impulse = null
     resident.destination = null
@@ -437,18 +479,24 @@ function updateWeather(state: TownSimulationState, outdoorId: string) {
     resident.currentAction = '下雨了，趕快收拾回室內'
     resident.retryAtMinutes = state.timeMinutes
   }
-  if (weather !== 'storm') return
-  // 下大雨：照作息正要去外面閒晃、或已經在外面閒晃的人，改去躲雨（routineFor 會改排咖啡館）。
+  // 天氣變了，正在外面做（或正要去外面做）的事不適合了：放下來，換成 routineFor 依天氣改排的行程
+  // （大雨去咖啡館躲雨、起霧不看風景、陰天不看星星……）。
   for (const resident of state.residents) {
-    if (resident.phase !== 'day' || resident.interaction || resident.impulse || activePlan(resident, state.timeMinutes)) continue
+    if (resident.phase !== 'day' || resident.interaction) continue
     if (resident.activity === 'waiting' && !resident.destination) continue
     const definition = definitionOf(resident.id)
-    const stop = definition?.routine[resident.routineIndex % definition.routine.length]
-    if (!stop || stop.sceneId !== outdoorId || stop.activity !== 'visiting') continue
+    if (!definition) continue
+    const stop = routineFor(resident, definition, state.timeMinutes, state, outdoorId)
+    const doingOutside = resident.sceneId === outdoorId && resident.activity !== 'walking'
+    const headingOutside = resident.destination?.kind === 'activity' && resident.sceneId === outdoorId
+    if (!doingOutside && !headingOutside) continue
+    const moved = stop.sceneId !== outdoorId
+    const renamed = stop.keepAction && !resident.currentAction.endsWith(stop.action) && resident.activity !== 'walking'
+    if (!moved && !renamed) continue
     resident.destination = null
     resident.path = []
     resident.activity = 'waiting'
-    resident.currentAction = '下大雨了，找地方躲雨'
+    resident.currentAction = weather === 'storm' ? '下大雨了，找地方躲雨' : info.rainy ? '下雨了，換個地方' : weather === 'fog' ? '起霧了，看不清楚' : '雲遮住了天空'
     resident.retryAtMinutes = state.timeMinutes
   }
 }
@@ -1053,6 +1101,32 @@ function destinationValid(project: MapProject, scene: MapScene, destination: Des
     && object.interaction.action === destination.action
 }
 
+/** 走過去準備做某件事：「準備晨間散步」；本來就是「準備……」的不再重複。 */
+const getReady = (action: string) => action.startsWith('準備') ? action : `準備${action}`
+
+/** 廚房家具寫的是「準備晚餐」：照時間說成早餐、午餐、點心或晚餐。 */
+export function mealOf(action: string, now: number): string {
+  if (!action.includes('晚餐')) return action
+  const hour = Math.floor((((now % 1440) + 1440) % 1440) / 60)
+  return action.replace('晚餐', hour < 10 ? '早餐' : hour < 14 ? '午餐' : hour < 17 ? '點心' : '晚餐')
+}
+
+/** 下雨天在外面：撐傘（騎腳踏車的穿雨衣，坐在警車、消防車裡的不用）。 */
+export const UMBRELLA = '撐著傘'
+export const RAINCOAT = '穿著雨衣'
+const undress = (action: string) => action.startsWith(UMBRELLA) ? action.slice(UMBRELLA.length) : action.startsWith(RAINCOAT) ? action.slice(RAINCOAT.length) : action
+function dressForWeather(state: TownSimulationState, outdoorId: string | undefined) {
+  const rainy = isRainy(state.weather)
+  for (const resident of state.residents) {
+    const action = undress(resident.currentAction)
+    const riding = resident.travel?.stage === 'riding' ? resident.travel.kind : null
+    const asleep = resident.phase === 'night' && resident.activity === 'resting'
+    const outside = rainy && resident.sceneId === outdoorId && !asleep && riding !== 'police-car' && riding !== 'fire-engine'
+    const cycling = riding === 'bike' || /騎腳踏車|騎車/.test(action)
+    resident.currentAction = outside ? `${cycling ? RAINCOAT : UMBRELLA}${action}` : action
+  }
+}
+
 function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop & { planned?: boolean }, now: number, town: TownSimulationState) {
   const destination = resident.destination
   if (!destination) return
@@ -1092,9 +1166,14 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
     resident.activity = 'waiting'
     resident.currentAction = elevator ? `搭電梯到${target.name}` : `走進${target.name}`
     resident.retryAtMinutes = now
+  } else if (resident.sceneId !== stop.sceneId) {
+    // 走到一半行程變了（例如突然下雨改在家裡做事）：不在這裡做，重新找路去新的地方。
+    resident.destination = null
+    resident.activity = 'waiting'
+    resident.retryAtMinutes = now
   } else {
     resident.activity = stop.activity
-    resident.currentAction = stop.planned || stop.keepAction ? stop.action : destination.action
+    resident.currentAction = mealOf(stop.planned || stop.keepAction ? stop.action : destination.action, now)
     resident.facing = destination.facing
     resident.activityUntil = now + stayMinutes(town, resident.id, stop)
     // 睡著的人每小時會原地「重新抵達」一次；夜裡不寫內心話，免得一整晚的夢話把日誌洗掉。
@@ -1163,6 +1242,22 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     resident.path = []
     resident.activity = 'waiting'
     resident.retryAtMinutes = now
+  }
+  // 大家睡了（21:00）還醒著、或天亮了（07:00）：放下手邊的事，換成晚上（或白天）的作息。
+  // 店都關了，不會有人還在店裡買東西；出勤和修車的人把事情做完。
+  const late = resident.phase === 'day' && quietHours(now)
+  if (late !== Boolean(resident.lateNight)) {
+    resident.lateNight = late || undefined
+    const duty = resident.impulse && (resident.impulse.incidentId !== undefined || resident.impulse.repair)
+    if (resident.phase === 'day' && !duty) {
+      resident.routineIndex = 0
+      resident.impulse = null
+      resident.nextUp = null
+      resident.destination = null
+      resident.path = []
+      resident.activity = 'waiting'
+      resident.retryAtMinutes = now
+    }
   }
   const stop = routineFor(resident, definition, now, town, project.scenes.find(({ kind }) => kind === 'outdoor')?.id)
   resident.targetSceneId = stop.sceneId
@@ -1235,7 +1330,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     resident.elevatorAt = undefined
     resident.doorAt = undefined
     resident.activity = 'walking'
-    resident.currentAction = scene.id === stop.sceneId ? `準備${stop.action}` : `前往${project.scenes.find(({ id }) => id === stop.sceneId)!.name}`
+    resident.currentAction = scene.id === stop.sceneId ? getReady(mealOf(stop.action, now)) : `前往${project.scenes.find(({ id }) => id === stop.sceneId)!.name}`
     if (resident.travel) resident.currentAction = travelAction(resident.travel, resident.currentAction)
     // Planning starts this journey now. Do not charge the preceding fixed step
     // as distance traveled, which otherwise makes the first visible stride jump.
@@ -1370,7 +1465,7 @@ function changeRide(town: TownSimulationState, resident: ResidentState, scene: M
     resident.travel = undefined
     const path = goal ? routeBetween(grid, resident.position, goal) : null
     resident.path = path ?? []
-    if (resident.path.length) resident.currentAction = resident.destination?.kind === 'portal' ? '停好車，走過去' : `準備${stop.action}`
+    if (resident.path.length) resident.currentAction = resident.destination?.kind === 'portal' ? '停好車，走過去' : getReady(mealOf(stop.action, now))
     return resident.path.length > 0
   }
   const road = roadGridOf(scene, grid)
@@ -1494,6 +1589,8 @@ export function tickTownSimulation(state: TownSimulationState, project: MapProje
   const outdoorId = (project.scenes.find(({ kind }) => kind === 'outdoor') ?? project.scenes[0])?.id ?? ''
   for (let step = 0; step < steps; step += 1) {
     next.timeMinutes += STEP_MINUTES
+    // 這一步裡看的都是原本的動作；撐傘、穿雨衣到最後再加上。
+    for (const resident of next.residents) resident.currentAction = undress(resident.currentAction)
     updateWeather(next, outdoorId)
     if (next.interactionsEnabled) finishInteractions(next.residents, next.timeMinutes)
     checkMoveIn(next, project)
@@ -1510,6 +1607,7 @@ export function tickTownSimulation(state: TownSimulationState, project: MapProje
     })
     if (next.interactionsEnabled) startInteractions(next, next.residents, next.timeMinutes, outdoorId)
     recordEpisode(next)
+    dressForWeather(next, outdoorId)
   }
   return next
 }

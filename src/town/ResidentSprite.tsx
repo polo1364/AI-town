@@ -9,7 +9,7 @@ import { aiDialogue } from './aiDialogue'
 import { liftBubble } from './bubbleLayout'
 import { residentColor, roleLabels } from './residentLabels'
 import { actionPoseFor, BED_COVER_FROM, POSE_CELL, POSE_CELL_SIZE, POSE_PIVOT, poseAtlasOf, poseSpotKey, SIT_BACK_CUT, type ActionPose, type PoseSpot } from './actionPoses'
-import type { ResidentState } from '../simulation/townSimulation'
+import { UMBRELLA, type ResidentState } from '../simulation/townSimulation'
 import { rideSpeedOf, type RideKind } from '../simulation/vehicles'
 import { drawVehicleBeacons, RIDE_SPRITES, rideSize } from './vehicleSprites'
 import { LAKE } from '../domain/townProject'
@@ -69,6 +69,8 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   const coverRef = useRef<Konva.Image>(null)
   const shadowRef = useRef<Konva.Circle>(null)
   const sleepRef = useRef<Konva.Text>(null)
+  // 下雨天在外面撐的傘（顏色是這個人的代表色）。
+  const umbrellaRef = useRef<Konva.Shape>(null)
   const bubbleRef = useRef<Konva.Group | null>(null)
   const bubbleBoxRef = useRef<Konva.Rect | null>(null)
   const bubbleTailRef = useRef<Konva.Line | null>(null)
@@ -128,7 +130,11 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       const currentClock = motionSnapshot.current.clock
       // AI 台詞優先；沒有 AI 對話時（undefined）才用模擬的內建台詞。
       const aiSpeech = aiDialogue.speechFor(currentResident.id)
-      const bubbleChanged = updateBubble(aiSpeech !== undefined ? aiSpeech : activeSpeech(currentResident.speech, currentClock.timeMinutes))
+      // 下雨天在外面：撐傘（騎車、划船時不撐）。
+      const umbrella = currentResident.currentAction.startsWith(UMBRELLA) && currentResident.travel?.stage !== 'riding'
+      const umbrellaChanged = Boolean(umbrellaRef.current) && umbrellaRef.current!.visible() !== umbrella
+      if (umbrellaChanged) umbrellaRef.current!.visible(umbrella)
+      const bubbleChanged = updateBubble(aiSpeech !== undefined ? aiSpeech : activeSpeech(currentResident.speech, currentClock.timeMinutes)) || umbrellaChanged
       const now = performance.now()
       const sample = sampleResidentMotion(currentResident, currentClock, now, grid)
       // 走一個半格要幾秒：平滑追隨的快慢跟著小鎮速度走。
@@ -422,6 +428,50 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     {image && <KonvaImage ref={spriteRef} x={-width / 2} y={-height} width={width} height={height} image={image} crop={initialCrop} listening={false} />}
     {/* 腳踏車畫在人前面：車架、龍頭擋住腿，看起來就是坐在車上踩。 */}
     {bikeImage && <KonvaImage ref={bikeRef} image={bikeImage} visible={false} listening={false} name="resident-bike" />}
+    {/* 傘：傘面在頭上，傘柄握在手上（畫在人前面）。 */}
+    <Shape ref={umbrellaRef} visible={false} listening={false} name="resident-umbrella" sceneFunc={(context) => {
+      const ctx = context._context
+      const radius = width * 0.82
+      const top = -height * 1.02
+      const rim = top + radius * 0.5
+      ctx.save()
+      // 傘柄。
+      ctx.strokeStyle = '#5b4a33'
+      ctx.lineWidth = Math.max(1, width * 0.06)
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      ctx.moveTo(0, top)
+      ctx.lineTo(0, -height * 0.5)
+      ctx.arc(-width * 0.07, -height * 0.5, width * 0.07, 0, Math.PI)
+      ctx.stroke()
+      // 傘面：上面圓頂，下緣一段一段的波浪。
+      ctx.fillStyle = color
+      ctx.strokeStyle = 'rgba(60, 45, 30, 0.55)'
+      ctx.lineWidth = Math.max(0.8, width * 0.04)
+      ctx.beginPath()
+      ctx.ellipse(0, rim, radius, radius * 0.62, 0, Math.PI, 0)
+      const ribs = 4
+      for (let rib = ribs; rib > 0; rib -= 1) {
+        const x = -radius + (radius * 2 * rib) / ribs
+        ctx.quadraticCurveTo(x - radius / ribs, rim - radius * 0.14, x - (radius * 2) / ribs, rim)
+      }
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+      // 傘骨和頂端。
+      ctx.beginPath()
+      for (let rib = 1; rib < ribs; rib += 1) {
+        const x = -radius + (radius * 2 * rib) / ribs
+        ctx.moveTo(0, rim - radius * 0.62)
+        ctx.lineTo(x, rim)
+      }
+      ctx.stroke()
+      ctx.fillStyle = '#5b4a33'
+      ctx.beginPath()
+      ctx.arc(0, rim - radius * 0.66, Math.max(0.8, width * 0.05), 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }} />
     {(policeCarImage || fireEngineImage) && <KonvaImage ref={carRef} image={(policeCarImage ?? fireEngineImage)!} visible={false} listening={false} name="resident-vehicle" />}
     <Shape ref={beaconRef} visible={false} listening={false} name="resident-vehicle-beacon" sceneFunc={(context, shape) => {
       const size = shape.getAttr('size')

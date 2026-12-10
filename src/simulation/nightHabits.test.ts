@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
 import { asleepAt, INSOMNIA, NIGHT_HABITS, nightHabitOf, nightOf, quietHours, sleeplessTonight, sleepTag } from './nightHabits'
 import { PERSONALITIES } from './personalities'
+import { isRainy, weatherAt } from './weather'
 import { createTownSimulation, tickTownSimulation, type TownSimulationState } from './townSimulation'
 
 const project = createTownProject('night-test')
@@ -12,7 +13,8 @@ function advance(state: TownSimulationState, minutes: number) {
   return next
 }
 const find = (state: TownSimulationState, id: string) => state.residents.find((resident) => resident.id === id)!
-const actionsOf = (personality: string) => NIGHT_HABITS[personality].stops.map(({ action }) => action)
+const stopsOf = (personality: string) => [...NIGHT_HABITS[personality].late, ...(NIGHT_HABITS[personality].dawn ?? [])]
+const actionsOf = (personality: string) => stopsOf(personality).map(({ action }) => action)
 
 describe('night habits', () => {
   it('works out who is asleep from each schedule, across midnight too', () => {
@@ -76,6 +78,49 @@ describe('night habits', () => {
     state = advance(state, 75)
     expect(find(state, 'lin').phase).toBe('day')
     expect(state.journal.filter(({ text }) => text.startsWith('小霖還不想睡，'))).toHaveLength(1)
+  })
+
+  it('stays in and does indoor things when it storms', () => {
+    let state = createTownSimulation(project, { seed: 3, personalities: { mu: 'stargazer', lin: 'nightowl' }, startTimeMinutes: 20 * 60 + 30, weather: true })
+    // 找一個整晚都在下雨的天氣種子。
+    const rainyNight = (seed: number) => [...Array(25).keys()].every((step) => isRainy(weatherAt(seed, 20 * 60 + 30 + step * 10)))
+    let weatherSeed = 1
+    while (!rainyNight(weatherSeed)) weatherSeed += 1
+    state = { ...state, weatherSeed }
+    const outdoorActions = new Set(['stargazer', 'nightowl'].flatMap((id) => stopsOf(id).filter(({ where }) => where === 'outdoor').map(({ action }) => action)))
+    const seen = new Set<string>()
+    for (let step = 0; step < 24; step += 1) {
+      state = advance(state, 10)
+      expect(isRainy(state.weather)).toBe(true)
+      for (const id of ['mu', 'lin']) {
+        const resident = find(state, id)
+        if (resident.phase === 'day' && quietHours(state.timeMinutes)) seen.add(resident.currentAction)
+      }
+    }
+    expect(seen.size).toBeGreaterThan(0)
+    expect([...seen].some((action) => outdoorActions.has(action))).toBe(false)
+  })
+
+  it('never makes tea in the street when rain starts on the way out', () => {
+    // 天氣每 6 小時換一次：找一個清晨晴天、06:00 開始下雨的種子。
+    const dryThenWet = (seed: number) => !isRainy(weatherAt(seed, 1440 + 5 * 60 + 50)) && isRainy(weatherAt(seed, 1440 + 6 * 60))
+    let weatherSeed = 1
+    while (!dryThenWet(weatherSeed) && weatherSeed < 100000) weatherSeed += 1
+    expect(dryThenWet(weatherSeed)).toBe(true)
+    const indoor = new Set(stopsOf('early').filter(({ where }) => where === 'home').map(({ action }) => action))
+    let caughtOnTheWay = 0
+    // 試不同的起床時間，總有幾次是走在去廣場的路上剛好下起雨。
+    for (let wake = 5 * 60 + 25; wake < 6 * 60; wake += 1) {
+      let state = createTownSimulation(project, { seed: 3, personalities: { chen: 'early' }, startTimeMinutes: 1440 + wake, weather: true })
+      state = { ...state, weatherSeed }
+      const chen = () => find(state, 'chen')
+      while (state.timeMinutes < 1440 + 6 * 60 + 40) {
+        state = tickTownSimulation(state, project, 1 / state.minutesPerSecond)
+        if (state.timeMinutes >= 1440 + 6 * 60 - 1 && state.timeMinutes < 1440 + 6 * 60 && chen().activity === 'walking' && chen().destination?.kind === 'activity' && chen().sceneId !== chen().homeSceneId) caughtOnTheWay += 1
+        if (indoor.has(chen().currentAction)) expect(chen().sceneId, `起床 ${wake}`).toBe(chen().homeSceneId)
+      }
+    }
+    expect(caughtOnTheWay).toBeGreaterThan(0)
   })
 
   it('sends a workaholic back to work at night and an early riser out before dawn', () => {
