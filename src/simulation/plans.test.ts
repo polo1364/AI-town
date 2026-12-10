@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
 import { validatePlan, type PlanInput } from './plans'
-import { residentDefinitions, serviceDefinitions } from './residents'
+import { newcomerDefinitions, residentDefinitions, serviceDefinitions } from './residents'
 import { activePlan, applyResidentDecision, applyResidentPlan, createTownSimulation, replayDecision, tellResident, tickTownSimulation, type TownSimulationState } from './townSimulation'
 
 const project = createTownProject('plan-test')
@@ -108,6 +108,38 @@ describe('resident self-made daily plans', () => {
     const mu = find(there, 'mu')
     expect(mu.destination?.kind).toBe('activity')
     expect(BEHIND_THE_BAR).not.toContain(mu.destination?.kind === 'activity' ? mu.destination.objectId : null)
+  })
+
+  it('AI 把麵包師傅、甜點師的本業排到咖啡館（「去咖啡館烤可頌」）：改回麵包坊上班', () => {
+    const bo = newcomerDefinitions.find(({ id }) => id === 'bo')!
+    const mi = newcomerDefinitions.find(({ id }) => id === 'mi')!
+    const boPlan = validatePlan({ day: 0, thought: '烤麵包。', stops: [
+      { sceneId: 'cafe-interior', activity: 'working', action: '烤可頌和麵包', minutes: 120 },
+      { sceneId: 'cafe-interior', activity: 'visiting', action: '喝杯咖啡', minutes: 30 },
+    ] }, bo, sceneIds, residentIds)!
+    expect(boPlan.stops[0]).toMatchObject({ sceneId: 'bakery-interior', activity: 'working', action: '烤可頌和麵包' })
+    // 下班去咖啡館喝咖啡還是去咖啡館。
+    expect(boPlan.stops[1]).toMatchObject({ sceneId: 'cafe-interior', activity: 'visiting' })
+    const miPlan = validatePlan({ day: 0, thought: '做甜點。', stops: [
+      { sceneId: 'cafe-interior', activity: 'working', action: '烤檸檬塔和蛋糕', minutes: 90 },
+      { sceneId: 'town-square', activity: 'visiting', action: '散步', minutes: 30 },
+    ] }, mi, sceneIds, residentIds)!
+    expect(miPlan.stops[0]).toMatchObject({ sceneId: 'bakery-interior', activity: 'working' })
+  })
+
+  it('不是自己本業的「工作」（警察去咖啡館調查）、去別家店做客人的事：照原本排的地方', () => {
+    const zheng = serviceDefinitions.find(({ id }) => id === 'zheng')!
+    const police = validatePlan({ day: 0, thought: '查案。', stops: [
+      { sceneId: 'cafe-interior', activity: 'working', action: '調查咖啡館失竊', minutes: 40 },
+      { sceneId: 'police-station', activity: 'working', action: '寫報告', minutes: 40 },
+    ] }, zheng, sceneIds, residentIds)!
+    expect(police.stops[0]).toMatchObject({ sceneId: 'cafe-interior', activity: 'visiting' })
+    const barista = validatePlan({ day: 0, thought: '休假。', stops: [
+      { sceneId: 'bakery-interior', activity: 'visiting', action: '吃剛出爐的麵包', minutes: 30 },
+      { sceneId: 'bakery-interior', activity: 'working', action: '幫忙招呼客人', minutes: 30 },
+    ] }, lin, sceneIds, residentIds)!
+    expect(barista.stops[0]).toMatchObject({ sceneId: 'bakery-interior', activity: 'visiting' })
+    expect(barista.stops[1]).toMatchObject({ sceneId: 'bakery-interior', activity: 'visiting' })
   })
 
   it('AI 排「回家煮晚餐」：先到廚房煮，煮好坐到餐桌吃', () => {
