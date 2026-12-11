@@ -1,7 +1,7 @@
 import type { MapProject } from '../domain/mapProject'
 import { townSituation } from '../simulation/incidents'
 import { newsKnownBy, newsTextAt } from '../simulation/news'
-import { dayOf, type DecisionInput, type PlanInput, type WhisperInput } from '../simulation/plans'
+import { dayOf, onShift, shopsOf, type DecisionInput, type PlanInput, type WhisperInput } from '../simulation/plans'
 import { allResidentDefinitions, definitionOf } from '../simulation/residents'
 import { activePlan, type TownSimulationState } from '../simulation/townSimulation'
 import type { AiLine } from './aiDialogue'
@@ -370,6 +370,9 @@ export class ResidentMinds {
     if (time < DECISION_EARLIEST || time > DECISION_LATEST) { this.pendingTriggers.clear(); return }
     for (const resident of simulation.residents) {
       if (resident.phase !== 'day' || resident.interaction) continue
+      // 店員上班時間不會臨時改去做別的事：不必問（也省下一次 AI 呼叫）。
+      const definition = definitionOf(resident.id)
+      if (definition && !simulation.story && onShift(resident, definition, now)) { this.pendingTriggers.delete(resident.id); continue }
       const key = `decide:${resident.id}`
       if (this.inFlight.has(key) || this.inFlight.size >= MAX_IN_FLIGHT) continue
       let trigger = this.pendingTriggers.get(resident.id)
@@ -517,6 +520,7 @@ export class ResidentMinds {
       goals: this.goalsFor(simulation, residentId, simDay),
       memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-12).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 80)),
       usual: definition.routine.slice(0, 6).map((stop) => clip(`${sceneName(stop.sceneId)}${stop.action}`, 40)),
+      ...(!simulation.story && shopsOf(definition).length ? { shift: clip(sceneName(shopsOf(definition)[0]), 16) } : {}),
       news: this.newsFor(simulation, project, residentId),
       ...situationFor(simulation, simDay),
     }).then(async (response) => {

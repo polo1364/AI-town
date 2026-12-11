@@ -545,6 +545,13 @@ export function startInteractions(state: SocialState, residents: SocialResident[
         continue
       }
       if (worker && customer && customer.activity === 'visiting') {
+        // 這場有主題：店員整天顧店，消息都是客人帶來的——客人來了有時會停下來聊幾句（沒有主題時不多擲骰子）。
+        const rules = themeRules(state.theme)
+        if (rules?.topics?.length && random(state) < 0.12 * socialFactor(state, customer.id) * (rules.chat ?? 1)) {
+          startChat(state, customer, worker, now, residents)
+          busy.add(a.id).add(b.id)
+          continue
+        }
         if (random(state) < 0.35 * socialFactor(state, customer.id)) { if (startService(state, worker, customer, now)) busy.add(a.id).add(b.id) }
         continue
       }
@@ -565,6 +572,24 @@ export function startInteractions(state: SocialState, residents: SocialResident[
 }
 
 /** 完成一個行程後，有機會臨時起意：去找朋友、到廣場散步，或買杯外帶咖啡。 */
+/**
+ * 為這場的主題去跑一趟（例如去雜貨鋪捧場、到湖邊試放風箏）：擲一次骰子，中了就記進主題的進度並回傳那一站。
+ * 沒有主題、這個人不用跑、已經在那裡、過了期限或下雨去不了，就沒有。
+ */
+export function themeErrand(state: SocialState, resident: SocialResident, sceneIds: ReadonlySet<string>, outdoorId: string, lead = ''): ImpulseStop | null {
+  const errand = themeRules(state.theme)?.errand
+  const errandScene = errand?.sceneId === 'outdoor' ? outdoorId : errand?.sceneId
+  if (!errand || !errandScene || !sceneIds.has(errandScene) || errand.skipRoles?.includes(resident.role) || resident.sceneId === errandScene) return null
+  if (errand.untilDay !== undefined && Math.floor(state.timeMinutes / 1440) >= errand.untilDay) return null
+  if ((errandScene === outdoorId && isRainy(state.weather)) || random(state) >= errand.chance) return null
+  bumpTheme(state, 'errands')
+  bumpTheme(state, `errand:${resident.id}`)
+  logJournal(state, [resident.id], `${resident.name}${lead}${errand.journal}`, 'impulse')
+  // 街上的事有指定地點（湖邊、溪邊、山頂）就去那裡，不會全擠在噴泉旁「到湖邊搭帳篷」。
+  const words = errand.sceneId === 'outdoor' ? [...(errand.words ?? []), ...sceneActions['town-square']] : sceneActions[errandScene] ?? ['休息']
+  return { sceneId: errandScene, activity: 'visiting', action: errand.action, preferredActions: words, durationMinutes: 20 + Math.floor(random(state) * 15), keepAction: true }
+}
+
 export function rollImpulse(state: SocialState, resident: SocialResident, residents: readonly SocialResident[], sceneIds: ReadonlySet<string>, outdoorId: string): ImpulseStop | null {
   if (resident.phase !== 'day') return null
   // 聽說有新鄰居搬來、還沒見過面：有一半的機會特地去打招呼。
@@ -583,18 +608,8 @@ export function rollImpulse(state: SocialState, resident: SocialResident, reside
   if (random(state) >= impulseChance) return null
   countStat(state, resident.id, 'impulses')
   // 這場的主題：有機會去做跟主題有關的事（例如去雜貨鋪捧場、到廣場幫忙布置祭典）。
-  const errand = themeRules(state.theme)?.errand
-  const errandScene = errand?.sceneId === 'outdoor' ? outdoorId : errand?.sceneId
-  if (errand && errandScene && sceneIds.has(errandScene) && !errand.skipRoles?.includes(resident.role) && resident.sceneId !== errandScene
-    && (errand.untilDay === undefined || Math.floor(state.timeMinutes / 1440) < errand.untilDay)
-    && !(errandScene === outdoorId && isRainy(state.weather)) && random(state) < errand.chance) {
-    bumpTheme(state, 'errands')
-    bumpTheme(state, `errand:${resident.id}`)
-    logJournal(state, [resident.id], `${resident.name}${errand.journal}`, 'impulse')
-    // 街上的事有指定地點（湖邊、溪邊、山頂）就去那裡，不會全擠在噴泉旁「到湖邊搭帳篷」。
-    const words = errand.sceneId === 'outdoor' ? [...(errand.words ?? []), ...sceneActions['town-square']] : sceneActions[errandScene] ?? ['休息']
-    return { sceneId: errandScene, activity: 'visiting', action: errand.action, preferredActions: words, durationMinutes: 20 + Math.floor(random(state) * 15), keepAction: true }
-  }
+  const errand = themeErrand(state, resident, sceneIds, outdoorId)
+  if (errand) return errand
   const friends = residents
     .filter((other) => other.id !== resident.id && other.sceneId !== resident.sceneId && other.sceneId !== outdoorId
       && (other.activity === 'working' || other.activity === 'visiting'

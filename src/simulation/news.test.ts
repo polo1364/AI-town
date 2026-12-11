@@ -37,8 +37,8 @@ describe('news spreading through the town', () => {
   })
 
   it('a whisper to one resident spreads to others through their chats', () => {
-    // 傳不傳得開看誰剛好遇到誰；種子 7 在現在的擺設下小夏剛好只遇到一個人，換一個一般的種子。
-    let state = createTownSimulation(project, { seed: 1 })
+    // 傳不傳得開看誰剛好遇到誰；店員上班時間都待在店裡以後，種子 1 小夏剛好只遇到一個人，換一個一般的種子。
+    let state = createTownSimulation(project, { seed: 5 })
     const told = tellResident(state, project, 'xia', { text: '下午三點廣場有市集', sceneId: 'town-square', at: 900 })
     expect(told.news).toMatchObject({ text: '下午三點廣場有市集', sceneId: 'town-square', at: 900, origin: 'player' })
     state = told.state
@@ -70,20 +70,36 @@ describe('in-the-moment decisions', () => {
   const library = { thought: '突然想去書屋找小安', stop: { sceneId: 'library-interior', activity: 'visiting' as const, action: '找小安聊書', minutes: 30, meetId: 'an' } }
 
   it('a busy resident finishes first, does the new thing, then returns to the plan', () => {
-    let state = applyResidentPlan(createTownSimulation(project, { interactions: false }), project, 'lin', { day: 0, thought: '', stops: [
-      { sceneId: 'cafe-interior', activity: 'working', action: '沖泡咖啡', minutes: 40 },
+    // 小沐在家畫畫，沒有店要顧，想到就可以出門（店員上班時間不行，見下一個測試）。
+    let state = applyResidentPlan(createTownSimulation(project, { interactions: false }), project, 'mu', { day: 0, thought: '', stops: [
+      { sceneId: 'home-hill', activity: 'working', action: '作畫', minutes: 40 },
       { sceneId: 'market-interior', activity: 'visiting', action: '買牛奶', minutes: 20 },
     ] }).state
-    state = tickUntil(state, (current) => find(current, 'lin').activity === 'working')
-    const decided = applyResidentDecision(state, project, 'lin', library)
+    state = tickUntil(state, (current) => find(current, 'mu').activity === 'working')
+    const decided = applyResidentDecision(state, project, 'mu', library)
     expect(decided.stop).toMatchObject({ sceneId: 'library-interior', friendId: 'an' })
     state = decided.state
-    expect(state.journal[0].text).toBe('小霖改變主意，想找小安聊書：突然想去書屋找小安')
-    expect(find(state, 'lin')).toMatchObject({ activity: 'working', nextUp: { action: '找小安聊書' } })
-    state = tickUntil(state, (current) => find(current, 'lin').currentAction === '找小安聊書')
-    expect(find(state, 'lin')).toMatchObject({ sceneId: 'library-interior', nextUp: null, seekingId: 'an' })
-    state = tickUntil(state, (current) => find(current, 'lin').currentAction === '買牛奶')
-    expect(find(state, 'lin').sceneId).toBe('market-interior')
+    expect(state.journal[0].text).toBe('小沐改變主意，想找小安聊書：突然想去書屋找小安')
+    expect(find(state, 'mu')).toMatchObject({ activity: 'working', nextUp: { action: '找小安聊書' } })
+    state = tickUntil(state, (current) => find(current, 'mu').currentAction === '找小安聊書')
+    expect(find(state, 'mu')).toMatchObject({ sceneId: 'library-interior', nextUp: null, seekingId: 'an' })
+    state = tickUntil(state, (current) => find(current, 'mu').currentAction === '買牛奶')
+    expect(find(state, 'mu').sceneId).toBe('market-interior')
+  })
+
+  it('店員上班時間不會臨時想到就離開店裡；鎮長親自請託的才去', () => {
+    let state = createTownSimulation(project, { interactions: false, startTimeMinutes: 10 * 60 })
+    state = tickUntil(state, (current) => find(current, 'lin').activity === 'working')
+    expect(applyResidentDecision(state, project, 'lin', library).stop).toBeNull()
+    // 換到店裡另一件工作可以。
+    expect(applyResidentDecision(state, project, 'lin', { thought: '', stop: { sceneId: 'cafe-interior', activity: 'working', action: '整理咖啡館', minutes: 30 } }).stop).not.toBeNull()
+    const asked = applyResidentDecision(state, project, 'lin', { ...library, requestedBy: 'player' })
+    expect(asked.stop).toMatchObject({ sceneId: 'library-interior', byPlayer: true })
+    state = tickUntil(asked.state, (current) => find(current, 'lin').currentAction === '找小安聊書')
+    expect(find(state, 'lin').sceneId).toBe('library-interior')
+    // 下班以後，自己想去哪就去哪。
+    const evening = tickUntil(createTownSimulation(project, { interactions: false, startTimeMinutes: 17 * 60 + 5 }), (current) => find(current, 'lin').activity === 'working')
+    expect(applyResidentDecision(evening, project, 'lin', library).stop).toMatchObject({ sceneId: 'library-interior' })
   })
 
   it('a resident on the way changes course at once; nobody decides anything at night', () => {

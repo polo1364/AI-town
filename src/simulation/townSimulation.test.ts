@@ -5,6 +5,7 @@ import type { MapObject, MapProject, MapScene } from '../domain/mapProject'
 import { createTownProject } from '../domain/townProject'
 import { buildWalkGrid } from '../preview/navigation'
 import { createTownSimulation, residentDefinitions, tickTownSimulation, type ResidentState, type TownSimulationState } from './index'
+import { shopsOf } from './plans'
 
 it('starts residents on spaced walkable positions instead of overlapping in a pile', () => {
   const project = createTownProject()
@@ -217,13 +218,14 @@ describe('autonomous town residents', () => {
     const actions = new Set<string>()
     for (let index = 0; index < 180; index += 1) {
       state = tickTownSimulation(state, project, 0.5)
-      const lin = state.residents[0]
-      if (scenes.at(-1) !== lin.sceneId) scenes.push(lin.sceneId)
-      if (lin.activity !== 'walking' && lin.activity !== 'waiting') actions.add(lin.currentAction)
+      // 看在家畫畫的小沐：店員九點到五點待在店裡，不會照作息到處走。
+      const mu = state.residents.find(({ id }) => id === 'mu')!
+      if (scenes.at(-1) !== mu.sceneId) scenes.push(mu.sceneId)
+      if (mu.activity !== 'walking' && mu.activity !== 'waiting') actions.add(mu.currentAction)
     }
-    expect(scenes.slice(0, 6)).toEqual(['town-square', 'cafe-interior', 'town-square', 'market-interior', 'town-square', 'home-river'])
-    expect(actions.has('沖泡咖啡')).toBe(true)
-    expect(actions.has('整理貨架')).toBe(true)
+    expect(scenes.slice(0, 4)).toEqual(['town-square', 'home-hill', 'town-square', 'florist-interior'])
+    expect(actions.has('作畫')).toBe(true)
+    expect(actions.has('照顧花草')).toBe(true)
   })
 
   it('only walks adjacent free half-grid cells and changes scenes at a portal and its named spawn', () => {
@@ -357,8 +359,10 @@ describe('autonomous town residents', () => {
         if (resident.activity !== 'walking' && resident.activity !== 'waiting') actions.get(resident.id)!.add(resident.currentAction)
       })
     }
-    for (const { id } of residentDefinitions) {
-      expect(visited.get(id)!.size, `${id} visits`).toBeGreaterThanOrEqual(3)
+    for (const definition of residentDefinitions) {
+      const { id } = definition
+      // 有店要顧的人九點起待在店裡（午餐也在店裡吃），去的地方比較少。
+      expect(visited.get(id)!.size, `${id} visits`).toBeGreaterThanOrEqual(shopsOf(definition).length ? 2 : 3)
       expect(actions.get(id)!.size, `${id} activities`).toBeGreaterThanOrEqual(2)
     }
     expect(actions.get('mu')!.has('作畫')).toBe(true)

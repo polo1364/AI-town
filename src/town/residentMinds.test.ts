@@ -185,13 +185,14 @@ describe('resident minds', () => {
   })
 
   it('decides on the spot when an activity is almost done, and acts on a change of mind', async () => {
-    const town = setup({ decide: (body) => Response.json(body.resident.id === 'lin'
+    const town = setup({ decide: (body) => Response.json(body.resident.id === 'mu'
       ? { change: true, thought: '想去書屋找小安聊聊。', stop: { sceneId: 'library-interior', activity: 'visiting', action: '找小安聊書', minutes: 30, meetId: 'an', note: '' } }
       : { change: false, thought: '照原本的安排就好。', stop: null }) })
+    // 問的是在家畫畫的小沐；店員上班時間不會臨時改去別的地方，也就不問。
     town.minds.load('town-g')
     town.minds.setEnabledSource(() => false)
     let state = createTownSimulation(project, { interactions: false })
-    while (!(state.residents[0].activity === 'working' && state.residents[0].activityUntil - state.timeMinutes <= 15)) state = tickTownSimulation(state, project, 1)
+    while (!(state.residents[4].activity === 'working' && state.residents[4].activityUntil - state.timeMinutes <= 15)) state = tickTownSimulation(state, project, 1)
     town.simulation = state
     await town.minds.checkAvailability()
     town.minds.setEnabledSource(() => true)
@@ -199,14 +200,35 @@ describe('resident minds', () => {
     for (const id of ['lin', 'yu', 'chen', 'an', 'mu', 'xia']) town.minds.mindOf(id)!.planDay = 1
     town.minds.observe(town.simulation, project, town.actions)
     const decide = town.calls.filter(({ path }) => path === '/api/mind/decide')
-    expect(decide.map(({ body }) => body.resident.id)).toContain('lin')
+    expect(decide.map(({ body }) => body.resident.id)).toContain('mu')
     await settle()
-    expect(town.decided).toEqual([{ id: 'lin', input: { thought: '想去書屋找小安聊聊。', stop: expect.objectContaining({ sceneId: 'library-interior', meetId: 'an' }) } }])
-    expect(town.simulation.residents[0].nextUp).toMatchObject({ action: '找小安聊書' })
-    expect(town.minds.mindOf('lin')!.lastDecision).toMatchObject({ changed: true, text: '想去書屋找小安聊聊。' })
+    expect(town.decided).toEqual([{ id: 'mu', input: { thought: '想去書屋找小安聊聊。', stop: expect.objectContaining({ sceneId: 'library-interior', meetId: 'an' }) } }])
+    expect(town.simulation.residents[4].nextUp).toMatchObject({ action: '找小安聊書' })
+    expect(town.minds.mindOf('mu')!.lastDecision).toMatchObject({ changed: true, text: '想去書屋找小安聊聊。' })
     // 剛想過，兩小時內不會再為同一件事想一次。
     town.minds.observe(town.simulation, project, town.actions)
-    expect(town.calls.filter(({ path, body }) => path === '/api/mind/decide' && body.resident.id === 'lin')).toHaveLength(1)
+    expect(town.calls.filter(({ path, body }) => path === '/api/mind/decide' && body.resident.id === 'mu')).toHaveLength(1)
+  })
+
+  it('店員上班時間不問要不要臨時改去別的地方（聽到消息也一樣），下班後才問', async () => {
+    const town = setup({ decide: () => Response.json({ change: false, thought: '照原本的安排就好。', stop: null }) })
+    town.minds.load('town-shift')
+    town.minds.setEnabledSource(() => false)
+    const asked = async (startTimeMinutes: number) => {
+      let state = createTownSimulation(project, { interactions: false, startTimeMinutes })
+      while (state.residents[0].activity !== 'working') state = tickTownSimulation(state, project, 1)
+      town.simulation = state
+      await town.minds.checkAvailability()
+      town.minds.setEnabledSource(() => true)
+      for (const id of ['lin', 'yu', 'chen', 'an', 'mu', 'xia']) town.minds.mindOf(id)!.planDay = 1
+      const before = town.calls.length
+      town.minds.decideNow('lin', '聽說廣場有市集')
+      town.minds.observe(town.simulation, project, town.actions)
+      await settle()
+      return town.calls.slice(before).filter(({ path, body }) => path === '/api/mind/decide' && body.resident.id === 'lin').length
+    }
+    expect(await asked(10 * 60)).toBe(0)
+    expect(await asked(17 * 60 + 5)).toBe(1)
   })
 
   it('keeps plan and decide requests within the server limits when the town is full', async () => {

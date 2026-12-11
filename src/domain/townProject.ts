@@ -715,7 +715,7 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   const fenceRow = (id: string, xs: readonly number[], y: number) => { for (const x of xs) fence(`${id}-${x}`, x, y) }
   const fenceSide = (id: string, left: number, ys: readonly number[]) => { for (const y of ys) fence(`${id}-${y}`, left + 3, y, 90) }
   decorate('town-bridge-east', 'town-bridge', '溪流木橋', 84, 33)
-  outdoor.objects.push(object('plaza-fountain', 'town-fountain', '晨光噴泉', 47, 37, '欣賞噴泉', { x: 46, y: 43 }))
+  outdoor.objects.push(object('plaza-fountain', 'town-fountain', '晨光噴泉', 47, 37, '欣賞噴泉', { x: 46, y: 43 }, 'right'))
   // 噴泉旁的布告欄：玩家在這裡貼公告；居民路過或停下來看，就會知道上面寫了什麼。
   outdoor.objects.push(object(NOTICE_BOARD_ID, 'town-notice-board', '小鎮布告欄', 40, 39, '看布告欄', { x: 42, y: 45 }))
   outdoor.objects.push(object('plaza-bench-west', 'town-bench', '廣場長椅', 36, 25, '在廣場休息', { x: 38, y: 31 }))

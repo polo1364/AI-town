@@ -27,6 +27,8 @@ export const planRequestSchema = z.object({
   goals: lines(3, 40),
   memories: lines(12, 80),
   usual: lines(6, 40),
+  /** 有店要顧的人：上班的地方（可省略）。九點到五點要待在那裡。 */
+  shift: z.string().max(16).optional(),
   news: lines(5, 80).default([]),
   weather: z.string().max(40).optional(),
   alert: z.string().max(40).optional(),
@@ -222,6 +224,9 @@ const situationLines = ({ weather, alert, theme }: { weather?: string; alert?: s
   ...(alert ? [`小鎮此刻發生的事：${alert}`] : []),
 ]
 
+/** 店員的上班時間：這段時間排了別的事也不會去，先講清楚，行程才排得合理。 */
+export const shiftLine = (shop: string) => `我的上班時間是早上 9 點到下午 5 點，這段時間要待在${shop}工作，不能隨便離開（中午可以去吃午餐）；其他想做的事排在上班前或下班後。`
+
 /** 有主題時多填一欄：這一站是不是為了那件大事。結局會看大家為主題做了多少事，照行程走的人也要算得到。 */
 export const themeStopLine = (what: string) => `${what}如果主要是為了「小鎮這陣子的大事」去做的（幫忙準備、練習、採買要用的東西、調查、出一份力），theme 填 yes；上班、吃飯、休息、平常的事，或只是順便聊到、路過看看的，填 no。`
 
@@ -232,6 +237,7 @@ export function buildPlanPrompt(request: PlanRequest): string {
   return [
     `我是${resident.name}（${resident.persona}）。工作：${resident.work || '沒有固定工作'}。`,
     `現在是小鎮生活的第 ${request.lifeDay} 天 ${request.time}，要安排的是${request.forToday ? '今天接下來' : '明天一整天'}的行程。`,
+    ...(request.shift ? [shiftLine(request.shift)] : []),
     ...situationLines(request),
     ...(request.theme ? [themeStopLine('行程裡的每一站')] : []),
     `可以去的地點：\n${request.places.map((place) => `- ${place.id}：${place.name}（${place.use}）`).join('\n')}`,

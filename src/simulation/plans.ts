@@ -34,6 +34,8 @@ export interface PlannedStop extends ImpulseStop {
   planned: true
   /** 為了這場的主題去做的事：到了以後算進主題的進度（跟沒開 AI 時「為主題跑腿」一樣）。 */
   themed?: true
+  /** 鎮長（玩家）親自請託的事：上班時間也會去。 */
+  byPlayer?: true
 }
 
 export interface ResidentPlan {
@@ -83,6 +85,39 @@ export const dayOf = (minutes: number) => Math.floor(minutes / 1440)
 /** 這位居民可以「工作」的地點：固定作息裡有工作的場所。 */
 export const workplacesOf = (definition: ResidentDefinition) =>
   new Set(definition.routine.filter(({ activity }) => activity === 'working').map(({ sceneId }) => sceneId))
+
+/** 上班時間（一天裡的第幾分鐘）：早上九點到下午五點。中午照樣去吃午餐，吃完回來。 */
+export const SHIFT_START = 9 * 60
+export const SHIFT_END = 17 * 60
+export const shiftAt = (minutes: number) => {
+  const clock = ((minutes % 1440) + 1440) % 1440
+  return clock >= SHIFT_START && clock < SHIFT_END
+}
+
+/**
+ * 這個人上班的店或辦公的地方（室內、不是自己家）：咖啡館、花店、雜貨鋪、書屋、麵包坊、郵局、大樓櫃台、警察局、消防局。
+ * 在家工作的畫家、在街上擺攤賣藝巡山的人、沒有固定工作的人沒有。
+ */
+export const shopsOf = (definition: ResidentDefinition, outdoorId = 'town-square') =>
+  [...workplacesOf(definition)].filter((sceneId) => sceneId !== definition.homeSceneId && sceneId !== outdoorId)
+
+/** 這一站是不是在做自己的工作：在自己工作的地方上班（警察上街巡邏、郵差沿街送信也算）。 */
+export const isWorkStop = (stop: { sceneId: string; activity: string }, definition: ResidentDefinition) =>
+  stop.activity === 'working' && workplacesOf(definition).has(stop.sceneId)
+
+/**
+ * 現在是不是這個人的上班時間：有店要顧、九點到五點、白天醒著。
+ * 剛搬來的那一天先整理新家，隔天才開始上班。
+ */
+export const onShift = (resident: { phase: 'day' | 'night'; arrivedAt?: number }, definition: ResidentDefinition, now: number) =>
+  resident.phase === 'day' && shiftAt(now) && shopsOf(definition).length > 0
+  && !(resident.arrivedAt !== undefined && dayOf(resident.arrivedAt) === dayOf(now))
+
+/** 上班時間輪到第 index 件事時做的工作：自己平常作息裡的工作，一件一件輪。 */
+export const shiftWorkStop = (definition: ResidentDefinition, index: number) => {
+  const work = definition.routine.filter((stop) => stop.activity === 'working')
+  return work.length ? work[((index % work.length) + work.length) % work.length] : null
+}
 
 /** 在家（或上班的地方）做這些事就是要煮飯、吃飯。 */
 const MEAL_AT_HOME = /煮|做飯|做菜|下廚|早餐|午餐|晚餐|吃飯|用餐/

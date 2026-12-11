@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
-import { validatePlan, type PlanInput } from './plans'
+import { onShift, shiftWorkStop, shopsOf, validatePlan, type PlanInput } from './plans'
+import { buildPlanPrompt, type PlanRequest } from '../../server/townMind'
 import { newcomerDefinitions, residentDefinitions, serviceDefinitions } from './residents'
 import { activePlan, applyResidentDecision, applyResidentPlan, createTownSimulation, replayDecision, tellResident, tickTownSimulation, type TownSimulationState } from './townSimulation'
 
@@ -179,16 +180,17 @@ describe('resident self-made daily plans', () => {
   })
 
   it('a busy resident finishes what they are doing before starting the first stop', () => {
-    let state = tickUntil(createTownSimulation(project, { interactions: false }), (current) => find(current, 'lin').activity === 'working')
-    const until = find(state, 'lin').activityUntil
-    state = applyResidentPlan(state, project, 'lin', libraryDay()).state
-    expect(find(state, 'lin').plan).toMatchObject({ index: 0, started: false })
+    // 用在家畫畫的小沐：店員上班時間不會照行程離開店裡（見「上班時間」的測試）。
+    let state = tickUntil(createTownSimulation(project, { interactions: false }), (current) => find(current, 'mu').activity === 'working')
+    const until = find(state, 'mu').activityUntil
+    state = applyResidentPlan(state, project, 'mu', libraryDay()).state
+    expect(find(state, 'mu').plan).toMatchObject({ index: 0, started: false })
     // 小鎮一步走 2 分鐘：停在做完前的最後一步。
     state = tickUntil(state, (current) => current.timeMinutes >= until - 2)
-    expect(find(state, 'lin').currentAction).toBe('沖泡咖啡')
-    state = tickUntil(state, (current) => find(current, 'lin').activity === 'walking', 30)
-    expect(find(state, 'lin').targetSceneId).toBe('library-interior')
-    expect(find(state, 'lin').plan).toMatchObject({ index: 0, started: true })
+    expect(find(state, 'mu').currentAction).toBe('作畫')
+    state = tickUntil(state, (current) => find(current, 'mu').activity === 'walking', 30)
+    expect(find(state, 'mu').targetSceneId).toBe('library-interior')
+    expect(find(state, 'mu').plan).toMatchObject({ index: 0, started: true })
   })
 
   it('a plan made at night for tomorrow starts when the day begins', () => {
@@ -250,5 +252,86 @@ describe('resident self-made daily plans', () => {
     }
     expect(live.decisionLog.map(({ kind }) => kind)).toEqual(['plan', 'whisper', 'plan', 'decision'])
     expect(replay).toEqual(live)
+  })
+})
+
+describe('上班時間', () => {
+  const definition = (id: string) => [...residentDefinitions, ...newcomerDefinitions, ...serviceDefinitions].find((entry) => entry.id === id)!
+  const shops: Record<string, string> = { lin: 'cafe-interior', yu: 'florist-interior', chen: 'market-interior', an: 'library-interior' }
+
+  it('有店要顧的人才有上班時間：九點到五點，剛搬來那天不算', () => {
+    expect(shopsOf(definition('lin'))).toEqual(['cafe-interior'])
+    expect(shopsOf(definition('zheng'))).toEqual(['police-station'])
+    // 在家畫畫的、在街上擺攤的、沒有固定工作的：沒有店要顧。
+    for (const id of ['mu', 'xia', 'kui', 'le']) expect(shopsOf(definition(id)), id).toEqual([])
+    const awake = { phase: 'day' as const }
+    expect(onShift(awake, definition('lin'), 9 * 60)).toBe(true)
+    expect(onShift(awake, definition('lin'), 16 * 60 + 59)).toBe(true)
+    expect(onShift(awake, definition('lin'), 8 * 60 + 59)).toBe(false)
+    expect(onShift(awake, definition('lin'), 1440 + 17 * 60)).toBe(false)
+    expect(onShift(awake, definition('mu'), 10 * 60)).toBe(false)
+    expect(onShift({ phase: 'night' }, definition('lin'), 10 * 60)).toBe(false)
+    // 麵包師傅阿柏第 1 天早上十點搬來：那天整理新家，隔天才上班。
+    expect(onShift({ ...awake, arrivedAt: 10 * 60 }, definition('bo'), 11 * 60)).toBe(false)
+    expect(onShift({ ...awake, arrivedAt: 10 * 60 }, definition('bo'), 1440 + 11 * 60)).toBe(true)
+    // 上班時輪著做自己的工作：警察在局裡寫報告、上街巡邏、整理失物招領。
+    expect([0, 1, 2, 3, 4].map((index) => shiftWorkStop(definition('zheng'), index)!.action)).toEqual(['在值勤台寫報告', '騎腳踏車沿街巡邏', '整理失物招領', '到市集街巡邏', '在值勤台寫報告'])
+    expect(shiftWorkStop(definition('xia'), 0)).toBeNull()
+  })
+
+  it('店員九點到五點待在店裡：不照作息到處逛、不臨時起意出門，只有吃午餐會離開；下班後才出門', () => {
+    let state = createTownSimulation(project, { seed: 3 })
+    const away: string[] = []
+    const lunch = new Set<string>()
+    const afterWork = new Set<string>()
+    const baristaPlaces = new Set<string | null>()
+    while (state.timeMinutes < 21 * 60) {
+      state = tickTownSimulation(state, project, 1)
+      const clock = state.timeMinutes % 1440
+      for (const [id, shop] of Object.entries(shops)) {
+        const resident = find(state, id)
+        if (resident.interaction) continue
+        const eating = /吃|煮|餐/.test(`${resident.impulse?.action ?? ''}${resident.currentAction}`)
+        if (clock >= 9 * 60 && clock < 17 * 60) {
+          if (id === 'lin') baristaPlaces.add(resident.targetSceneId)
+          if (eating) lunch.add(id)
+          else if (resident.targetSceneId !== shop) away.push(`${Math.floor(clock / 60)}:${Math.floor(clock % 60)} ${resident.name} ${resident.currentAction}`)
+        } else if (clock >= 17 * 60 && resident.targetSceneId !== shop) afterWork.add(id)
+      }
+    }
+    expect(away).toEqual([])
+    expect([...lunch].sort()).toEqual(Object.keys(shops).sort())
+    expect([...afterWork].sort()).toEqual(Object.keys(shops).sort())
+    // 咖啡師的午餐就在自己店裡吃：中午客人最多的時候，咖啡館不會沒人顧。
+    expect([...baristaPlaces]).toEqual(['cafe-interior'])
+  })
+
+  it('AI 排的行程在上班時間排了別的事也不去，留在店裡工作；下班後照行程走', () => {
+    const errands: PlanInput = { day: 0, thought: '', stops: [
+      { sceneId: 'market-interior', activity: 'visiting', action: '買牛奶', minutes: 20 },
+      { sceneId: 'library-interior', activity: 'visiting', action: '讀詩集', minutes: 30 },
+      { sceneId: 'cafe-interior', activity: 'working', action: '沖泡咖啡', minutes: 30 },
+    ] }
+    let state = applyResidentPlan(createTownSimulation(project, { interactions: false, startTimeMinutes: 9 * 60 + 30 }), project, 'lin', errands).state
+    const seen = new Set<string>()
+    while (state.timeMinutes < 11 * 60 + 20) {
+      state = tickTownSimulation(state, project, 1)
+      seen.add(find(state, 'lin').targetSceneId ?? '')
+    }
+    expect([...seen]).toEqual(['cafe-interior'])
+    expect(find(state, 'lin')).toMatchObject({ sceneId: 'cafe-interior', activity: 'working' })
+    // 同一份行程，下班後就會去買牛奶。
+    state = applyResidentPlan(createTownSimulation(project, { interactions: false, startTimeMinutes: 17 * 60 + 5 }), project, 'lin', errands).state
+    state = tickUntil(state, (current) => find(current, 'lin').currentAction === '買牛奶')
+    expect(find(state, 'lin').sceneId).toBe('market-interior')
+  })
+
+  it('排行程時告訴 AI 上班時間；沒有店要顧的人不提', () => {
+    const request: PlanRequest = {
+      resident: { id: 'lin', name: '小霖', persona: '咖啡師', work: '在咖啡館沖咖啡' }, places: [{ id: 'cafe-interior', name: '小麥咖啡館', use: '喝咖啡' }, { id: 'town-square', name: '廣場', use: '散步' }],
+      others: [], lifeDay: 1, forToday: true, time: '07:10', reflections: [], goals: [], memories: [], usual: [], news: [],
+    }
+    expect(buildPlanPrompt({ ...request, shift: '小麥咖啡館' })).toContain('上班時間是早上 9 點到下午 5 點，這段時間要待在小麥咖啡館工作')
+    expect(buildPlanPrompt(request)).not.toContain('上班時間')
   })
 })

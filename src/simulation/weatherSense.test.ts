@@ -102,6 +102,19 @@ describe('weather sense', () => {
     expect(sheltering).toBeGreaterThan(0)
   })
 
+  it('下小雨時不會撐著傘在湖邊做體能訓練：改到消防局裡做', () => {
+    const weatherSeed = seedFor('drizzle', at(9), at(12))
+    const start = createTownSimulation(project, { seed: 7, weather: true, incidents: true, interactions: false, startTimeMinutes: at(9) })
+    // 從輪到「在湖邊做體能訓練」那一項開始（上班時輪著做的第四件工作）。
+    const state = { ...start, weatherSeed, residents: start.residents.map((resident) => resident.id === 'yong' ? { ...resident, routineIndex: 3 } : resident) }
+    const seen = new Set<string>()
+    run(state, 2 * 60, (current) => {
+      const yong = current.residents.find(({ id }) => id === 'yong')!
+      if (yong.activity === 'working') seen.add(`${yong.sceneId === OUTDOOR ? '外面' : '室內'}：${yong.currentAction}`)
+    })
+    expect([...seen].filter((line) => line.includes('體能訓練'))).toEqual(['室內：在消防局裡做體能訓練'])
+  })
+
   it('leaves the shops at nine at night, and does not "stay up" at dawn', () => {
     const weatherSeed = seedFor('sunny', at(20), 1440 + at(7))
     let state: TownSimulationState = { ...createTownSimulation(project, { seed: 3, weather: true, personalities: { lin: 'nightowl', yu: 'partyanimal', chen: 'entrepreneur', mu: 'inventor' }, startTimeMinutes: at(19, 30) }), weatherSeed }

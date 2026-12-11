@@ -242,7 +242,8 @@ describe('預設主題的規則（沒開 AI 也看得出來）', () => {
   })
 
   it('雜貨鋪主題：大家會臨時起意去雜貨鋪捧場；聊天也常聊到主題', () => {
-    const state = run('shop', 2)
+    // 店員白天顧店、下班才出門，街上碰面聊天的機會比以前少：看三天。
+    const state = run('shop', 3)
     expect(state.themeProgress?.errands ?? 0).toBeGreaterThan(5)
     expect(state.themeProgress?.talks ?? 0).toBeGreaterThan(5)
     expect(state.journal.some(({ text }) => text.includes('想去雜貨鋪買點東西捧個場'))).toBe(true)
