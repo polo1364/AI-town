@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
 import type { ImpulseStop } from './interactions'
+import { residentDefinitions } from './residents'
+import { townThemeFor } from './themes'
 import { createTownSimulation, shopOpen, tickTownSimulation, type ResidentState, type TownSimulationState } from './townSimulation'
 
 const project = createTownProject('town-sense')
@@ -146,6 +148,27 @@ describe('一天只吃一頓晚餐', () => {
 })
 
 describe('聊天', () => {
+  it('聊完天轉回原本的方向：看布告欄的繼續面對布告欄、坐著喝咖啡的繼續面對桌子', () => {
+    const theme = townThemeFor({ id: 'kite' }, residentDefinitions.map(({ id, role }) => ({ id, role })))
+    let state = createTownSimulation(project, { seed: 3, theme, newcomers: true, weather: true, incidents: true })
+    const wrong: string[] = []
+    let board = 0
+    let chatted = 0
+    state = run(state, 1440, (current) => {
+      for (const resident of current.residents) {
+        if (resident.interaction) { chatted += 1; continue }
+        const spot = resident.destination
+        if (spot?.kind !== 'activity' || !['visiting', 'working', 'resting'].includes(resident.activity)) continue
+        if (resident.position.x !== spot.position.x || resident.position.y !== spot.position.y) continue
+        if (spot.objectId === 'plaza-notice-board') board += 1
+        if (resident.facing !== spot.facing) wrong.push(`${resident.name}「${resident.currentAction}」朝${resident.facing}，該朝${spot.facing}`)
+      }
+    })
+    expect(board).toBeGreaterThan(0)
+    expect(chatted).toBeGreaterThan(0)
+    expect([...new Set(wrong)]).toEqual([])
+  })
+
   it('室內聊天的兩個人站得夠近（不會隔著整間店聊）', () => {
     let state = createTownSimulation(project, { seed: 3, newcomers: true, weather: true, incidents: true })
     let indoor = 0

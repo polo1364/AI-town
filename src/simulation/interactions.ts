@@ -24,7 +24,8 @@ export interface ResidentInteraction {
   topic: string
   startedAt: number
   until: number
-  resume: { activity: ResidentActivity; currentAction: string }
+  /** 聊完要回去做的事；facing 是聊天前面向哪裡（聊天時轉身面對對方，聊完要轉回去，例如繼續看布告欄）。 */
+  resume: { activity: ResidentActivity; currentAction: string; facing?: Facing }
   /** 這段聊天裡傳出去的消息。 */
   newsId?: number
 }
@@ -442,7 +443,7 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
   for (const [self, partner] of [[a, b], [b, a]] as const) {
     self.interaction = {
       kind: 'chat', partnerId: partner.id, topic: topic.label, startedAt: now, until: now + duration,
-      resume: { activity: self.activity, currentAction: self.currentAction },
+      resume: { activity: self.activity, currentAction: self.currentAction, facing: self.facing },
       ...(told ? { newsId: told.id } : {}),
     }
     self.activity = 'chatting'
@@ -520,6 +521,8 @@ export function finishInteractions(residents: SocialResident[], now: number) {
     if (!interaction || now < interaction.until) continue
     resident.activity = interaction.resume.activity
     resident.currentAction = interaction.resume.currentAction
+    // 轉回聊天前面向的地方（看布告欄的人繼續面對布告欄，不會一直朝著聊天時轉過去的方向）。
+    if (interaction.resume.facing) resident.facing = interaction.resume.facing
     if (resident.activity === 'working' || resident.activity === 'resting' || resident.activity === 'visiting') {
       resident.activityUntil += interaction.until - interaction.startedAt
     }
