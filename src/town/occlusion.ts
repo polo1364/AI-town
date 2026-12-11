@@ -1,6 +1,7 @@
 import { ON_COUNTER } from '../domain/townProject'
 import type { MapObject } from '../domain/mapProject'
 import type { PixelRect } from './ambientMotion'
+import { POSE_CELL_SIZE, POSE_PIVOT } from './actionPoses'
 
 /**
  * 居民一律畫在物件上面的那一層。站在樹、房子、攤位後面時，要把擋在前面的物件在他身上補畫回來。
@@ -19,6 +20,15 @@ export function occludersOf(objects: readonly MapObject[], visualOf: (object: Ma
 export const residentBox = (footX: number, footY: number, height: number): PixelRect => {
   const width = height * 2 / 3
   return { x: footX - width / 2, y: footY - height, width, height }
+}
+
+/**
+ * 正面坐著的人（沙發、長椅、扶手椅）：對位點在臀部 (hipX, hipY)，小腿垂到座位前面的地上。
+ * 回傳身體的範圍和腳底的位置，用來找擋在腳前面的茶几。
+ */
+export const seatedBox = (hipX: number, hipY: number, height: number) => {
+  const footY = hipY + height * (1 - POSE_PIVOT.sit.y / POSE_CELL_SIZE.height)
+  return { box: residentBox(hipX, footY, height), footY }
 }
 
 /** 擋在這個人前面的物件：物件的底比他的腳還靠前（畫面更下面），而且圖和他的身體重疊。 */

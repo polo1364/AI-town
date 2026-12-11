@@ -342,7 +342,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     function paintAction(action: ActionPose, now: number, running: boolean, doing: string) {
       const sprite = spriteRef.current
       if (!group || !sprite || !poseImage) return
-      group.setAttr('posing', action.kind)
+      group.setAttrs({ posing: action.kind, poseSeat: action.spot.objectId })
       // 坐在椅子上、躺在床上時，腳下的影子會落在椅墊或被子上：先藏起來。
       shadowRef.current?.visible(false)
       group.position({ x: action.x, y: action.y })
@@ -401,7 +401,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     }
     function clearAction() {
       if (!group) return
-      group.setAttr('posing', null)
+      group.setAttrs({ posing: null, poseSeat: null })
       group.setAttr('poseKey', null)
       shadowRef.current?.visible(true)
       if (spriteRef.current) placeSprite(spriteRef.current, 1, -width / 2, -height)
