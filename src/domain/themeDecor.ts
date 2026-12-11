@@ -137,6 +137,23 @@ export const THEME_DECOR: Readonly<Record<string, ThemeDecor>> = {
   catmayor: { add: [at('cat-bowls', WEST_LAWN_RIGHT), at('podium', NORTH_LAWN_LEFT)], rooms: [put('cat-bowls', CAFE_CORNER), put('campaign-signs', LIBRARY_NOOK)] },
   dreams: { add: [at('telescope', LAKE_LAWN_A), at('candle-lanterns', WEST_LAWN_LEFT, 4)], rooms: [wall('cafe-interior', 'garland-lanterns'), put('candle-lanterns', LIBRARY_NOOK)] },
   backwards: { add: [at('rumor-board', NORTH_LAWN_RIGHT, 1), at('support-banner', WEST_LAWN_LEFT, 4)], rooms: [wall('cafe-interior', 'garland-flags'), put('welcome-banner', LOBBY_CORNER)] },
+  campout: { add: [at('campfire', LAKE_LAWN_B), at('telescope', LAKE_LAWN_A)], rooms: [put('firewood', FIRE_NOOK), put('supply-crate', CAFE_CORNER)] },
+  petshow: { add: [at('cat-bowls', WEST_LAWN_RIGHT), at('finish-arch', NORTH_LAWN_LEFT, 2)], rooms: [put('cat-bowls', CAFE_CORNER), put('trophy-shelf', FIRE_NOOK)] },
+  apology: { add: [at('tea-table', NORTH_LAWN_RIGHT, 1), at('support-banner', WEST_LAWN_LEFT, 4)], rooms: [wall('cafe-interior', 'garland-hearts'), put('tea-table', LIBRARY_NOOK)] },
+  visiting: { add: [at('welcome-arch', TOWN_GATE), at('tea-table', NORTH_LAWN_RIGHT, 1)], rooms: [wall('apartment-lobby', 'garland-flags'), put('welcome-banner', LOBBY_CORNER)] },
+  footprints: { add: [at('police-tape', WEST_LAWN_RIGHT), at('dig-site', LAKE_LAWN_A)], rooms: [wall('library-interior', 'treasure-map-wall'), put('clue-board', POLICE_NOOK)] },
+  clock: { add: [at('clue-board', NORTH_LAWN_RIGHT, 1), at('candle-lanterns', WEST_LAWN_LEFT, 4)], rooms: [wall('police-station', 'treasure-map-wall'), put('candle-lanterns', LIBRARY_NOOK)] },
+  watermelon: { add: [at('parasol', LAKE_LAWN_A), at('food-booth', NORTH_LAWN_RIGHT, 2)], rooms: [put('electric-fan', CAFE_CORNER), put('water-station', LOBBY_CORNER)] },
+  lanternfest: { add: [at('newyear-lanterns', NORTH_LAWN_LEFT, 1), at('lantern-string', MARKET_LAWN)], rooms: [wall('cafe-interior', 'garland-lanterns'), wall('apartment-lobby', 'newyear-wall')] },
+  plumrain: { add: [at('sandbags', WEST_LAWN_LEFT, 4), at('storm-boards', NORTH_LAWN_RIGHT, 1)], rooms: [put('electric-fan', LIBRARY_NOOK), put('supply-crate', MARKET_AISLE)] },
+  bike: { add: [at('finish-arch', NORTH_LAWN_LEFT, 2), at('water-station', WEST_LAWN_RIGHT)], rooms: [put('trophy-shelf', CAFE_CORNER), put('step-board', FIRE_NOOK)] },
+  cookbook: { add: [at('cooking-table', NORTH_LAWN_LEFT), at('food-booth', NORTH_LAWN_RIGHT, 2)], rooms: [put('cooking-table', MARKET_AISLE), put('book-cart', LIBRARY_NOOK)] },
+  fog: { add: [at('candle-lanterns', WEST_LAWN_LEFT, 4), at('candle-lanterns', MARKET_LAWN)], rooms: [put('candle-lanterns', LIBRARY_NOOK), put('supply-crate', FIRE_NOOK)] },
+  wasps: { add: [at('police-tape', WEST_LAWN_RIGHT), at('storm-boards', NORTH_LAWN_RIGHT, 1)], rooms: [put('medicine-box', FIRE_NOOK), put('medicine-box', POLICE_NOOK)] },
+  parrot: { add: [at('rumor-board', NORTH_LAWN_RIGHT, 1), at('tea-table', WEST_LAWN_RIGHT)], rooms: [wall('florist-interior', 'garland-flags'), put('tea-table', LIBRARY_NOOK)] },
+  aroma: { add: [at('food-booth', NORTH_LAWN_RIGHT, 2), at('lantern-string', WEST_LAWN_LEFT, 4)], rooms: [put('bread-sign', MARKET_AISLE), put('wedding-cake', CAFE_CORNER)] },
+  quietday: { add: [at('reading-corner', LAKE_LAWN_A), at('book-cart', LIBRARY_LAWN)], rooms: [put('book-cart', LIBRARY_NOOK), put('tea-table', CAFE_CORNER)] },
+  lookalike: { add: [at('photo-board', NORTH_LAWN_RIGHT, 1), at('easels', WEST_LAWN_LEFT, 4)], rooms: [wall('cafe-interior', 'garland-flags'), put('photo-board', CAFE_CORNER)] },
 }
 
 const footprintWidth = (assetId: string) => getAsset(assetId).sizeInHalfGrid.width

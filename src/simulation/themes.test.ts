@@ -30,7 +30,7 @@ describe('這場的主題', () => {
   })
 
   it('預設主題夠多，每個都有規則、話題、內心話和分組', () => {
-    expect(THEME_PRESETS.length).toBeGreaterThanOrEqual(64)
+    expect(THEME_PRESETS.length).toBeGreaterThanOrEqual(81)
     expect(new Set(THEME_PRESETS.map(({ id }) => id)).size).toBe(THEME_PRESETS.length)
     const grouped = THEME_GROUPS.flatMap(({ ids }) => ids)
     expect([...grouped].sort()).toEqual(THEME_PRESETS.map(({ id }) => id).sort())

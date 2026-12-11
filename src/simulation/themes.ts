@@ -620,17 +620,194 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
     },
     generic: ['做一件跟平常相反的事', '跟平常不太說話的人聊聊', '試試看平常不敢做的事'],
   },
+  // —— 熱鬧活動（第三批） ——
+  {
+    id: 'campout', name: '湖邊露營夜', emoji: '⛺', summary: '大家約好在湖邊露營一晚，搭帳篷、說鬼故事，也有人怕蟲不敢睡。',
+    prompt: '週末大家約好在湖邊露營一晚。有人忙著搭帳篷、有人負責生營火、有人準備了一整晚的鬼故事，也有人怕蟲怕黑，說什麼都不肯睡在外面。',
+    notice: '週末湖邊露營夜！帶好睡袋，營火由大家一起顧！',
+    roles: {
+      ranger: '教大家搭好帳篷', firefighter: '顧好營火的安全', fisher: '釣幾條魚當晚餐', librarian: '準備營火旁的故事',
+      musician: '在營火邊彈吉他', market: '準備露營要用的東西', drifter: '找個最好的位置睡',
+    },
+    generic: ['準備好睡袋和手電筒', '約朋友睡同一頂帳篷', '在營火邊說一個故事'],
+  },
+  {
+    id: 'petshow', name: '寵物選美大賽', emoji: '🐶', summary: '鎮上辦寵物選美，大家把自家的貓狗打扮得漂漂亮亮，比誰最可愛。',
+    prompt: '鎮上要辦寵物選美大賽，誰家的貓狗、兔子甚至金魚都能報名。大家忙著幫寵物洗澡、打扮、練才藝，有人對自家寵物的可愛程度非常有信心，也有人的寵物一上台就跑了。',
+    notice: '寵物選美大賽報名中！帶你家最可愛的寶貝來！',
+    roles: {
+      florist: '替寵物做花圈項鍊', crafter: '幫寵物縫一套小衣服', artist: '替每隻寵物畫肖像', blogger: '幫寵物拍宣傳照',
+      teacher: '當選美大賽的評審', mayor: '頒發最可愛獎', ranger: '教大家怎麼照顧寵物',
+    },
+    generic: ['替寵物準備一套打扮', '去認識別人家的寵物', '替最可愛的寵物投一票'],
+  },
+  // —— 人與人（第三批） ——
+  {
+    id: 'apology', name: '和好週', emoji: '🕊️', summary: '鎮長發起和好週，吵過架的人被鼓勵去道歉，有人鼓起勇氣，有人死不低頭。',
+    prompt: '鎮長發起「和好週」，鼓勵大家去找吵過架、鬧過彆扭的人說聲對不起。有人鼓起勇氣去道歉、有人在一旁幫忙說和，也有人覺得錯不在自己，說什麼都不肯先低頭。',
+    notice: '和好週開始！有想說的對不起，這週說出口吧。',
+    roles: {
+      mayor: '讓吵過架的人都和好', teacher: '教大家怎麼好好道歉', coffee: '讓咖啡館當和好的地方', florist: '替想道歉的人準備花',
+      dealer: '為以前做過的事道個歉', drifter: '找以前得罪過的人道歉',
+    },
+    generic: ['找一個鬧過彆扭的人聊聊', '說一聲對不起或謝謝', '幫兩個吵架的朋友和好'],
+  },
+  {
+    id: 'visiting', name: '串門子日', emoji: '🏠', summary: '鎮長規定大家每天去一戶鄰居家坐坐，有人熱情招待，有人家裡亂到不敢開門。',
+    prompt: '鎮長發起「串門子日」，每個人每天都要去一戶鄰居家坐坐、喝杯茶。有人熱情準備點心、有人趁機看看別人家長怎樣，也有人家裡亂到不敢開門，只好假裝不在家。',
+    notice: '串門子日開始！今天去鄰居家坐坐、喝杯茶吧！',
+    roles: {
+      mayor: '把全鎮的人家都拜訪一遍', pastry: '準備招待客人的點心', coffee: '帶咖啡去鄰居家', postal: '順路認識每一戶人家',
+      caretaker: '順便幫鄰居修東西', blogger: '寫一篇鎮上人家的小故事', drifter: '把家裡整理到能見人',
+    },
+    generic: ['去一戶沒去過的鄰居家坐坐', '準備點東西招待客人', '把家裡整理乾淨'],
+  },
+  // —— 謎團事件（第三批） ——
+  {
+    id: 'footprints', name: '神秘的大腳印', emoji: '👣', summary: '湖邊出現一串好大的腳印，有人說是野獸，有人說是惡作劇。',
+    prompt: '某天早上，湖邊的泥地上出現一串好大的腳印，一路通向山裡。大家議論紛紛：有人說是山裡的野獸、有人說是有人惡作劇，也有人半夜跑去湖邊想看個究竟。',
+    notice: '湖邊出現大腳印！晚上請別一個人去湖邊。',
+    roles: {
+      ranger: '查出腳印是什麼留下的', police: '確定沒人惡作劇', artist: '把腳印畫下來比對', blogger: '追大腳印的獨家新聞',
+      fisher: '問問湖邊有沒有怪事', dealer: '別讓人發現腳印的祕密',
+    },
+    generic: ['去湖邊看看腳印', '晚上留意湖邊的動靜', '跟人一起猜腳印是誰的'],
+  },
+  {
+    id: 'clock', name: '廣場的鐘停了', emoji: '🕰️', summary: '廣場的老鐘每晚都停在同一個時間，大家想知道那個時間發生過什麼。',
+    prompt: '廣場那座老鐘最近每晚都停在十點十分，修好了隔天又停。大家開始好奇：那個時間發生過什麼事？有人去翻舊報紙、有人守在鐘底下，也有人說這只是鐘太老了。',
+    notice: '廣場的鐘又停了，知道它故事的人請告訴大家。',
+    roles: {
+      mechanic: '把老鐘修好', librarian: '查老鐘的歷史', caretaker: '每晚檢查老鐘', teacher: '問問老一輩鐘的故事',
+      blogger: '寫一篇老鐘的報導', mayor: '讓老鐘重新走起來',
+    },
+    generic: ['留意老鐘停下的時間', '問問老鄰居鐘的故事', '找人一起守著老鐘'],
+  },
+  // —— 季節節日（第三批） ——
+  {
+    id: 'watermelon', name: '盛夏西瓜節', emoji: '🍉', summary: '夏天到了，鎮上辦西瓜節，比賽吃西瓜、吐籽，誰都想抱走最大顆的。',
+    prompt: '夏天到了，鎮上辦了一場西瓜節：有吃西瓜比賽、吐西瓜籽比遠、猜西瓜重量。大家搶著挑最甜的那顆，有人吃到肚子圓滾滾，也有人只想躲在樹蔭下吹風。',
+    notice: '盛夏西瓜節！吃西瓜比賽，冠軍抱走最大顆！',
+    roles: {
+      market: '進一車最甜的西瓜', pastry: '做西瓜冰沙', coffee: '推出西瓜特調', fisher: '把西瓜泡在湖裡冰著',
+      firefighter: '在吃西瓜比賽拿冠軍', teacher: '主持吐籽比賽', mayor: '把西瓜節辦得熱熱鬧鬧',
+    },
+    generic: ['挑一顆最甜的西瓜', '報名一項西瓜比賽', '找個樹蔭吃西瓜'],
+  },
+  {
+    id: 'lanternfest', name: '元宵猜燈謎', emoji: '🏮', summary: '元宵節廣場掛滿燈籠，大家猜燈謎、提燈籠，也有人燈謎出得太難沒人猜得到。',
+    prompt: '元宵節到了，廣場掛滿了燈籠，每盞燈籠下都有一道燈謎。大家忙著猜謎、做燈籠、煮湯圓，有人一口氣猜中十題，也有人出的燈謎難到連自己都忘了答案。',
+    notice: '元宵猜燈謎！猜中有獎，記得來吃湯圓！',
+    roles: {
+      librarian: '出一百道燈謎', crafter: '做一盞最漂亮的燈籠', teacher: '教大家猜謎的訣竅', baker: '煮一大鍋湯圓',
+      artist: '在燈籠上畫畫', mayor: '頒發猜謎王的獎品',
+    },
+    generic: ['去廣場猜幾道燈謎', '做一盞自己的燈籠', '跟朋友一起吃湯圓'],
+  },
+  {
+    id: 'plumrain', name: '梅雨季', emoji: '☔', summary: '梅雨下個不停，衣服晒不乾、屋裡發霉，大家悶到想出門又出不了門。',
+    prompt: '梅雨季到了，雨一連下了好幾天，衣服晒不乾、牆角開始發霉。大家悶在屋裡：有人找點室內的事做、有人互相借除濕機，也有人撐著傘照樣出門，說雨天才有味道。',
+    notice: '梅雨季請注意防潮，除濕機可以互相借用！',
+    roles: {
+      market: '進一批除濕劑', librarian: '把書架上的書防潮', caretaker: '修好漏水的屋頂', coffee: '推出雨天限定熱飲',
+      artist: '畫一幅雨中的小鎮', florist: '照顧好怕濕的花',
+    },
+    generic: ['把家裡的潮氣處理好', '找一件雨天能做的事', '借東西給需要的鄰居'],
+  },
+  // —— 一起挑戰（第三批） ——
+  {
+    id: 'bike', name: '單車環湖挑戰', emoji: '🚲', summary: '鎮長發起單車環湖挑戰，大家每天練騎車，有人一騎就停不下來，有人一直摔。',
+    prompt: '鎮長發起「單車環湖挑戰」，週末大家要一起騎車繞湖一圈。這幾天大家忙著練騎車、修車、找隊友，有人一騎就停不下來，也有人連腳踏車都還不太會騎。',
+    notice: '單車環湖挑戰！週末一起繞湖一圈，量力而為！',
+    roles: {
+      mechanic: '幫大家把腳踏車修好', firefighter: '帶大家練體力', ranger: '規劃環湖的路線', coffee: '在終點準備飲料',
+      teacher: '教不會騎車的人騎車', mayor: '騎在最前面帶隊',
+    },
+    generic: ['每天練騎一小段', '把腳踏車整理好', '找隊友一起騎'],
+  },
+  {
+    id: 'cookbook', name: '編一本小鎮食譜', emoji: '📒', summary: '大家要合編一本小鎮食譜，每家都要交一道拿手菜，也有人只會煮泡麵。',
+    prompt: '鎮長提議編一本《小鎮食譜》，每個人都要交一道拿手菜的做法。大家忙著試做、拍照、寫步驟，有人把祖傳祕方都拿出來了，也有人想了半天只會煮泡麵。',
+    notice: '小鎮食譜徵稿中！每人交一道拿手菜！',
+    roles: {
+      chef: '交出最拿手的一道菜', baker: '寫下麵包的祕方', pastry: '交一道甜點的做法', coffee: '寫下咖啡的沖法',
+      librarian: '把食譜編成一本書', artist: '替食譜畫插圖', drifter: '把泡麵寫成一道菜',
+    },
+    generic: ['想一道自己的拿手菜', '試做一次別人的菜', '把做法寫清楚'],
+  },
+  // —— 小鎮考驗（第三批） ——
+  {
+    id: 'fog', name: '大霧三天', emoji: '🌫️', summary: '一場大霧把小鎮罩了三天，看不清路、認不出人，大家只能互相照應。',
+    prompt: '一場大霧把小鎮整個罩住，三天都沒散。走在路上伸手不見五指，常常撞到人才知道是誰。大家互相提燈引路、有人迷路走錯家門，也有人趁大霧做了平常不敢做的事。',
+    notice: '大霧期間請提燈出門，小心慢行！',
+    roles: {
+      firefighter: '幫迷路的人回家', police: '在大霧裡維持秩序', caretaker: '把路燈都點亮', mechanic: '修好車子的霧燈',
+      postal: '在大霧裡照樣送信', dealer: '趁大霧辦點私事',
+    },
+    generic: ['出門記得帶燈', '陪鄰居一起走一段路', '留意霧裡有沒有人需要幫忙'],
+  },
+  {
+    id: 'wasps', name: '虎頭蜂築巢了', emoji: '🐝', summary: '廣場的大樹上出現虎頭蜂窩，大家繞路走，消防隊忙著想辦法移走。',
+    prompt: '廣場那棵大樹上出現一個好大的虎頭蜂窩，好幾個人被追著跑。大家繞路走、穿長袖出門，阿勇帶著消防隊想辦法移走蜂窩，也有人好奇想靠近看一眼。',
+    notice: '廣場大樹有虎頭蜂窩，請繞道，別靠近！',
+    roles: {
+      firefighter: '把虎頭蜂窩移走', ranger: '教大家遇到蜂該怎麼辦', police: '把大樹附近圍起來', doctor: '照顧被叮到的人',
+      blogger: '提醒大家注意安全', mayor: '讓大家安心出門',
+    },
+    generic: ['出門繞開廣場的大樹', '穿長袖再出門', '提醒鄰居小心虎頭蜂'],
+  },
+  // —— 奇妙小事（第二批） ——
+  {
+    id: 'parrot', name: '會說話的鸚鵡', emoji: '🦜', summary: '花房來了一隻會學人說話的鸚鵡，牠把大家的悄悄話都說了出來。',
+    prompt: '阿雨的花房飛來一隻會學人說話的鸚鵡，牠什麼都學，連大家的悄悄話也一字不漏說出來。大家又好笑又緊張：有人想教牠說好話、有人想找出牠的主人，也有人怕自己的祕密被說溜嘴。',
+    notice: '花房有隻鸚鵡在找主人，牠說的話請別當真！',
+    roles: {
+      florist: '照顧好這隻鸚鵡', teacher: '教鸚鵡說好聽的話', police: '幫鸚鵡找到主人', blogger: '記下鸚鵡說過的話',
+      dealer: '別讓鸚鵡說出自己的祕密', musician: '教鸚鵡唱一首歌',
+    },
+    generic: ['去花房看看那隻鸚鵡', '小心別在鸚鵡旁邊說悄悄話', '教鸚鵡說一句好話'],
+  },
+  {
+    id: 'aroma', name: '神秘的香味', emoji: '🥐', summary: '每天清晨鎮上都飄著一股好香的味道，大家循著香味找，卻怎麼也找不到。',
+    prompt: '最近每天清晨，鎮上都飄著一股說不出的甜甜香味，像剛烤好的點心。大家循著香味到處找：有人懷疑是麵包坊在偷偷研發新品、有人說是花開了，也有人一聞到就餓得睡不著。',
+    notice: '清晨的香味是哪裡來的？知道的人請告訴大家！',
+    roles: {
+      baker: '查出香味是不是從麵包坊來的', pastry: '做出一模一樣的香味', florist: '看看是不是哪種花開了', blogger: '追查香味的來源',
+      coffee: '研究香味裡有沒有咖啡', drifter: '跟著香味找到好吃的',
+    },
+    generic: ['清晨出門聞聞香味', '跟人一起猜香味從哪來', '循著香味走走看'],
+  },
+  {
+    id: 'quietday', name: '安靜日', emoji: '🤫', summary: '鎮長宣布安靜日，大家只能小聲說話，愛講話的人憋到快受不了。',
+    prompt: '鎮長宣布這幾天是「安靜日」，大家說話只能小聲、不准大吵大鬧。有人改用紙條和手勢聊天、有人終於能好好看書，愛講話的人憋得快受不了，也有人發現安靜下來才聽得到鳥叫。',
+    notice: '安靜日開始！請小聲說話，聽聽小鎮的聲音。',
+    roles: {
+      librarian: '讓圖書館比平常更安靜', musician: '練一首最小聲的曲子', blogger: '忍住不說八卦', teacher: '帶大家安靜地散步',
+      mayor: '自己先做到不大聲說話', drifter: '忍住一整天不吵鬧',
+    },
+    generic: ['找個安靜的地方坐坐', '用紙條跟朋友聊天', '聽聽平常沒注意的聲音'],
+  },
+  {
+    id: 'lookalike', name: '撞臉風波', emoji: '👯', summary: '鎮上來了一個跟某位居民長得一模一樣的人，大家常常認錯人。',
+    prompt: '鎮上來了一位外地人，長得跟某位居民一模一樣，連走路的樣子都像。大家常常認錯人、跟錯的人打招呼，有人懷疑兩人是失散的兄弟姊妹，也有人趁亂把事情推給「另一個人」。',
+    notice: '最近鎮上有人撞臉，打招呼前請先看清楚！',
+    roles: {
+      police: '查清楚那位外地人是誰', blogger: '追撞臉的獨家故事', librarian: '翻舊照片找線索', artist: '畫出兩個人的不同',
+      dealer: '趁亂把事情推給別人', mayor: '幫外地人找到家人',
+    },
+    generic: ['打招呼前先看清楚是誰', '跟人一起找兩人的不同', '問問外地人從哪裡來'],
+  },
 ]
 
 /** 選單上分組顯示用：每個預設主題只屬於一組。 */
 export const THEME_GROUPS: ReadonlyArray<{ label: string; emoji: string; ids: readonly string[] }> = [
-  { label: '熱鬧活動', emoji: '🎉', ids: ['festival', 'concert', 'cooking', 'sports', 'fishing', 'art', 'tourist', 'fleamarket', 'movienight', 'kite', 'nightmarket', 'talentshow', 'photo'] },
-  { label: '人與人', emoji: '💬', ids: ['romance', 'wedding', 'reunion', 'election', 'feud', 'rivalry', 'rumor', 'kindness', 'giftswap', 'jobswap'] },
-  { label: '謎團事件', emoji: '🔍', ids: ['mystery', 'treasure', 'ghost', 'lostcat', 'letters', 'lights', 'stranger', 'timecapsule', 'statue', 'radio'] },
-  { label: '季節節日', emoji: '🍂', ids: ['blossom', 'harvest', 'firstsnow', 'newyear', 'dragonboat', 'midautumn', 'halloween', 'christmas'] },
-  { label: '一起挑戰', emoji: '🌱', ids: ['garden', 'band', 'bookclub', 'health', 'apprentice', 'quiz', 'mural', 'pavilion', 'fundraise'] },
-  { label: '小鎮考驗', emoji: '⛈️', ids: ['shop', 'storm', 'heatwave', 'drought', 'blackout', 'flu', 'cleanup', 'bridge', 'mosquito', 'monkey'] },
-  { label: '奇妙小事', emoji: '🪄', ids: ['wish', 'catmayor', 'dreams', 'backwards'] },
+  { label: '熱鬧活動', emoji: '🎉', ids: ['festival', 'concert', 'cooking', 'sports', 'fishing', 'art', 'tourist', 'fleamarket', 'movienight', 'kite', 'nightmarket', 'talentshow', 'photo', 'campout', 'petshow'] },
+  { label: '人與人', emoji: '💬', ids: ['romance', 'wedding', 'reunion', 'election', 'feud', 'rivalry', 'rumor', 'kindness', 'giftswap', 'jobswap', 'apology', 'visiting'] },
+  { label: '謎團事件', emoji: '🔍', ids: ['mystery', 'treasure', 'ghost', 'lostcat', 'letters', 'lights', 'stranger', 'timecapsule', 'statue', 'radio', 'footprints', 'clock'] },
+  { label: '季節節日', emoji: '🍂', ids: ['blossom', 'harvest', 'firstsnow', 'newyear', 'dragonboat', 'midautumn', 'halloween', 'christmas', 'watermelon', 'lanternfest', 'plumrain'] },
+  { label: '一起挑戰', emoji: '🌱', ids: ['garden', 'band', 'bookclub', 'health', 'apprentice', 'quiz', 'mural', 'pavilion', 'fundraise', 'bike', 'cookbook'] },
+  { label: '小鎮考驗', emoji: '⛈️', ids: ['shop', 'storm', 'heatwave', 'drought', 'blackout', 'flu', 'cleanup', 'bridge', 'mosquito', 'monkey', 'fog', 'wasps'] },
+  { label: '奇妙小事', emoji: '🪄', ids: ['wish', 'catmayor', 'dreams', 'backwards', 'parrot', 'aroma', 'quietday', 'lookalike'] },
 ]
 
 /** 預設主題在哪一組。 */
@@ -1402,6 +1579,193 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
       { label: '偷偷犯規', lines: ['你剛剛是不是偷偷做回自己了？', '噓，別告訴鎮長。'] },
     ],
     thoughts: ['平常的我，會怎麼做呢？', '相反的我，好像也不錯。', '做跟平常不一樣的事，好緊張。', '明天要變回原本的自己嗎？'],
+  },
+  campout: {
+    chat: 1.3, warmth: 1.3,
+    errand: { sceneId: 'outdoor', action: '到湖邊搭帳篷', journal: '想去湖邊先把帳篷搭好', chance: 0.4 },
+    topicChance: 0.3,
+    topics: [
+      { label: '約睡同一頂', lines: ['露營那晚要不要睡同一頂帳篷？', '好啊，可是你不准打呼。'] },
+      { label: '鬼故事', lines: ['我準備了一個超可怕的鬼故事。', '拜託留到最後一個再說……'] },
+      { label: '怕蟲', lines: ['湖邊晚上蟲會不會很多？', '帶防蚊液就好，星星很值得。'] },
+    ],
+    thoughts: ['睡袋夠不夠暖？', '好久沒在外面看星星了。', '營火邊的故事要說哪一個？', '半夜那是什麼聲音……'],
+  },
+  petshow: {
+    chat: 1.2,
+    errand: { sceneId: 'outdoor', action: '到廣場遛寵物練台步', journal: '想帶寵物去廣場練練台步', chance: 0.4 },
+    topicChance: 0.3,
+    topics: [
+      { label: '比誰可愛', lines: ['我家的貓絕對是全鎮最可愛的。', '那是你還沒看過我家的狗。'] },
+      { label: '練才藝', lines: ['你家寵物會什麼才藝？', '會握手……偶爾。'] },
+      { label: '打扮寵物', lines: ['要不要幫牠綁個蝴蝶結？', '牠會把蝴蝶結咬掉的。'] },
+    ],
+    thoughts: ['牠今天會乖乖配合嗎？', '要幫牠穿哪一套呢？', '輸了也沒關係，牠在我心裡是第一名。', '別人家的寵物也好可愛。'],
+  },
+  apology: {
+    chat: 1.2, warmth: 1.5, quarrel: 0.6,
+    errand: { sceneId: 'cafe-interior', action: '去咖啡館約人和好', journal: '想約那個人去咖啡館好好說開', chance: 0.35, skipRoles: ['coffee'] },
+    topicChance: 0.35,
+    topics: [
+      { label: '說對不起', lines: ['上次的事，對不起。', '我也有不對，我們都別放心上了。'] },
+      { label: '幫人說和', lines: ['你們兩個要不要坐下來聊聊？', '……好吧，看在你的面子上。'] },
+      { label: '拉不下臉', lines: ['我知道該道歉，可是說不出口。', '先打聲招呼也好，慢慢來。'] },
+    ],
+    thoughts: ['那件事，是不是該先低頭？', '說聲對不起，其實也沒那麼難。', '和好以後，心裡輕鬆多了。', '那個人會原諒我嗎？'],
+  },
+  visiting: {
+    chat: 1.4, warmth: 1.4,
+    errand: { sceneId: 'outdoor', action: '到鄰居家串門子', journal: '想去鄰居家坐坐、喝杯茶', chance: 0.45 },
+    topicChance: 0.3,
+    topics: [
+      { label: '邀人來坐', lines: ['今天要不要來我家坐坐？', '好啊，我帶點心過去。'] },
+      { label: '參觀別人家', lines: ['你家布置得好漂亮！', '哪有，昨天才剛整理完。'] },
+      { label: '不敢開門', lines: ['我家亂到不敢讓人進來……', '沒關係，我們去廣場坐也行。'] },
+    ],
+    thoughts: ['今天要去誰家坐坐？', '家裡該整理一下了。', '原來鄰居家長這個樣子。', '被人招待的感覺真好。'],
+  },
+  footprints: {
+    chat: 1.2, incidents: 1.2,
+    errand: { sceneId: 'outdoor', action: '到湖邊看大腳印', journal: '想去湖邊看看那串大腳印', chance: 0.35 },
+    topicChance: 0.35,
+    topics: [
+      { label: '猜腳印', lines: ['那串腳印到底是什麼留下的？', '那麼大，總不會是人吧……'] },
+      { label: '半夜探險', lines: ['今晚要不要一起去湖邊守著？', '你先去，我在後面幫你壯膽。'] },
+      { label: '懷疑惡作劇', lines: ['我看是有人穿大鞋子在惡作劇。', '可是腳印一路通到山裡耶。'] },
+    ],
+    thoughts: ['那串腳印通到哪裡去了？', '晚上還是別一個人去湖邊。', '說不定是山裡的什麼大傢伙。', '好想親眼看看。'],
+  },
+  clock: {
+    chat: 1.2,
+    errand: { sceneId: 'library-interior', action: '去圖書館查老鐘的歷史', journal: '想去圖書館查查廣場那座老鐘的歷史', chance: 0.35, skipRoles: ['librarian'] },
+    topicChance: 0.35,
+    topics: [
+      { label: '鐘又停了', lines: ['老鐘昨晚又停在十點十分。', '每天都一樣，太奇怪了。'] },
+      { label: '猜那個時間', lines: ['十點十分那時候，以前發生過什麼？', '聽說很久以前，有人在那時候等過一個人。'] },
+      { label: '只是太老', lines: ['會不會只是鐘太老了？', '也許吧，可是為什麼每次都停在同一格？'] },
+    ],
+    thoughts: ['老鐘今晚還會停嗎？', '那個時間一定有什麼故事。', '修好的東西，為什麼又壞了？', '有些事，鐘比人記得還久。'],
+  },
+  watermelon: {
+    chat: 1.2,
+    errand: { sceneId: 'market-interior', action: '去雜貨鋪挑西瓜', journal: '想去雜貨鋪挑一顆最甜的西瓜', chance: 0.4, skipRoles: ['market'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '挑西瓜', lines: ['怎麼挑才會挑到甜的？', '敲起來聲音清脆的就對了。'] },
+      { label: '吐籽比賽', lines: ['吐籽比賽你要參加嗎？', '當然，我練了一整個夏天。'] },
+      { label: '好熱', lines: ['今天熱到不想動。', '來，吃塊冰西瓜就好了。'] },
+    ],
+    thoughts: ['這顆西瓜一定很甜。', '夏天就是要吃西瓜。', '吃太多肚子會不會痛？', '樹蔭下好涼快。'],
+  },
+  lanternfest: {
+    chat: 1.2,
+    errand: { sceneId: 'outdoor', action: '到廣場猜燈謎', journal: '想去廣場猜幾道燈謎', chance: 0.4 },
+    topicChance: 0.3,
+    topics: [
+      { label: '考燈謎', lines: ['考你一題：什麼東西越洗越髒？', '水！這題我小時候就猜過了。'] },
+      { label: '做燈籠', lines: ['你的燈籠做好了嗎？', '歪歪的，但亮起來還挺好看。'] },
+      { label: '吃湯圓', lines: ['你喜歡芝麻還是花生湯圓？', '都要，一碗各來三顆。'] },
+    ],
+    thoughts: ['那道燈謎的答案到底是什麼？', '燈籠亮起來真好看。', '湯圓要趁熱吃。', '過完元宵，年才算真的過完了。'],
+  },
+  plumrain: {
+    chat: 1.1,
+    errand: { sceneId: 'market-interior', action: '去雜貨鋪買除濕劑', journal: '想去雜貨鋪買點除濕劑', chance: 0.35, skipRoles: ['market'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '衣服晒不乾', lines: ['衣服晒三天了還是濕的。', '我家的也是，整間都是霉味。'] },
+      { label: '借除濕機', lines: ['你家的除濕機可以借我一天嗎？', '可以，明天記得還我喔。'] },
+      { label: '喜歡雨天', lines: ['其實我滿喜歡雨天的。', '聽雨聲看書，確實挺舒服。'] },
+    ],
+    thoughts: ['雨什麼時候才會停？', '牆角又長霉了……', '雨聲聽久了也挺好聽的。', '好想晒一次太陽。'],
+  },
+  bike: {
+    chat: 1.1,
+    errand: { sceneId: 'outdoor', action: '到湖邊練騎單車', journal: '想去湖邊騎一圈練練腳力', chance: 0.45 },
+    topicChance: 0.3,
+    topics: [
+      { label: '聊練習', lines: ['你今天騎了幾圈？', '一圈半，最後半圈是用牽的。'] },
+      { label: '修車', lines: ['我的鏈條又掉了……', '找小輪吧，一下就修好了。'] },
+      { label: '找隊友', lines: ['週末要不要一起騎？', '好啊，可是你要等我。'] },
+    ],
+    thoughts: ['腿好痠，可是風好舒服。', '這次一定要騎完一整圈。', '湖邊的風景，騎車看最美。', '明天再多騎一點。'],
+  },
+  cookbook: {
+    chat: 1.2, warmth: 1.2,
+    errand: { sceneId: 'cafe-interior', action: '去咖啡館交換食譜', journal: '想去咖啡館跟人交換食譜', chance: 0.35, skipRoles: ['coffee'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '交換祕方', lines: ['你的滷肉是怎麼滷的？', '祕訣是前一晚先醃好。'] },
+      { label: '試做失敗', lines: ['我照你的食譜做，結果燒焦了。', '火太大了啦，下次轉小火。'] },
+      { label: '只會泡麵', lines: ['我只會煮泡麵，這樣能交嗎？', '加顆蛋、加點青菜，就是一道菜了。'] },
+    ],
+    thoughts: ['我的拿手菜是什麼呢？', '這道菜的步驟要寫清楚一點。', '原來大家都有自己的家常味。', '食譜編好，要先做哪一道？'],
+  },
+  fog: {
+    chat: 1.1, warmth: 1.2, incidents: 1.3,
+    errand: { sceneId: 'fire-station', action: '去消防局借提燈', journal: '想去消防局借一盞提燈', chance: 0.35, skipRoles: ['firefighter'] },
+    topicChance: 0.35,
+    topics: [
+      { label: '認錯人', lines: ['我剛剛跟一根柱子打招呼……', '我還差點走進別人家。'] },
+      { label: '互相帶路', lines: ['霧這麼大，我陪你走回家吧。', '謝謝，我剛剛已經迷路兩次了。'] },
+      { label: '霧什麼時候散', lines: ['這霧到底什麼時候才會散？', '聽說明天就會散了，希望啦。'] },
+    ],
+    thoughts: ['伸手不見五指……', '剛剛擦身而過的是誰？', '有燈在手上就安心多了。', '霧散了，小鎮會不會變了個樣？'],
+  },
+  wasps: {
+    chat: 1.1, incidents: 1.3,
+    errand: { sceneId: 'fire-station', action: '去消防局通報蜂窩', journal: '想去消防局問問蜂窩處理得怎樣', chance: 0.3, skipRoles: ['firefighter'] },
+    topicChance: 0.3,
+    topics: [
+      { label: '被追', lines: ['我剛剛被虎頭蜂追了一條街！', '天啊，有沒有被叮到？'] },
+      { label: '繞路', lines: ['廣場那邊還能走嗎？', '先繞路吧，阿勇說今晚就會處理。'] },
+      { label: '好奇', lines: ['那個蜂窩到底有多大？', '比西瓜還大，你千萬別靠近。'] },
+    ],
+    thoughts: ['出門要不要穿長袖？', '嗡嗡聲好像越來越近了……', '希望蜂窩趕快被移走。', '蜂也只是想要一個家吧。'],
+  },
+  parrot: {
+    chat: 1.3,
+    errand: { sceneId: 'florist-interior', action: '去花房看鸚鵡', journal: '想去花房看看那隻會說話的鸚鵡', chance: 0.4, skipRoles: ['florist'] },
+    topicChance: 0.35,
+    topics: [
+      { label: '鸚鵡說溜嘴', lines: ['鸚鵡今天把你上次說的話講出來了！', '什麼？我說了什麼？'] },
+      { label: '教鸚鵡說話', lines: ['我教牠說「早安」，牠只學會「肚子餓」。', '那也很實用啊。'] },
+      { label: '找主人', lines: ['鸚鵡的主人到底是誰？', '牠一直喊一個名字，可是沒人聽過。'] },
+    ],
+    thoughts: ['那隻鸚鵡今天又說了什麼？', '在牠旁邊說話要小心一點。', '牠的主人一定很想牠。', '要是牠學會說好聽的話就好了。'],
+  },
+  aroma: {
+    chat: 1.2,
+    errand: { sceneId: 'bakery-interior', action: '去麵包坊找香味', journal: '想去麵包坊看看香味是不是從那裡來的', chance: 0.4, skipRoles: ['baker', 'pastry'] },
+    topicChance: 0.35,
+    topics: [
+      { label: '聞到了嗎', lines: ['你今天早上有聞到那股香味嗎？', '有！我一聞就餓醒了。'] },
+      { label: '猜來源', lines: ['香味會不會是麵包坊的新品？', '阿柏說不是麵包坊，可是一直在偷笑。'] },
+      { label: '跟著香味走', lines: ['明天清晨要不要一起去找香味？', '好，找到了我們先吃一口。'] },
+    ],
+    thoughts: ['那股香味到底是什麼？', '聞起來好像小時候的味道。', '明天要早點起來找。', '肚子又餓了……'],
+  },
+  quietday: {
+    chat: 0.6, warmth: 1.3, quarrel: 0.5,
+    errand: { sceneId: 'library-interior', action: '去圖書館安靜看書', journal: '想去圖書館安安靜靜看本書', chance: 0.4, skipRoles: ['librarian'] },
+    topicChance: 0.35,
+    topics: [
+      { label: '小聲聊天', lines: ['（小聲）你今天過得好嗎？', '（小聲）很好，好久沒這麼安靜了。'] },
+      { label: '憋不住', lines: ['我快憋不住了，好想大聲說話！', '噓——再忍一下，明天就結束了。'] },
+      { label: '傳紙條', lines: ['（遞紙條）晚餐要吃什麼？', '（回紙條）都好，你決定。'] },
+    ],
+    thoughts: ['原來小鎮這麼安靜的時候，聽得到風聲。', '好想說話……', '安靜一點，好像想得比較清楚。', '鳥叫聲原來這麼好聽。'],
+  },
+  lookalike: {
+    chat: 1.3, quarrel: 1.1,
+    errand: { sceneId: 'outdoor', action: '到街上找那位撞臉的外地人', journal: '想去街上看看那位撞臉的外地人', chance: 0.35 },
+    topicChance: 0.35,
+    topics: [
+      { label: '認錯人', lines: ['我剛剛跟外地人聊了十分鐘才發現認錯。', '我上次還把東西交給對方了！'] },
+      { label: '找不同', lines: ['兩個人到底哪裡不一樣？', '外地人笑的時候，左邊有個酒窩。'] },
+      { label: '推給另一個人', lines: ['我剛看到你把花盆打破了！', '不是我，一定是那個外地人！'] },
+    ],
+    thoughts: ['剛剛那個人，是本人還是外地人？', '世上真的有長得一模一樣的人。', '這兩個人會不會真的是一家人？', '打招呼前要先看清楚。'],
   },
 }
 
