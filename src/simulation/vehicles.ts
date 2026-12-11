@@ -12,6 +12,8 @@ import type { ResidentRole } from './residents'
 export type RideKind = 'bike' | 'police-car' | 'fire-engine'
 
 /** 騎車、開車比走路快幾倍。 */
+/** 走路的速度：每分鐘走幾個半格（模擬、畫面、擦身而過打招呼的機率都照這個）。 */
+export const HALF_GRID_STEPS_PER_MINUTE = 3
 export const RIDE_SPEED: Readonly<Record<RideKind, number>> = { bike: 2.5, 'police-car': 4, 'fire-engine': 3.5 }
 
 export interface Travel {

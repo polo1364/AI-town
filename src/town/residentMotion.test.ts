@@ -3,7 +3,7 @@ import type { WalkGrid } from '../preview/navigation'
 import type { ResidentState } from '../simulation/townSimulation'
 import { createTownSimulation, tickTownSimulation } from '../simulation/townSimulation'
 import { createTownProject } from '../domain/townProject'
-import { advanceResidentPose, crowdOffset, passingOffset, idleFrameCrop, IDLE_WALK_FRAME, sampleResidentMotion, sampleResidentRoute, steadyFacing, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
+import { advanceResidentPose, crowdOffset, HALF_GRID_STEPS_PER_MINUTE, passingOffset, idleFrameCrop, IDLE_WALK_FRAME, sampleResidentMotion, sampleResidentRoute, steadyFacing, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 
 const resident = (overrides: Partial<ResidentState> = {}): ResidentState => ({
   id: 'lin', name: '小霖', role: 'coffee', spriteId: 'npc-lin', homeSceneId: 'home-river',
@@ -15,6 +15,9 @@ const resident = (overrides: Partial<ResidentState> = {}): ResidentState => ({
   ...overrides,
 })
 const clock: ResidentMotionClock = { timeMinutes: 480, remainderMinutes: 0, minutesPerSecond: 2, speed: 1, running: true, sampledAt: 1000 }
+/** 一路往右走的路線（不轉彎），量走了多遠比較單純。 */
+const straight = () => resident({ path: [{ x: 3, y: 2 }, { x: 4, y: 2 }, { x: 5, y: 2 }] })
+const STEPS = HALF_GRID_STEPS_PER_MINUTE
 const grid = (): WalkGrid => ({ width: 6, height: 6, walkable: Array.from({ length: 6 }, () => Array<boolean>(6).fill(true)) })
 
 describe('resident route presentation', () => {
@@ -30,13 +33,14 @@ describe('resident route presentation', () => {
       previous = current
     }
     expect(distances.some((distance) => distance > 0)).toBe(true)
-    // 2 minutes/sec × 2 half-grid steps/minute × 12 px × 50 ms.
-    expect(Math.max(...distances)).toBeLessThanOrEqual(2.4 + 1e-8)
+    // 2 minutes/sec × half-grid steps/minute × 12 px × 50 ms.
+    expect(Math.max(...distances)).toBeLessThanOrEqual(2 * STEPS * 12 * 0.05 + 1e-8)
   })
 
   it('fills fractional motion between logical half-grid steps', () => {
     const sample = sampleResidentRoute(resident({ movementCredit: 0.5 }), 0.1)
-    expect(sample.position).toEqual({ x: 2.7, y: 2 })
+    expect(sample.position.x).toBeCloseTo(2 + 0.5 + 0.1 * STEPS)
+    expect(sample.position.y).toBe(2)
     expect(sample.facing).toBe('right')
     expect(sample.walking).toBe(true)
   })
@@ -44,7 +48,7 @@ describe('resident route presentation', () => {
   it('follows both legs of a turn instead of cutting diagonally across the corner', () => {
     const sample = sampleResidentRoute(resident({ movementCredit: 0.5 }), 0.1, 0.5)
     expect(sample.position.x).toBe(3)
-    expect(sample.position.y).toBeCloseTo(2.7)
+    expect(sample.position.y).toBeCloseTo(2 + 0.5 + 0.6 * STEPS - 1)
     expect(sample.facing).toBe('down')
   })
 
@@ -73,8 +77,9 @@ describe('resident route presentation', () => {
   })
 
   it('scales walking speed and caps speculation after a background or delayed frame', () => {
-    expect(sampleResidentMotion(resident(), clock, 1050).position.x).toBeCloseTo(2.2)
-    expect(sampleResidentMotion(resident(), { ...clock, speed: 4 }, 1050).position.x).toBeCloseTo(2.8)
+    // 50 ms × 2 分鐘/秒 = 0.1 分鐘；四倍速是 0.4 分鐘。
+    expect(sampleResidentMotion(straight(), clock, 1050).position.x).toBeCloseTo(2 + 0.1 * STEPS)
+    expect(sampleResidentMotion(straight(), { ...clock, speed: 4 }, 1050).position.x).toBeCloseTo(2 + 0.4 * STEPS)
     expect(sampleResidentMotion(resident(), clock, 90000)).toEqual(sampleResidentMotion(resident(), clock, 1250))
   })
 
@@ -113,14 +118,14 @@ describe('resident route presentation', () => {
   })
 
   it('holds an interrupted fractional stride until the resumed or slower clock catches up', () => {
-    const first = advanceResidentPose(null, sampleResidentMotion(resident(), clock, 1000), 'town-square', true, 24)
-    const ahead = advanceResidentPose(first, sampleResidentMotion(resident(), { ...clock, speed: 4 }, 1050), 'town-square', true, 24)
-    const paused = advanceResidentPose(ahead, sampleResidentMotion(resident(), { ...clock, running: false }, 9000), 'town-square', false, 24)
-    const catchingUp = advanceResidentPose(paused, sampleResidentMotion(resident(), clock, 1050), 'town-square', true, 24)
+    const first = advanceResidentPose(null, sampleResidentMotion(straight(), clock, 1000), 'town-square', true, 24)
+    const ahead = advanceResidentPose(first, sampleResidentMotion(straight(), { ...clock, speed: 4 }, 1050), 'town-square', true, 24)
+    const paused = advanceResidentPose(ahead, sampleResidentMotion(straight(), { ...clock, running: false }, 9000), 'town-square', false, 24)
+    const catchingUp = advanceResidentPose(paused, sampleResidentMotion(straight(), clock, 1050), 'town-square', true, 24)
     expect(catchingUp.position).toEqual(ahead.position)
     expect(catchingUp.frame).toBe(ahead.frame)
     expect(catchingUp.distance).toBe(ahead.distance)
-    const resumed = advanceResidentPose(catchingUp, { position: { x: 2.9, y: 2 }, facing: 'right', walking: true, sampleMinutes: 480.45 }, 'town-square', true, 24)
+    const resumed = advanceResidentPose(catchingUp, { position: { x: ahead.position.x + 0.1, y: 2 }, facing: 'right', walking: true, sampleMinutes: 480.45 }, 'town-square', true, 24)
     expect(resumed.position.x).toBeGreaterThan(catchingUp.position.x)
   })
 

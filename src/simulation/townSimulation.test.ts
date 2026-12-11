@@ -283,7 +283,8 @@ describe('autonomous town residents', () => {
       if (mode === 'missing-spawn') cafe.spawnPoints = []
       if (mode === 'blocked-spawn') cafe.objects.push({ ...interaction('blocked-entrance', ''), interaction: null, position: { x: 1, y: 1 }, collision: [{ x: 0, y: 0, width: 1, height: 1 }] })
       if (mode === 'missing-scene') project.scenes = project.scenes.filter(({ id }) => id !== cafe.id)
-      const state = tickTownSimulation(createTownSimulation(project), project, 30)
+      // 不讓路上碰到的人停下來聊天，只看找不到門時會不會停在原地等。
+      const state = tickTownSimulation(createTownSimulation(project, { interactions: false }), project, 30)
       expect(state.residents[0]).toMatchObject({ sceneId: 'town-square', activity: 'waiting', path: [] })
     }
   })

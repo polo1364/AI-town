@@ -5,6 +5,7 @@ import { maliceOf, NEUTRAL_TRAITS, personalityFor, type Traits } from './persona
 import { isRainy, type WeatherKind } from './weather'
 import { fitsWeather } from './weatherSense'
 import type { RepairJob } from './repairs'
+import { HALF_GRID_STEPS_PER_MINUTE } from './vehicles'
 import { themeRules } from './themes'
 import { newcomerOf, renameText, type ResidentActivity, type ResidentDefinition, type ResidentRole, type RoutineStop } from './residents'
 
@@ -290,9 +291,11 @@ function timeTopics(hour: number, weather?: WeatherKind): Topic[] {
     return [{ label: '聊早晨的天氣', lines: ['早安！今天的陽光真舒服。', '早安～很適合出門走走。'] }]
   }
   if (hour < 14) return [{ label: '聊午餐吃什麼', lines: ['中午想吃點什麼呢？', '聽說咖啡館的鹹派很好吃。'] }]
-  if (hour < 18) return [weather && weather !== 'sunny'
+  if (hour < 16) return [weather && weather !== 'sunny'
     ? { label: '聊下午的安排', lines: ['下午有什麼計畫嗎？', isRainy(weather) ? '雨這麼大，想待在室內看看書。' : '想去咖啡館坐一下。'] }
     : { label: '聊下午的安排', lines: ['下午有什麼計畫嗎？', '想去廣場坐一下，曬曬太陽。'] }]
+  // 傍晚：太陽快下山、店也快關了，不再說要去曬太陽、去咖啡館坐。
+  if (hour < 18) return [{ label: '聊傍晚的安排', lines: ['等一下有什麼打算？', isRainy(weather) ? '雨這麼大，早點回家好了。' : weather && weather !== 'sunny' ? '在廣場走走，再回家煮飯。' : '想去湖邊散散步，看看夕陽。'] }]
   return [{ label: '聊晚餐要煮什麼', lines: ['今晚打算煮什麼？', '大概煮一鍋蔬菜湯吧。'] }]
 }
 
@@ -354,7 +357,7 @@ const serviceLines: Record<string, { label: string; lines: [string, string] }[]>
   ],
 }
 
-const sceneNames: Record<string, string> = {
+export const sceneNames: Record<string, string> = {
   'cafe-interior': '小麥咖啡館', 'market-interior': '山谷雜貨鋪', 'library-interior': '森林書屋',
   'florist-interior': '花房工坊', 'home-hill': '山坡小屋', 'home-river': '溪畔小屋', 'town-square': '廣場',
   'home-pine': '松林小屋', 'apartment-lobby': '晨光大樓大廳', 'police-station': '湖畔警察局', 'fire-station': '湖畔消防局',
@@ -393,6 +396,8 @@ export function befriend(state: SocialState, left: string, right: string, amount
 const sleeping = (resident: SocialResident) => resident.phase === 'night' && resident.activity === 'resting'
 const available = (resident: SocialResident, now: number) => !resident.interaction && now >= resident.socialCooldownUntil && !sleeping(resident) && !['boarding', 'riding', 'alighting'].includes(resident.travel?.stage ?? '')
 const distance = (a: HalfGridPoint, b: HalfGridPoint) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+/** 室內聊天最遠隔幾格：一張桌子、一個櫃檯的距離，不會隔著整間店聊。 */
+const INDOOR_CHAT_REACH = 6
 const workingAtShop = (resident: SocialResident) => resident.activity === 'working' && workplaces[resident.role] === resident.sceneId
 
 function startChat(state: SocialState, a: SocialResident, b: SocialResident, now: number, everyone: readonly SocialResident[] = []) {
@@ -540,14 +545,17 @@ export function startInteractions(state: SocialState, residents: SocialResident[
       const seeking = a.seekingId === b.id || b.seekingId === a.id
       const worker = workingAtShop(a) ? a : workingAtShop(b) ? b : null
       const customer = worker === a ? b : worker === b ? a : null
+      // 店員和客人要站得夠近才聊得起來（隔著整間店喊話不算）；招呼客人的一兩句不用。
+      const near = gap <= INDOOR_CHAT_REACH
       if (worker && customer && visitingFriend(customer, worker)) {
+        if (!near) continue
         if (random(state) < 0.5 * socialFactor(state, customer.id)) { startChat(state, customer, worker, now, residents); busy.add(a.id).add(b.id) }
         continue
       }
       if (worker && customer && customer.activity === 'visiting') {
         // 這場有主題：店員整天顧店，消息都是客人帶來的——客人來了有時會停下來聊幾句（沒有主題時不多擲骰子）。
         const rules = themeRules(state.theme)
-        if (rules?.topics?.length && random(state) < 0.12 * socialFactor(state, customer.id) * (rules.chat ?? 1)) {
+        if (near && rules?.topics?.length && random(state) < 0.12 * socialFactor(state, customer.id) * (rules.chat ?? 1)) {
           startChat(state, customer, worker, now, residents)
           busy.add(a.id).add(b.id)
           continue
@@ -557,16 +565,18 @@ export function startInteractions(state: SocialState, residents: SocialResident[
       }
       if (a.activity === 'working' || b.activity === 'working') continue
       const passing = a.activity === 'walking' || b.activity === 'walking'
-      const reach = passing ? (seeking ? 4 : 2) : a.sceneId === 'town-square' ? (seeking ? 12 : 6) : 10
+      const reach = passing ? (seeking ? 4 : 2) : a.sceneId === 'town-square' ? (seeking ? 12 : 6) : INDOOR_CHAT_REACH
       if (gap > reach) continue
       const roll = random(state)
       // 特地來找對方的話，碰面時多半會停下來聊。
       // 兩個人越外向越常停下來聊；內向的人多半只點個頭。
       // 下雨天在外面大家都急著躲雨，比較少停下來。
       const outgoing = socialFactor(state, a.id) * socialFactor(state, b.id) * (a.sceneId === outdoorId && isRainy(state.weather) ? 0.35 : 1) * (themeRules(state.theme)?.chat ?? 1)
-      const chatChance = (seeking ? 0.3 : (passing ? 0.05 : 0.02) * (0.5 + friendship / 100)) * outgoing
+      // 室內要站近才聊（見 INDOOR_CHAT_REACH），站近了就比較容易聊起來。
+      // 擦身而過的機率照走路速度算：走得快，兩人碰在一起的時間就短（原本每分鐘走 2 個半格時是 5%）。
+      const chatChance = (seeking ? 0.3 : (passing ? 0.025 * HALF_GRID_STEPS_PER_MINUTE : a.sceneId === 'town-square' ? 0.02 : 0.035) * (0.5 + friendship / 100)) * outgoing
       if (roll < chatChance) { startChat(state, a, b, now, residents); busy.add(a.id).add(b.id) }
-      else if (passing && a.sceneId === outdoorId && roll < chatChance + 0.08 * Math.sqrt(outgoing)) { startGreeting(state, a, b, now); busy.add(a.id).add(b.id) }
+      else if (passing && a.sceneId === outdoorId && roll < chatChance + 0.04 * HALF_GRID_STEPS_PER_MINUTE * Math.sqrt(outgoing)) { startGreeting(state, a, b, now); busy.add(a.id).add(b.id) }
     }
   }
 }

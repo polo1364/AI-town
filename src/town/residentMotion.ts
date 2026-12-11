@@ -1,6 +1,6 @@
 import type { HalfGridPoint } from '../domain/mapProject'
 import type { WalkGrid } from '../preview/navigation'
-import { rideSpeedOf } from '../simulation/vehicles'
+import { HALF_GRID_STEPS_PER_MINUTE, rideSpeedOf } from '../simulation/vehicles'
 import type { ResidentState } from '../simulation/townSimulation'
 
 export type ResidentFacing = ResidentState['facing']
@@ -38,7 +38,7 @@ export interface PoseSmoothing { now: number; stepSeconds: number }
 export const WALK_FRAME_ROWS: Readonly<Record<ResidentFacing, number>> = { down: 0, left: 1, right: 2, up: 3 }
 export const IDLE_WALK_FRAME = 1
 // Match the existing simulation's two half-grid steps per simulation minute.
-export const HALF_GRID_STEPS_PER_MINUTE = 2
+export { HALF_GRID_STEPS_PER_MINUTE }
 export const MOTION_SAMPLE_INTERVAL_MS = 50
 /**
  * 模擬每 100 ms 才更新一次，畫面要能一路往前補到下一次更新，否則會「走一下停一下」。

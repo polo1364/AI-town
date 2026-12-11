@@ -24,7 +24,7 @@ describe('town incidents', () => {
     const incidents = state.incidents ?? []
     expect(incidents.length).toBeGreaterThanOrEqual(2)
     for (const incident of incidents) {
-      expect(incident.responderId).toBe(incident.kind === 'fire' || incident.kind === 'fallen-tree' ? 'yong' : incident.kind === 'injury' ? expect.stringMatching(/^(sen|yong)$/) : 'zheng')
+      expect(incident.responderId).toEqual(incident.kind === 'fire' || incident.kind === 'fallen-tree' ? 'yong' : incident.kind === 'injury' ? expect.stringMatching(/^(sen|yong)$/) : 'zheng')
     }
     const resolved = incidents.filter(({ status }) => status === 'resolved')
     expect(resolved.length).toBeGreaterThanOrEqual(incidents.length - 1)

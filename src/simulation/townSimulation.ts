@@ -3,14 +3,14 @@ import { BIKE_DOCKS, elevatorMinutes, homeCapacity, isHomeScene, isTowerScene, N
 import type { HalfGridPoint, MapObject, MapProject, MapScene } from '../domain/mapProject'
 import { buildWalkGrid, findPath, isReachable, type WalkGrid } from '../preview/navigation'
 import {
-  bumpTheme, DEFAULT_SEED, finishInteractions, friendshipOf, initialFriendships, logJournal, pairKey, random, rollImpulse, startInteractions, themeErrand, traitsOf,
+  bumpTheme, DEFAULT_SEED, finishInteractions, friendshipOf, initialFriendships, logJournal, pairKey, random, rollImpulse, sceneNames, startInteractions, themeErrand, traitsOf,
   type ImpulseStop, type JournalEntry, type ResidentInteraction, type ResidentStats, type Speech,
 } from './interactions'
 import { personalityFor, traitsFrom, type Traits } from './personalities'
 import { isRainy, weatherAt, weatherInfo, type WeatherKind } from './weather'
 import { clearSky } from './weatherSense'
 import {
-  BOARDING_MINUTES, bikeDropFor, doorSideOf, bikeStation, curbNear, RIDE_SPEED, routeBetween, EMERGENCY_MIN_WALK, initialBikes, initialVehicles, planBikeTrip, rideSpeedOf, roadGridOf, VEHICLE_HOMES,
+  BOARDING_MINUTES, bikeDropFor, HALF_GRID_STEPS_PER_MINUTE, doorSideOf, bikeStation, curbNear, RIDE_SPEED, routeBetween, EMERGENCY_MIN_WALK, initialBikes, initialVehicles, planBikeTrip, rideSpeedOf, roadGridOf, VEHICLE_HOMES,
   type Travel, type Vehicle,
 } from './vehicles'
 import { serviceIncidents, type Incident } from './incidents'
@@ -250,7 +250,6 @@ export const MOVE_IN_CHANCE = 0.4
 
 const STEP_MINUTES = 0.25
 const RETRY_MINUTES = 5
-const HALF_GRID_STEPS_PER_MINUTE = 2
 const samePoint = (left: HalfGridPoint, right: HalfGridPoint) => left.x === right.x && left.y === right.y
 const nightAt = (minutes: number) => minutes % 1440 < 420 || minutes % 1440 >= 1260
 const canStand = (grid: WalkGrid, point: HalfGridPoint) => Number.isInteger(point.x)
@@ -336,10 +335,67 @@ function allowedOnShift(stop: ImpulseStop & { planned?: boolean; byPlayer?: bool
   return !stop.planned || stop.byPlayer === true || isWorkStop(stop, definition) || mealBreak(stop, now)
 }
 
+/** 有客人上門的店。 */
+export const CUSTOMER_SHOPS: ReadonlySet<string> = new Set(['cafe-interior', 'market-interior', 'library-interior', 'florist-interior', 'bakery-interior', 'post-office'])
+/** 這個人是不是這間店的店員。 */
+const keeperOf = (resident: { id: string }, sceneId: string) => {
+  const definition = definitionOf(resident.id)
+  return Boolean(definition && shopsOf(definition).includes(sceneId))
+}
+/**
+ * 店開著沒：店員在店裡（或正走過去）就開著；店員下班走了、或還沒搬來，就沒開。
+ * 不是店的地方（廣場、住家、警察局）都算開著。
+ */
+export function shopOpen(residents: readonly ResidentState[], sceneId: string) {
+  if (!CUSTOMER_SHOPS.has(sceneId)) return true
+  return residents.some((other) => keeperOf(other, sceneId) && (other.sceneId === sceneId || other.targetSceneId === sceneId))
+}
+
+/** 要去的店沒開：要去吃飯的回家煮；其他的到廣場走走（下雨、天黑了就回家）。 */
+function closedShop(stop: ImpulseStop, resident: ResidentState, definition: ResidentDefinition, now: number, town: TownSimulationState | undefined, outdoorId: string | undefined): ImpulseStop {
+  // 小說劇場照劇本走（劇本裡不一定有店員）。
+  if (!town || town.story || stop.activity !== 'visiting' || stop.incidentId !== undefined || stop.repair || stop.sneak) return stop
+  if (keeperOf(resident, stop.sceneId) || shopOpen(town.residents, stop.sceneId)) return stop
+  const name = sceneNames[stop.sceneId] ?? '店'
+  if (ATE.test(stop.action)) return lateDinner(resident, now) ? quickDinner(definition.homeSceneId) : { sceneId: definition.homeSceneId, activity: 'resting', action: mealOf('回家煮晚餐', now), preferredActions: [COOKING], durationMinutes: COOK_MINUTES, keepAction: true }
+  const clock = ((now % 1440) + 1440) % 1440
+  const opened = town.residents.some((other) => keeperOf(other, stop.sceneId))
+  const why = !opened ? '還沒開張' : clock >= 12 * 60 ? '打烊了' : '還沒開'
+  if (!outdoorId || isRainy(town.weather) || lastOutingPassed(now)) return { sceneId: definition.homeSceneId, activity: 'resting', action: `回家休息（${name}${why}）`, preferredActions: ['休息'], durationMinutes: stop.durationMinutes, keepAction: true }
+  return { sceneId: outdoorId, activity: 'visiting', action: `到廣場走走（${name}${why}）`, preferredActions: ['欣賞', '休息'], durationMinutes: Math.min(stop.durationMinutes, 30), keepAction: true }
+}
+
+/** 晚餐太晚才要開始煮：在家八點以後、在外面七點一刻以後（走回家就快八點了）。煮完再吃都要九點多了。 */
+const lateDinner = (resident: ResidentState, now: number) => {
+  const clock = ((now % 1440) + 1440) % 1440
+  return clock >= 17 * 60 && clock >= (resident.sceneId === resident.homeSceneId ? 20 * 60 : 19 * 60 + 15)
+}
+/** 太晚了不煮，隨便吃點東西當晚餐。 */
+const quickDinner = (sceneId: string): ImpulseStop => ({ sceneId, activity: 'resting', action: '隨便吃點東西當晚餐', preferredActions: [EATING, '休息'], durationMinutes: 20, keepAction: true })
+
+/**
+ * 作息、行程裡在家煮飯：剛吃過就不再煮一頓（不會吃完晚餐又煮第二次）；
+ * 晚餐太晚才要煮（見 lateDinner），就隨便吃點東西。
+ */
+function mealCheck(stop: ImpulseStop, resident: ResidentState, definition: ResidentDefinition, now: number): ImpulseStop {
+  if (stop.sceneId !== definition.homeSceneId) return stop
+  const cooking = stop.preferredActions.includes(COOKING) || /煮.*[餐飯]|做[早午晚]餐|準備[早午晚]餐/.test(stop.action)
+  if (!cooking && !ATE.test(stop.action)) return stop
+  if (resident.ateAt !== undefined && now - resident.ateAt < 150) {
+    return { sceneId: stop.sceneId, activity: 'resting', action: '在家休息', preferredActions: ['休息'], durationMinutes: Math.min(stop.durationMinutes, 40), keepAction: true }
+  }
+  if (cooking && lateDinner(resident, now)) return quickDinner(stop.sceneId)
+  return stop
+}
+
+/** 晚上這個時間以後不再出門去別的地方：走到一半就九點，又得折回家。 */
+const LAST_OUTING = 20 * 60 + 15
+const lastOutingPassed = (now: number) => { const clock = ((now % 1440) + 1440) % 1440; return clock >= LAST_OUTING && clock < 21 * 60 }
+
 function routineFor(resident: ResidentState, definition: ResidentDefinition, now: number, town?: TownSimulationState, outdoorId?: string): ImpulseStop {
   if (resident.phase === 'night') return { sceneId: definition.homeSceneId, activity: 'resting', action: '回家睡覺', preferredActions: ['睡', '休息'], durationMinutes: 60 }
   const shift = working9to5(resident, definition, now, town)
-  if (resident.impulse && (!shift || allowedOnShift(resident.impulse, definition, now))) return rainCheck(resident.impulse, definition, now, town, outdoorId)
+  if (resident.impulse && (!shift || allowedOnShift(resident.impulse, definition, now))) return closedShop(rainCheck(resident.impulse, definition, now, town, outdoorId), resident, definition, now, town, outdoorId)
   const habit = habitOf(town, resident.id, now)
   if (upAtNight(resident, now, habit)) return nightStopFor(resident, definition, habit, now, outdoorId, town)
   const plan = activePlan(resident, now)
@@ -347,7 +403,12 @@ function routineFor(resident: ResidentState, definition: ResidentDefinition, now
   const next: ImpulseStop = plan ? plan.stops[index % plan.stops.length] : definition.routine[index % definition.routine.length]
   // 上班時間：行程、作息排到別的事（去喝咖啡、逛花店）就先不去，留在店裡輪著做自己的工作。
   const stay = shift && !isWorkStop(next, definition) && !(plan && mealBreak(next, now)) ? shiftWorkStop(definition, index) : null
-  return rainCheck(stay ?? next, definition, now, town, outdoorId)
+  // 晚上八點一刻以後，行程排到別的地方就不去了：在家的待在家，在外面的回家。
+  if (!stay && lastOutingPassed(now) && next.sceneId !== resident.sceneId && next.sceneId !== definition.homeSceneId) {
+    const home = resident.sceneId === definition.homeSceneId
+    return { sceneId: definition.homeSceneId, activity: 'resting', action: home ? '在家休息' : '回家休息（時間不早了）', preferredActions: ['休息'], durationMinutes: Math.max(15, 21 * 60 - (((now % 1440) + 1440) % 1440)), keepAction: true }
+  }
+  return closedShop(rainCheck(stay ?? mealCheck(next, resident, definition, now), definition, now, town, outdoorId), resident, definition, now, town, outdoorId)
 }
 
 /** 下雨天不適合的戶外休閒（小雨也不做）。 */
@@ -1198,7 +1259,7 @@ const MEALTIMES = [{ from: 11 * 60 + 30, until: 13 * 60 + 30, meal: '午餐' }, 
  * 到了吃飯時間還沒吃（從那一餐前一個半小時算起都沒吃過東西）、接下來的行程也沒排吃飯：去吃。
  * 午餐在外面吃（咖啡館、麵包坊，常碰到鎮上的人）；晚餐家裡有廚房就回家煮（煮好坐下來吃）。
  */
-function hungryStop(resident: ResidentState, project: MapProject, now: number, next: ImpulseStop | null, others: readonly ResidentState[] = [], atWork = false): ImpulseStop | null {
+function hungryStop(resident: ResidentState, project: MapProject, now: number, next: ImpulseStop | null, others: readonly ResidentState[] = [], atWork = false, story = false): ImpulseStop | null {
   const clock = ((now % 1440) + 1440) % 1440
   const time = MEALTIMES.find(({ from, until }) => clock >= from && clock < until)
   if (!time) return null
@@ -1212,6 +1273,8 @@ function hungryStop(resident: ResidentState, project: MapProject, now: number, n
   const cook: ImpulseStop = {
     sceneId: resident.homeSceneId, activity: 'resting', action: `回家煮${time.meal}`, preferredActions: [COOKING], durationMinutes: COOK_MINUTES, keepAction: true,
   }
+  // 太晚才吃晚餐：不從頭煮一頓，隨便吃點東西就好（不然吃完都快十點了）。
+  if (time.meal === '晚餐' && lateDinner(resident, now)) return quickDinner(resident.homeSceneId)
   if (kitchen && time.meal === '晚餐') return cook
   // 去外面吃要有位子坐：咖啡館、麵包坊的座位都有人（或有人正要去坐）就回家煮，不會站在麵包架前吃午餐。
   const seats = (sceneId: string, action: string) => {
@@ -1220,7 +1283,12 @@ function hungryStop(resident: ResidentState, project: MapProject, now: number, n
     return chairs.filter((chair) => !others.some((other) => other.id !== resident.id && other.sceneId === sceneId
       && ((other.destination?.kind === 'activity' && other.destination.objectId === chair.id) || samePoint(other.position, chair.interaction!.standAt)))).length
   }
-  const free = { 'cafe-interior': seats('cafe-interior', '喝咖啡'), 'bakery-interior': seats('bakery-interior', '吃剛出爐的麵包') }
+  // 店沒開（店員不在）就沒有位子可坐（小說劇場不管）。
+  const open = (sceneId: string) => story || shopOpen(others, sceneId) || keeperOf(resident, sceneId)
+  const free = {
+    'cafe-interior': open('cafe-interior') ? seats('cafe-interior', '喝咖啡') : 0,
+    'bakery-interior': open('bakery-interior') ? seats('bakery-interior', '吃剛出爐的麵包') : 0,
+  }
   // 上班的人午餐不走遠：咖啡師、麵包師傅在自己店裡坐下來吃，其他人在工作的地方吃便當——中午客人最多，店裡不會沒人顧。
   const definition = definitionOf(resident.id)
   const shops = atWork && definition ? shopsOf(definition) : []
@@ -1471,9 +1539,13 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     return
   }
   if (resident.activity !== 'walking' && resident.activity !== 'waiting') {
-    if (now < resident.activityUntil) return
+    // 店員走了、店打烊：還在店裡逛的客人也跟著離開。
+    const closing = !town.story && resident.activity === 'visiting' && !keeperOf(resident, resident.sceneId) && !shopOpen(town.residents, resident.sceneId)
+    if (now < resident.activityUntil && !closing) return
     // 剛在廚房煮好飯：先坐下來吃，吃完再照原本的安排走。
+    // 在廚房救火、修東西的不算煮了飯（不會滅完火就坐在別人家吃晚餐）。
     const cooked = resident.destination?.kind === 'activity' && resident.destination.action === COOKING
+      && resident.impulse?.incidentId === undefined && !resident.impulse?.repair
     const finished = resident.activity
     const plan = activePlan(resident, now)
     // 晚上醒著的人照自己的習慣輪流做事：不走白天的計畫，也不臨時起意去找已經睡了的人。
@@ -1485,7 +1557,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     } else if (resident.phase === 'day') {
       resident.routineIndex = (resident.routineIndex + 1) % definition.routine.length
       // 上班時間不會臨時起意跑出去（散步、找朋友、為主題跑腿都等下班）。
-      if (town.interactionsEnabled && !resident.nextUp && !lateNight && !shift) {
+      if (town.interactionsEnabled && !resident.nextUp && !lateNight && !shift && !lastOutingPassed(now)) {
         const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')
         if (outdoor) resident.impulse = rollImpulse(town, resident, town.residents, new Set(project.scenes.map(({ id }) => id)), outdoor.id)
       }
@@ -1496,7 +1568,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     let ateFirst = false
     if (resident.phase === 'day' && !lateNight && !resident.nextUp && !urgent && !cooked) {
       const current = activePlan(resident, now)
-      const hungry = hungryStop(resident, project, now, resident.impulse ?? (current ? current.stops[current.index % current.stops.length] ?? null : null), town.residents, shift)
+      const hungry = hungryStop(resident, project, now, resident.impulse ?? (current ? current.stops[current.index % current.stops.length] ?? null : null), town.residents, shift, Boolean(town.story))
       if (hungry) {
         if (resident.impulse) resident.nextUp = { ...resident.impulse, planned: true }
         resident.impulse = hungry
