@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setCast } from '../simulation/residents'
+import { testPack } from '../story/testPack'
+import { setStory } from './personas'
 import { createTownProject } from '../domain/townProject'
 import type { DecisionInput, PlanInput } from '../simulation/plans'
-import { applyResidentDecision, applyResidentPlan, createTownSimulation, tellResident, tickTownSimulation, type TownSimulationState } from '../simulation/townSimulation'
+import { decideRequestSchema, planRequestSchema } from '../../server/townMind'
+import { applyResidentDecision, applyResidentPlan, createTownSimulation, moveInResident, tellResident, tickTownSimulation, type TownSimulationState } from '../simulation/townSimulation'
 import { ResidentMinds, type MindActions } from './residentMinds'
 
 const project = createTownProject('mind-test')
@@ -203,6 +207,80 @@ describe('resident minds', () => {
     // 剛想過，兩小時內不會再為同一件事想一次。
     town.minds.observe(town.simulation, project, town.actions)
     expect(town.calls.filter(({ path, body }) => path === '/api/mind/decide' && body.resident.id === 'lin')).toHaveLength(1)
+  })
+
+  it('keeps plan and decide requests within the server limits when the town is full', async () => {
+    const town = setup()
+    town.minds.load('town-full')
+    // 開局有警消修車，再搬來一位新居民：鎮上 11 人，每個人身邊都超過 8 位鄰居。
+    let state = createTownSimulation(project, { seed: 3, incidents: true, newcomers: true })
+    state = moveInResident(state, project, 'bo').state
+    expect(state.residents.length).toBeGreaterThan(9)
+    town.simulation = state
+    await town.minds.checkAvailability()
+    town.minds.observe(town.simulation, project, town.actions)
+    const plans = town.calls.filter(({ path }) => path === '/api/mind/plan')
+    expect(plans.length).toBeGreaterThan(0)
+    for (const { body } of plans) expect(planRequestSchema.safeParse(body).success).toBe(true)
+    await settle()
+    for (const resident of town.simulation.residents) town.minds.mindOf(resident.id)!.planDay = 1
+    town.minds.decideNow('xia', '剛剛聽說廣場有市集')
+    town.minds.observe(town.simulation, project, town.actions)
+    const decide = town.calls.find(({ path, body }) => path === '/api/mind/decide' && body.resident.id === 'xia')!
+    expect(decideRequestSchema.safeParse(decide.body).success).toBe(true)
+  })
+
+  describe('novel theater', () => {
+    afterEach(() => { setStory(undefined); setCast(undefined) })
+    type StoryBody = Body & { resident: { id: string; persona: string }; goals: string[]; theme?: string; style?: string; places: { id: string; name: string; use: string }[]; others: { id: string }[] }
+
+    it('plays the book character: persona, script goal, chapter premise, place names and who is on stage', async () => {
+      const town = setup()
+      town.minds.load('town-story-a')
+      town.simulation = createTownSimulation(project, { seed: 3, story: testPack() })
+      setStory(town.simulation.story!.pack)
+      await town.minds.checkAvailability()
+      town.minds.observe(town.simulation, project, town.actions)
+      const yu = town.calls.find(({ path, body }) => path === '/api/mind/plan' && body.resident.id === 'yu')!.body as StoryBody
+      expect(yu.resident).toMatchObject({ name: '潘乙', persona: '膽小的占卜社員' })
+      expect(yu.goals[0]).toBe('陪梁甲一起去')
+      expect(yu.theme).toBe('書院地下傳出怪聲。')
+      expect(yu.style).toBe('奇幻懸疑的校園故事')
+      expect(yu.places).toContainEqual({ id: 'library-interior', name: '藏書閣', use: '查古書的地方' })
+      // 這一章有戲的梁甲（an）排在鄰居清單最前面。
+      expect(yu.others[0].id).toBe('an')
+      const lin = town.calls.find(({ path, body }) => path === '/api/mind/plan' && body.resident.id === 'lin')!.body as StoryBody
+      expect(lin.goals).toEqual([])
+    })
+
+    it('plans tomorrow with tomorrow\'s chapter and keeps the script goal out of the reflected goals', async () => {
+      const town = setup({ reflect: () => Response.json({ reflections: ['今天跟著梁甲跑了一整天'], goals: ['陪梁甲一起去', '明天去書屋'], mood: '緊張' }) })
+      town.minds.load('town-story-b')
+      town.simulation = createTownSimulation(project, { seed: 3, story: testPack(), startTimeMinutes: 1275 })
+      setStory(town.simulation.story!.pack)
+      await town.minds.checkAvailability()
+      // 每人聊兩次：今天至少要有兩件事才會睡前回想。
+      for (const [index, id] of ['lin', 'yu', 'chen', 'an', 'mu', 'xia', 'mei', 'yu', 'mei'].entries()) {
+        town.minds.rememberChat([{ speakerId: id, text: `晚安${index}。` }, { speakerId: id === 'lin' ? 'chen' : 'lin', text: '晚安～' }], { lin: '小霖', chen: '阿辰', yu: '潘乙', an: '梁甲', mu: '小沐', xia: '小夏', mei: '黃丙' }, 1200)
+      }
+      town.minds.observe(town.simulation, project, town.actions)
+      for (let round = 0; round < 8; round += 1) {
+        await settle()
+        town.minds.observe(town.simulation, project, town.actions)
+      }
+      await settle()
+      // 一次只問幾個人，全部問完後再看潘乙（yu）的回想請求。
+      const reflect = town.calls.find(({ path, body }) => path === '/api/mind/reflect' && body.resident.id === 'yu')!.body as StoryBody
+      expect(reflect.goals[0]).toBe('陪梁甲一起去')
+      expect(reflect.style).toBe('奇幻懸疑的校園故事')
+      expect(town.minds.mindOf('yu')!.goals).toEqual(['明天去書屋'])
+      const plans = town.calls.filter(({ path }) => path === '/api/mind/plan').map(({ body }) => body as StoryBody)
+      const yu = plans.find(({ resident }) => resident.id === 'yu')!
+      expect(yu).toMatchObject({ lifeDay: 2, forToday: false, theme: '藏書閣裡藏著線索。' })
+      // 第 2 章沒有給潘乙劇本目標，只剩她自己的。
+      expect(yu.goals).toEqual(['明天去書屋'])
+      expect(plans.find(({ resident }) => resident.id === 'mei')?.goals[0]).toBe('盯住可疑的人')
+    })
   })
 
   it('thinks right away after hearing a whisper, and passes known news to the AI', async () => {

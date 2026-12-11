@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getTownSprite } from '../assets/manifest'
 import { GAME_LENGTHS } from '../simulation/endings'
 import { ORIGINAL_PERSONALITY_ID, PERSONALITIES, PERSONALITY_GROUPS, personalityFor, randomPersonalities, traitTags } from '../simulation/personalities'
@@ -7,14 +7,22 @@ import { AI_NAMES, type AiProvider } from '../../server/aiPricing.ts'
 import { castNameIn, castRoleIn, duplicateNames, randomAis, randomCast, rerollCast, SETUP_RESIDENT_IDS, type GameSetup } from './gameSetup'
 import { CUSTOM_THEME_ID, CUSTOM_THEME_LIMIT, cleanThemeText, THEME_GROUPS, THEME_PRESETS, themeGroupOf, themePreset } from '../simulation/themes'
 import { townFetch } from './townFetch'
+import { sleepTag } from '../simulation/nightHabits'
 import { roleLabels } from './residentLabels'
+import { StoryPicker } from './StoryPicker'
+import type { StoryPack } from '../story/storyPack'
 
 const allDefinitions = [...residentDefinitions, ...serviceDefinitions, ...newcomerDefinitions]
 const byPersonalityId = new Map(PERSONALITIES.map((personality) => [personality.id, personality]))
 
 /** 開新遊戲：替每位居民挑性格（或一鍵隨機），選要玩幾天；同一種性格一場只能給一個人。 */
-export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup; onStart: (setup: GameSetup) => void; onClose: () => void }) {
+export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup; onStart: (setup: GameSetup, story: StoryPack | null) => void; onClose: () => void }) {
   const [setup, setSetup] = useState<GameSetup>(initial)
+  // 小說劇場：選了劇本包就不另外選主題；讀好的劇本包開始遊戲時交出去。
+  const [storyPack, setStoryPack] = useState<StoryPack | null>(null)
+  const storyId = setup.story?.packId ?? null
+  const pickStory = useCallback((id: string | null) => setSetup((current) => ({ ...current, story: id ? { packId: id } : null, theme: id ? null : current.theme })), [])
+  const storyWaiting = Boolean(storyId) && storyPack?.id !== storyId
   const dialogRef = useRef<HTMLElement>(null)
   useEffect(() => { dialogRef.current?.querySelector<HTMLButtonElement>('.new-game-random-all')?.focus() }, [])
   // 能用哪幾家 AI（看右上角 AI 設定裡設好的金鑰）；每次打開都自動重新分配。
@@ -52,7 +60,7 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
   // 這場的主題：平常的日子、預設主題，或自己打一句話。
   const [customText, setCustomText] = useState(initial.theme?.id === CUSTOM_THEME_ID ? initial.theme.text ?? '' : '')
   const themeId = setup.theme?.id ?? null
-  const pickTheme = (id: string | null) => setSetup((current) => ({ ...current, theme: id === null ? null : id === CUSTOM_THEME_ID ? { id, text: customText } : { id } }))
+  const pickTheme = (id: string | null) => setSetup((current) => ({ ...current, story: null, theme: id === null ? null : id === CUSTOM_THEME_ID ? { id, text: customText } : { id } }))
   // 主題分頁：一次只看一組，打開時停在已選主題的那一組。
   const [themeTab, setThemeTab] = useState(() => themeGroupOf(initial.theme?.id)?.label ?? THEME_GROUPS[0].label)
   const shownGroup = THEME_GROUPS.find(({ label }) => label === themeTab) ?? THEME_GROUPS[0]
@@ -109,7 +117,7 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
           </optgroup>)}
         </select>
         <p>{personality.summary}</p>
-        <span className="new-game-tags">{traitTags(personality.traits).map((tag) => <i key={tag}>{tag}</i>)}</span>
+        <span className="new-game-tags">{[...traitTags(personality.traits), ...(sleepTag(personality.id) ? [`🌙 ${sleepTag(personality.id)}`] : [])].map((tag) => <i key={tag}>{tag}</i>)}</span>
       </div>
       <button type="button" className="new-game-dice" aria-label={`隨機挑${label}的名字、職業和性格`} title="隨機換名字、職業和性格" onClick={() => randomOne(definition.id)}>🎲</button>
     </li>
@@ -132,10 +140,12 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
         </div>
       </div>
       <div className="new-game-theme">
+        <StoryPicker packId={storyId} incidents={setup.story?.incidents === true} onSelect={pickStory} onLoaded={setStoryPack}
+          onIncidents={(on) => setSetup((current) => current.story ? { ...current, story: { packId: current.story.packId, ...(on ? { incidents: true } : {}) } } : current)} />
         <div className="new-game-theme-options" role="radiogroup" aria-label="這場的主題">
           <div className="new-game-theme-top">
             <h3>這場的主題</h3>
-            <button type="button" role="radio" aria-checked={themeId === null} onClick={() => pickTheme(null)}>🏡 平常的日子</button>
+            <button type="button" role="radio" aria-checked={themeId === null && !storyId} onClick={() => pickTheme(null)}>🏡 平常的日子</button>
             <button type="button" role="radio" aria-checked={themeId === CUSTOM_THEME_ID} onClick={() => pickTheme(CUSTOM_THEME_ID)}>✨ 自己寫</button>
             <button type="button" className="new-game-theme-random" onClick={randomTheme}>🎲 隨機挑一個</button>
           </div>
@@ -154,7 +164,7 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
           </div>
         </div>
         {themeId === CUSTOM_THEME_ID && <input aria-label="自己寫的主題" maxLength={CUSTOM_THEME_LIMIT} value={customText} placeholder="例如：大家都想學做菜" autoFocus onChange={(event) => typeTheme(event.target.value)} />}
-        <p>{themePreset(themeId ?? undefined) && <strong>已選：{themePreset(themeId ?? undefined)?.emoji} {themePreset(themeId ?? undefined)?.name}　</strong>}{themeSummary}{themeId !== null && !customEmpty && <small>開場鎮長會貼出第一張公告，每位居民也會有一個相關的小目標；開著 AI 時，他們想事情、排行程、聊天都會繞著它。</small>}</p>
+        {!storyId && <p>{themePreset(themeId ?? undefined) && <strong>已選：{themePreset(themeId ?? undefined)?.emoji} {themePreset(themeId ?? undefined)?.name}　</strong>}{themeSummary}{themeId !== null && !customEmpty && <small>開場鎮長會貼出第一張公告，每位居民也會有一個相關的小目標；開著 AI 時，他們想事情、排行程、聊天都會繞著它。</small>}</p>}
       </div>
       <div className="new-game-list">
         <h3>一開始就住在鎮上</h3>
@@ -165,10 +175,10 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
         <ul>{newcomerDefinitions.map((definition) => row(definition, true))}</ul>
       </div>
       <footer>
-        <small>{setup.gameDays ? `第 ${setup.gameDays} 天晚上 10 點揭曉小鎮的結局。` : '不設結局，小鎮會一直過下去。'}開新遊戲會讓小鎮從第 1 天重新開始，居民的記憶也會清空。</small>
+        <small>{storyId && storyPack ? `一天演一章，第 ${storyPack.chapters.length} 天晚上 10 點全劇終（不看上面選的天數）。` : setup.gameDays ? `第 ${setup.gameDays} 天晚上 10 點揭曉小鎮的結局。` : '不設結局，小鎮會一直過下去。'}開新遊戲會讓小鎮從第 1 天重新開始，居民的記憶也會清空。</small>
         <button type="button" onClick={onClose}>取消</button>
         {duplicates.length > 0 && <small className="new-game-warning" role="alert">「{duplicates.join('、')}」重複了，換個名字吧。</small>}
-        <button type="button" className="new-game-start" disabled={customEmpty || duplicates.length > 0} title={customEmpty ? '先寫好主題，或選別的' : duplicates.length ? '名字不能重複' : undefined} onClick={() => onStart(setup)}>開始新遊戲</button>
+        <button type="button" className="new-game-start" disabled={customEmpty || duplicates.length > 0 || storyWaiting} title={storyWaiting ? '劇本包還沒讀好' : customEmpty ? '先寫好主題，或選別的' : duplicates.length ? '名字不能重複' : undefined} onClick={() => onStart(setup, storyId ? storyPack : null)}>開始新遊戲</button>
       </footer>
     </section>
   </div>

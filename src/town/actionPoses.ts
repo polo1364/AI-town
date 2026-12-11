@@ -40,6 +40,8 @@ export interface PoseSpot {
   action: string
   facing: 'up' | 'down' | 'left' | 'right'
   bounds: { x: number; y: number; width: number; height: number }
+  /** 背對我們的椅子前面那張桌子（吃飯時碗盤擺在上面）。 */
+  table?: { assetId: string; bounds: { x: number; y: number; width: number; height: number } }
 }
 
 export interface ActionPose {
@@ -67,7 +69,11 @@ const STANDING_ACTION = /訓練|運動|體操|伸展|跑步|巡|打掃|掃|整�
 /** 坐的位置（物件範圍內的比例）。 */
 const SEATS: Record<string, { x: number; y: number }> = {
   'town-bench': { x: 0.5, y: 0.62 },
+  'town-shop-waiting-bench': { x: 0.5, y: 0.55 },
   'town-couch': { x: 0.5, y: 0.6 },
+  'town-home-armchair': { x: 0.5, y: 0.62 },
+  // 背對我們的椅子（餐桌前、書桌前）：坐上去就是背影；椅背擋住身體，只露出頭和肩膀（見 SEAT_IN_FRONT）。
+  'town-home-chair-back': { x: 0.5, y: 0.24 },
   'town-picnic': { x: 0.3, y: 0.74 },
   'town-boulder': { x: 0.5, y: 0.34 },
 }
@@ -82,18 +88,53 @@ export const PILLOW = { x: 0.5, y: 0.5 }
 /** 睡覺時從這裡往下把床（被子）再畫一次，蓋住身體。 */
 export const BED_COVER_FROM = 0.44
 
+/** 椅背朝我們的椅子：人坐進去以後，整張椅子再畫一次蓋在人的前面。 */
+export const SEAT_IN_FRONT: ReadonlySet<string> = new Set(['town-home-chair-back'])
+
 /** 有互動、能擺動作的物件，用站的位置找得到。 */
 export function poseSpotKey(position: { x: number; y: number }) { return `${position.x},${position.y}` }
 
 export function poseSpotsOf(objects: readonly MapObject[], boundsOf: (object: MapObject) => PoseSpot['bounds']) {
   const spots = new Map<string, PoseSpot>()
+  const tables = objects.filter(({ visible, assetId }) => visible && assetId in TABLE_TOP).map((object) => ({ assetId: object.assetId, bounds: boundsOf(object) }))
   for (const object of objects) {
     if (!object.interaction || !(object.assetId in SEATS || object.assetId in FISHING || object.assetId === 'town-bed')) continue
+    const bounds = boundsOf(object)
+    // 椅子前面（畫面上方）、左右有重疊、桌腳落在椅背範圍裡的那張桌子。
+    const table = object.assetId === 'town-home-chair-back' ? tables
+      .filter((candidate) => {
+        const bottom = candidate.bounds.y + candidate.bounds.height
+        return candidate.bounds.x < bounds.x + bounds.width && candidate.bounds.x + candidate.bounds.width > bounds.x
+          && bottom >= bounds.y - 4 && bottom <= bounds.y + bounds.height - 4
+      })
+      .sort((left, right) => (right.bounds.y + right.bounds.height) - (left.bounds.y + left.bounds.height))[0] : undefined
     spots.set(poseSpotKey(object.interaction.standAt), {
-      objectId: object.id, assetId: object.assetId, action: object.interaction.action, facing: object.interaction.facing, bounds: boundsOf(object),
+      objectId: object.id, assetId: object.assetId, action: object.interaction.action, facing: object.interaction.facing, bounds,
+      ...(table ? { table } : {}),
     })
   }
   return spots
+}
+
+/** 坐在桌前時桌上擺的東西：餐桌擺家常菜，咖啡館、麵包坊擺咖啡和點心。 */
+export type Tableware = 'meal' | 'cafe'
+export const TABLEWARE_SPRITES: Record<Tableware, string> = { meal: 'town-dishes-meal', cafe: 'town-dishes-cafe' }
+const TABLEWARE: Record<string, Tableware> = { '用餐': 'meal', '喝咖啡': 'cafe', '吃剛出爐的麵包': 'cafe' }
+/** 桌面在桌子圖裡的高度（從上往下的比例）：碗盤的底放在這裡。 */
+const TABLE_TOP: Record<string, number> = { 'town-dining-table': 0.32, 'town-home-side-table': 0.42 }
+/** 一組碗盤的寬度（場景像素）：中間空一段，被坐著的人的頭擋住也看得到兩邊的碗和盤子。 */
+export const TABLEWARE_WIDTH = 42
+
+/** 坐下來吃飯時，碗盤擺在桌上這個人面前（場景像素：x 是中間，y 是底）；不是在吃就沒有。 */
+export function tablewareFor(action: ActionPose, currentAction: string): { kind: Tableware; x: number; y: number; width: number } | null {
+  const table = action.spot.table
+  const kind = TABLEWARE[action.spot.action]
+  if (action.kind !== 'sitBack' || !table || !kind) return null
+  if (kind === 'meal' && !/吃|餐|飯|宵夜|點心/.test(currentAction)) return null
+  const width = Math.min(TABLEWARE_WIDTH, table.bounds.width - 4)
+  const seat = action.spot.bounds.x + action.spot.bounds.width / 2
+  const x = Math.min(Math.max(seat, table.bounds.x + 2 + width / 2), table.bounds.x + table.bounds.width - 2 - width / 2)
+  return { kind, x, y: table.bounds.y + table.bounds.height * (TABLE_TOP[table.assetId] ?? 0.32), width }
 }
 
 /** 這位居民現在在這個地點要擺什麼動作；不用擺（站著就好）回 null。 */
@@ -111,6 +152,6 @@ export function actionPoseFor(
   const seat = SEATS[spot.assetId]
   if (!seat || STANDING_ACTION.test(resident.currentAction)) return null
   // 坐在山頂、湖邊的岩石上看風景：背對我們，一起看遠方。
-  const back = spot.assetId === 'town-boulder' && /風景|看湖/.test(`${resident.currentAction}${spot.action}`)
+  const back = spot.assetId === 'town-home-chair-back' || (spot.assetId === 'town-boulder' && /風景|看湖/.test(`${resident.currentAction}${spot.action}`))
   return { kind: back ? 'sitBack' : 'sit', mirror: false, ...at(seat), spot }
 }

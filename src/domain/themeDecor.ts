@@ -54,18 +54,18 @@ export const WALL_PROPS: ReadonlySet<string> = new Set([
 /** 掛畫的位置（底邊中間）。 */
 const WALL_BOTTOM = 4
 const WALLS: Readonly<Record<string, number>> = {
-  'cafe-interior': 14, 'market-interior': 14, 'library-interior': 16, 'florist-interior': 14,
+  'cafe-interior': 16, 'market-interior': 14, 'library-interior': 16, 'florist-interior': 14,
   'police-station': 16, 'fire-station': 14, 'apartment-lobby': 20,
 }
 const wall = (sceneId: string, prop: string): RoomPlacement => [sceneId, prop, WALLS[sceneId], WALL_BOTTOM]
 
 // 室內的空角落（半格座標，底邊中間）。
-const CAFE_CORNER = ['cafe-interior', 26, 9] as const
-const MARKET_AISLE = ['market-interior', 19, 10] as const
-const LIBRARY_NOOK = ['library-interior', 18, 10] as const
-const FLORIST_NOOK = ['florist-interior', 19, 17] as const
-const POLICE_NOOK = ['police-station', 18, 10] as const
-const FIRE_NOOK = ['fire-station', 11, 9] as const
+const CAFE_CORNER = ['cafe-interior', 29, 21] as const
+const MARKET_AISLE = ['market-interior', 16, 13] as const
+const LIBRARY_NOOK = ['library-interior', 5, 22] as const
+const FLORIST_NOOK = ['florist-interior', 20, 20] as const
+const POLICE_NOOK = ['police-station', 22, 13] as const
+const FIRE_NOOK = ['fire-station', 11, 12] as const
 const LOBBY_CORNER = ['apartment-lobby', 24, 17] as const
 const put = (prop: string, [sceneId, x, y]: readonly [string, number, number]): RoomPlacement => [sceneId, prop, x, y]
 
@@ -111,6 +111,32 @@ export const THEME_DECOR: Readonly<Record<string, ThemeDecor>> = {
   bookclub: { add: [at('book-cart', LIBRARY_LAWN), at('reading-corner', LAKE_LAWN_A)], rooms: [put('book-cart', LIBRARY_NOOK), put('tea-table', CAFE_CORNER)] },
   health: { add: [at('exercise-bars', LAKE_LAWN_A), at('step-board', NORTH_LAWN_RIGHT, 1)], rooms: [put('step-board', FIRE_NOOK), put('medicine-box', POLICE_NOOK), put('water-station', LOBBY_CORNER)] },
   shop: { add: [at('sale-cart', MARKET_LAWN), at('support-banner', WEST_LAWN_LEFT, 4)], rooms: [wall('market-interior', 'garland-flags'), put('sale-cart', MARKET_AISLE)] },
+  kite: { add: [at('finish-arch', NORTH_LAWN_LEFT, 2), at('parasol', LAKE_LAWN_A)], rooms: [wall('cafe-interior', 'garland-flags'), put('trophy-shelf', CAFE_CORNER)] },
+  nightmarket: { add: [at('food-booth', NORTH_LAWN_RIGHT, 2), at('lantern-string', WEST_LAWN_LEFT, 4), at('lantern-string', MARKET_LAWN)], rooms: [wall('market-interior', 'garland-lanterns'), put('cooking-table', MARKET_AISLE)] },
+  talentshow: { add: [at('festival-stage', NORTH_LAWN_LEFT), at('speakers', NORTH_LAWN_RIGHT, 1)], rooms: [wall('apartment-lobby', 'garland-flags'), put('speakers', CAFE_CORNER)] },
+  photo: { add: [at('easels', NORTH_LAWN_LEFT, 1), at('camera-crew', NORTH_LAWN_RIGHT, 1)], rooms: [wall('library-interior', 'garland-flags'), put('photo-board', CAFE_CORNER)] },
+  kindness: { add: [at('support-banner', WEST_LAWN_LEFT, 4), at('tea-table', NORTH_LAWN_RIGHT, 1)], rooms: [wall('apartment-lobby', 'garland-hearts'), put('welcome-banner', LOBBY_CORNER)] },
+  giftswap: { add: [at('tea-table', NORTH_LAWN_RIGHT, 1), at('lantern-string', WEST_LAWN_LEFT, 4)], rooms: [wall('cafe-interior', 'garland-hearts'), put('tea-table', LOBBY_CORNER)] },
+  jobswap: { add: [at('rumor-board', NORTH_LAWN_RIGHT, 1), at('cafe-sign', CAFE_DOOR)], rooms: [put('cafe-sign', CAFE_CORNER), put('bread-sign', MARKET_AISLE)] },
+  timecapsule: { add: [at('dig-site', NORTH_LAWN_LEFT), at('photo-board', NORTH_LAWN_RIGHT, 1)], rooms: [wall('library-interior', 'treasure-map-wall'), put('photo-board', CAFE_CORNER)] },
+  statue: { add: [at('police-tape', WEST_LAWN_RIGHT), at('clue-board', NORTH_LAWN_RIGHT, 1)], rooms: [wall('police-station', 'treasure-map-wall'), put('clue-board', POLICE_NOOK)] },
+  radio: { add: [at('speakers', NORTH_LAWN_RIGHT, 1), at('telescope', LAKE_LAWN_A)], rooms: [put('speakers', LIBRARY_NOOK), put('clue-board', POLICE_NOOK)] },
+  dragonboat: { add: [at('finish-arch', NORTH_LAWN_LEFT, 2), at('bait-cooler', LAKE_LAWN_B)], rooms: [wall('cafe-interior', 'garland-flags'), put('cooking-table', MARKET_AISLE)] },
+  midautumn: { add: [at('campfire', LAKE_LAWN_B), at('telescope', LAKE_LAWN_A), at('lantern-string', WEST_LAWN_LEFT, 4)], rooms: [wall('cafe-interior', 'garland-lanterns'), put('tea-table', LOBBY_CORNER)] },
+  halloween: { add: [at('spooky-lanterns', LIBRARY_LAWN), at('hay-bales', NORTH_LAWN_LEFT)], rooms: [wall('cafe-interior', 'ghost-garland'), put('spooky-lanterns', LIBRARY_NOOK)] },
+  christmas: { add: [at('lantern-string', WEST_LAWN_LEFT, 4), at('snowman', NORTH_LAWN_RIGHT, 1), at('lantern-string', MARKET_LAWN)], rooms: [wall('apartment-lobby', 'snowflake-garland'), put('tea-table', CAFE_CORNER)] },
+  apprentice: { add: [at('cooking-table', NORTH_LAWN_LEFT), at('easels', WEST_LAWN_LEFT, 4)], rooms: [put('cooking-table', MARKET_AISLE), put('easels', LIBRARY_NOOK)] },
+  quiz: { add: [at('podium', NORTH_LAWN_LEFT), at('step-board', NORTH_LAWN_RIGHT, 1)], rooms: [put('book-cart', LIBRARY_NOOK), put('trophy-shelf', CAFE_CORNER)] },
+  mural: { add: [at('easels', NORTH_LAWN_LEFT, 1), at('storm-boards', NORTH_LAWN_RIGHT, 1)], rooms: [wall('library-interior', 'garland-flags'), put('easels', LIBRARY_NOOK)] },
+  pavilion: { add: [at('firewood', WEST_LAWN_RIGHT), at('bridge-model', NORTH_LAWN_RIGHT, 1)], rooms: [put('bridge-model', CAFE_CORNER), put('supply-crate', FIRE_NOOK)] },
+  fundraise: { add: [at('sale-cart', MARKET_LAWN), at('book-cart', LIBRARY_LAWN)], rooms: [wall('library-interior', 'garland-flags'), put('book-cart', LIBRARY_NOOK)] },
+  bridge: { add: [at('sandbags', WEST_LAWN_LEFT, 4), at('storm-boards', NORTH_LAWN_RIGHT, 1), at('sandbags', MARKET_LAWN)], rooms: [put('supply-crate', MARKET_AISLE), put('supply-crate', FIRE_NOOK)] },
+  mosquito: { add: [at('trash-bags', WEST_LAWN_LEFT, 4), at('water-tanks', WEST_LAWN_RIGHT)], rooms: [put('electric-fan', CAFE_CORNER), put('medicine-box', POLICE_NOOK)] },
+  monkey: { add: [at('police-tape', WEST_LAWN_RIGHT), at('harvest-cart', NORTH_LAWN_RIGHT, 2)], rooms: [put('supply-crate', MARKET_AISLE), put('medicine-box', FIRE_NOOK)] },
+  wish: { add: [at('lantern-string', WEST_LAWN_LEFT, 4), at('letter-tree', NORTH_LAWN_RIGHT, 1)], rooms: [wall('cafe-interior', 'garland-lanterns'), put('blossom-vase', LOBBY_CORNER)] },
+  catmayor: { add: [at('cat-bowls', WEST_LAWN_RIGHT), at('podium', NORTH_LAWN_LEFT)], rooms: [put('cat-bowls', CAFE_CORNER), put('campaign-signs', LIBRARY_NOOK)] },
+  dreams: { add: [at('telescope', LAKE_LAWN_A), at('candle-lanterns', WEST_LAWN_LEFT, 4)], rooms: [wall('cafe-interior', 'garland-lanterns'), put('candle-lanterns', LIBRARY_NOOK)] },
+  backwards: { add: [at('rumor-board', NORTH_LAWN_RIGHT, 1), at('support-banner', WEST_LAWN_LEFT, 4)], rooms: [wall('cafe-interior', 'garland-flags'), put('welcome-banner', LOBBY_CORNER)] },
 }
 
 const footprintWidth = (assetId: string) => getAsset(assetId).sizeInHalfGrid.width

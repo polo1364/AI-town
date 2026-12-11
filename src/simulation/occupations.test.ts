@@ -57,7 +57,8 @@ describe('職業與名字', () => {
       const lin = state.residents.find(({ id }) => id === 'lin')!
       if (lin.sceneId === 'cafe-interior' && lin.activity === 'working') cooking += 2
     }
-    expect(cooking).toBeGreaterThan(30)
+    // 新居民大約一小時就搬來；廚師從廣場走過去、繞到吧台後面要半小時，之後一直在做菜。
+    expect(cooking).toBeGreaterThan(20)
     const newcomer = arrived()!
     expect(newcomer).toMatchObject({ name: newcomers[newcomer.id].name, role: 'doctor' })
     expect(newcomerOf(newcomer.id)!.hello).toContain(newcomers[newcomer.id].name)

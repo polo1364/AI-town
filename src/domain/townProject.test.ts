@@ -4,7 +4,7 @@ import { objectVisualBounds } from '../canvas/objectVisualBounds'
 import { buildWalkGrid, findPath } from '../preview/navigation'
 import { mapProjectSchema } from './mapProjectSchema'
 import { validateProject } from '../validation/projectValidation'
-import { apartmentFloors, apartmentUnits, createTownProject, leisureSpots, OLD_TOWN_HEIGHT, TOWN_GATE_SPAWN, TOWN_HEIGHT, townBuildings } from './townProject'
+import { apartmentFloors, apartmentUnits, COUNTER_TOP, createTownProject, HOUSE_SIZE, leisureSpots, ON_COUNTER, SHOP_SIZE, OLD_TOWN_HEIGHT, TOWN_GATE_SPAWN, TOWN_HEIGHT, townBuildings } from './townProject'
 
 describe('independent morning town', () => {
   it('室內不會站在牆上，也不會站在吧台、床尾、椅背或櫃子的畫面上', () => {
@@ -18,11 +18,12 @@ describe('independent morning town', () => {
         // 腳底的位置（像素）。
         const footX = x * 12 + 6
         const footY = y * 12 + 12
-        for (const piece of room.objects.filter(({ collision }) => collision.length > 0)) {
+        for (const piece of room.objects.filter(({ collision, assetId }) => collision.length > 0 && !ON_COUNTER.has(assetId))) {
           const art = objectVisualBounds(getAsset(piece.assetId), piece.rotation)
           const left = (piece.position.x + art.x) * 12
-          const top = (piece.position.y + art.y) * 12
-          if (footX > left + 4 && footX < left + art.width * 12 - 4 && footY > top + 4 && footY <= top + art.height * 12) onArt.push(`${x},${y} ${piece.id}`)
+          // 櫃台的檯面：店員可以站在櫃台後面（下半身被櫃台擋住）。
+          const top = (piece.position.y + art.y + (COUNTER_TOP[piece.assetId] ?? 0)) * 12
+          if (footX > left + 4 && footX < left + art.width * 12 - 4 && footY > top + 4 && footY <= (piece.position.y + art.y + art.height) * 12) onArt.push(`${x},${y} ${piece.id}`)
         }
       }
       expect(onArt, room.id).toEqual([])
@@ -59,7 +60,8 @@ describe('independent morning town', () => {
       const room = project.scenes.find(({ id }) => id === building.sceneId)!
       const residential = building.sceneId.startsWith('home-')
       const apartment = building.sceneId === 'apartment-lobby' || building.sceneId === 'apartment-b-lobby'
-      expect(room).toMatchObject({ width: residential ? 13 : 14, height: residential || apartment ? 9 : 11 })
+      const size = residential ? HOUSE_SIZE : SHOP_SIZE[building.sceneId] ?? { width: 14, height: apartment ? 9 : 11 }
+      expect(room).toMatchObject(size)
       expect(room.objects.length).toBeGreaterThanOrEqual(7)
       expect(room.portals.find(({ id }) => id.endsWith('-exit'))?.targetSceneId).toBe(outside.id)
       expect(findPath(outsideGrid, outside.spawnPoints[0].position, building.door).path, `${building.sceneId} exterior route`).not.toBeNull()

@@ -96,7 +96,7 @@ function object(
 ): MapObject {
   return {
     id, assetId, name, position: { x, y }, layerId: 'objects', visible: true, locked: false,
-    collision: getAsset(assetId).defaultCollision.map((rect) => ({ ...rect })), rotation: 0,
+    collision: ON_COUNTER.has(assetId) ? [] : getAsset(assetId).defaultCollision.map((rect) => ({ ...rect })), rotation: 0,
     interaction: action && standAt ? { action, standAt, facing } : null,
   }
 }
@@ -109,7 +109,40 @@ function paintOrder(objects: MapObject[]): MapObject[] {
     const asset = getAsset(item.assetId)
     return item.position.y + asset.sizeInHalfGrid.height - asset.anchor.y
   }
-  return objects.sort((a, b) => Number(floor(b)) - Number(floor(a)) || bottom(a) - bottom(b))
+  // 放在櫃台上的東西（咖啡機）：畫在底下那張櫃台的後面一點點。
+  const base = new Map<MapObject, number>()
+  for (const item of objects) {
+    if (!ON_COUNTER.has(item.assetId)) continue
+    const foot = { x: item.position.x + getAsset(item.assetId).sizeInHalfGrid.width / 2, y: bottom(item) }
+    const under = objects.find((other) => other !== item && !ON_COUNTER.has(other.assetId) && !floor(other) && other.collision.length > 0 && (() => {
+      const art = objectVisualBounds(getAsset(other.assetId), other.rotation)
+      const x = other.position.x + art.x
+      const y = other.position.y + art.y
+      return foot.x > x && foot.x < x + art.width && foot.y > y && foot.y <= y + art.height
+    })())
+    if (under) base.set(item, bottom(under) + 0.01)
+  }
+  const key = (item: MapObject) => base.get(item) ?? bottom(item)
+  return objects.sort((a, b) => Number(floor(b)) - Number(floor(a)) || key(a) - key(b))
+}
+
+/** 放在櫃台上的東西：不另外擋路（櫃台已經擋了），櫃台後面的走道照樣能站人。 */
+export const ON_COUNTER: ReadonlySet<string> = new Set(['town-coffee-machine', 'town-shop-bakery-scale'])
+
+/**
+ * 櫃台的檯面（從圖的上緣往下幾個半格）：店員站在櫃台後面時腳落在這裡，下半身被櫃台擋住，看起來就是站在櫃台後。
+ * 櫃台要離牆一點，後面留走道。
+ */
+export const COUNTER_TOP: Readonly<Record<string, number>> = {
+  'town-coffee-counter': 1.2,
+  'town-shop-cash-register': 2.4,
+  'town-shop-bakery-counter': 2,
+  'town-shop-post-counter': 2,
+  'town-shop-checkout-desk': 2,
+  'town-shop-police-desk': 2,
+  'town-lobby-counter': 1.6,
+  'town-pastry-case': 1.2,
+  'town-shop-wrapping-table': 2.4,
 }
 
 /**
@@ -119,12 +152,12 @@ function paintOrder(objects: MapObject[]): MapObject[] {
 export function blockFurnitureArt(scene: MapScene): MapScene {
   if (scene.kind !== 'indoor') return scene
   for (const piece of scene.objects) {
-    if (piece.collision.length === 0 || piece.rotation !== 0) continue
+    if (piece.collision.length === 0 || piece.rotation !== 0 || ON_COUNTER.has(piece.assetId)) continue
     const art = objectVisualBounds(getAsset(piece.assetId), piece.rotation)
     // 腳的位置是格子的 (x*12+6, y*12+12) 像素；家具圖的範圍以半格為單位。
     const left = Math.floor(art.x - 1 / 6) + 1
     const right = Math.ceil(art.x + art.width - 5 / 6) - 1
-    const top = Math.floor(art.y - 2 / 3) + 1
+    const top = Math.floor(art.y + (COUNTER_TOP[piece.assetId] ?? 0) - 2 / 3) + 1
     const bottom = Math.floor(art.y + art.height) - 1
     if (right >= left && bottom >= top) piece.collision.push({ x: left, y: top, width: right - left + 1, height: bottom - top + 1 })
   }
@@ -136,10 +169,18 @@ const SHOP_WALL: Readonly<Record<string, readonly [string, string]>> = {
   'police-station': ['safety-board', '安全宣導公告板'], 'bakery-interior': ['menu-board', '今日麵包黑板'],
 }
 
+/** 小屋與大樓每一戶的大小（格）：放得下臥室、客廳、餐桌和廚房。 */
+export const HOUSE_SIZE = { width: 16, height: 11 } as const
+export const UNIT_SIZE = { width: 15, height: 10 } as const
+/** 比較大的店（格）。 */
+export const SHOP_SIZE: Readonly<Record<string, { width: number; height: number }>> = {
+  'cafe-interior': { width: 16, height: 12 },
+}
+
 function interior(sceneId: string, name: string): MapScene {
   const residential = sceneId === 'home-hill' || sceneId === 'home-river' || sceneId === 'home-pine'
-  const width = residential ? 13 : 14
-  const height = residential ? 9 : 11
+  const size = residential ? HOUSE_SIZE : SHOP_SIZE[sceneId] ?? { width: 14, height: 11 }
+  const { width, height } = size
   const halfWidth = width * 2
   const halfHeight = height * 2
   const tiles: Record<string, string> = {}
@@ -156,112 +197,180 @@ function interior(sceneId: string, name: string): MapScene {
   }
 
   if (sceneId === 'cafe-interior') {
-    // 吧台靠著牆，後面沒有走道：咖啡師站在吧台前、咖啡機旁邊沖咖啡。
-    add('counter', 'town-coffee-counter', '手沖吧台', 4, 4, '沖泡咖啡', { x: 19, y: 9 }, 'up')
-    const machine = object(`${sceneId}-machine`, 'town-coffee-machine', '吧台上的咖啡機', 18, 4)
-    machine.collision = []
-    pieces.push(machine)
-    add('pastries', 'town-pastry-case', '甜點展示櫃', 0, 4, '挑選甜點', { x: 5, y: 9 }, 'left')
-    add('round-rug', 'town-round-rug', '窗邊雙人桌地毯', 8, 11)
-    // 兩張桌子各有自己的位子（站在桌子後面、面向桌面）。
-    add('table-a', 'town-dining-table', '窗邊雙人桌', 9, 12, '喝咖啡', { x: 11, y: 11 }, 'down')
-    add('chair-a1', 'town-cafe-chair', '窗邊桌椅', 9, 17)
-    add('chair-a2', 'town-cafe-chair', '窗邊桌椅', 11, 17)
-    add('table-b', 'town-dining-table', '中央雙人桌', 19, 12, '喝咖啡', { x: 21, y: 11 }, 'down')
-    add('chair-b1', 'town-cafe-chair', '中央桌椅', 19, 17)
-    add('chair-b2', 'town-cafe-chair', '中央桌椅', 21, 17)
-    add('sofa', 'town-couch', '窗邊沙發', 0, 15, '休息', { x: 8, y: 16 }, 'left')
-    add('beans', 'town-shop-bean-shelf', '咖啡豆與手沖壺層架', 24, 14, '挑一包咖啡豆', { x: 25, y: 18 }, 'up')
-    add('pendant-a', 'town-pendant', '窗邊桌上吊燈', 10, 9)
-    add('pendant-b', 'town-pendant', '中央桌上吊燈', 20, 9)
+    // 後面是吧台區：靠牆的咖啡豆架，吧台離牆留一條走道讓店員站在後面沖咖啡、結帳；吧台和收銀台中間留個口進出。
+    add('beans', 'town-shop-bean-shelf', '咖啡豆與手沖壺層架', 10, 3, '整理吧台', { x: 11, y: 6 }, 'up')
+    add('counter', 'town-coffee-counter', '手沖吧台', 1, 7, '沖泡咖啡', { x: 13, y: 7 }, 'down')
+    add('machine', 'town-coffee-machine', '吧台上的咖啡機', 12, 6)
+    add('register', 'town-shop-cash-register', '收銀台', 23, 9, '點杯咖啡', { x: 25, y: 13 }, 'up')
+    add('pastries', 'town-pastry-case', '甜點展示櫃', 28, 7, '挑選甜點', { x: 29, y: 13 }, 'up')
+    // 客人區：兩張桌子，客人一個人一桌坐在桌子正前面（背對我們），咖啡和點心擺在頭的兩邊；後面的椅子空著。
+    // 中間（門口那一條）留給進出的走道。
+    for (const [key, x, name] of [['a', 2, '窗邊的桌子'], ['b', 8, '中央的桌子']] as const) {
+      add(`chair-${key}1`, 'town-cafe-chair', '桌子後面的椅子', x + 1, 15)
+      add(`chair-${key}2`, 'town-cafe-chair', '桌子後面的椅子', x + 3, 15)
+      add(`table-${key}`, 'town-dining-table', name, x, 16)
+      add(`seat-1${key}`, 'town-home-chair-back', '桌前的椅子', x + 1, 20, '喝咖啡', { x: x + 2, y: 22 }, 'up')
+      add(`pendant-${key}`, 'town-pendant', '桌上吊燈', x + 1, 10)
+    }
+    // 右邊是沙發區。
+    add('rug', 'town-round-rug', '沙發區地毯', 21, 15)
+    add('sofa', 'town-couch', '沙發區的沙發', 20, 16, '喝咖啡', { x: 19, y: 19 }, 'right')
+    add('coffee-table', 'town-home-coffee-table', '沙發前的茶几', 21, 20)
+    add('plant', 'town-room-plant', '吧台口的盆栽', 28, 4)
   } else if (sceneId === 'market-interior') {
-    add('shelf-left', 'town-grocery-shelf', '蔬果與乾貨貨架', 0, 4, '整理貨架', { x: 7, y: 10 })
-    add('shelf-right', 'town-grocery-shelf', '麵包與果醬貨架', 22, 4, '採買食材', { x: 19, y: 10 })
-    add('shelf-back', 'town-grocery-shelf', '日用品貨架', 10, 4)
-    add('cashier', 'town-shop-cash-register', '靠門收銀櫃台', 11, 14, '招呼客人、結帳', { x: 16, y: 16 })
-    add('produce', 'town-shop-produce-bins', '當季蔬果箱', 0, 15, '挑蔬菜水果', { x: 3, y: 19 }, 'up')
-    add('fridge', 'town-shop-drink-fridge', '飲料牛奶冰櫃', 6, 15, '拿一瓶牛奶', { x: 8, y: 19 }, 'up')
-    add('plant', 'town-room-plant', '門邊盆栽', 22, 14)
+    // 貨架沿著後牆，冰櫃在右邊角落；收銀台靠門，老闆站在收銀台後面。
+    add('shelf-left', 'town-grocery-shelf', '蔬果與乾貨貨架', 0, 1, '採買食材', { x: 3, y: 9 }, 'up')
+    add('shelf-back', 'town-grocery-shelf', '日用品貨架', 7, 1, '採買日用品', { x: 10, y: 9 }, 'up')
+    add('shelf-right', 'town-grocery-shelf', '麵包與果醬貨架', 14, 1, '整理貨架', { x: 17, y: 9 }, 'up')
+    add('fridge', 'town-shop-drink-fridge', '飲料牛奶冰櫃', 22, 6, '拿一瓶牛奶', { x: 24, y: 9 }, 'up')
+    add('produce', 'town-shop-produce-bins', '當季蔬果箱', 2, 13, '挑蔬菜水果', { x: 5, y: 16 }, 'up')
+    add('crates', 'town-crates', '剛到貨的蔬果木箱', 9, 13, '採買新鮮蔬果', { x: 11, y: 17 }, 'up')
+    add('register', 'town-shop-cash-register', '靠門收銀台', 19, 14, '招呼客人、結帳', { x: 21, y: 13 }, 'down')
+    add('basket', 'town-room-plant', '門邊盆栽', 24, 17)
   } else if (sceneId === 'library-interior') {
-    add('books-left', 'town-bookcase', '小說書架', 0, 4)
-    add('books-back', 'town-bookcase', '自然書架', 9, 4)
-    add('books-right', 'town-bookcase', '旅行書架', 22, 4)
-    add('desk', 'town-shop-checkout-desk', '借還書櫃台', 8, 12, '整理圖書、借還書', { x: 14, y: 13 }, 'left')
-    add('globe', 'town-shop-globe-stand', '旅行書旁的地球儀', 24, 12, '轉地球儀找地方', { x: 23, y: 16 }, 'up')
-    add('magazines', 'town-shop-magazine-rack', '雜誌繪本架', 5, 12, '翻雜誌和繪本閱讀', { x: 6, y: 16 }, 'up')
-    add('chair', 'town-cafe-chair', '閱讀桌椅', 9, 15)
-    add('sofa', 'town-couch', '閱讀角沙發', 17, 15, '安靜休息', { x: 15, y: 17 }, 'right')
-    add('rug', 'town-rug', '閱讀角地毯', 16, 14)
-    add('plant', 'town-room-plant', '窗邊植物', 0, 14)
+    // 書架沿著後牆；借還書櫃台在門邊，館員站在櫃台後面；中間兩張閱讀桌，右邊是看繪本的角落。
+    add('books-left', 'town-bookcase', '小說書架', 0, 1, '把書排回書架', { x: 2, y: 9 }, 'up')
+    add('books-mid', 'town-bookcase', '自然書架', 5, 1, '閱讀自然書籍', { x: 7, y: 9 }, 'up')
+    add('books-right', 'town-bookcase', '旅行書架', 18, 1, '閱讀旅行書籍', { x: 20, y: 9 }, 'up')
+    add('books-far', 'town-bookcase', '詩集與畫冊書架', 23, 1)
+    add('globe', 'town-shop-globe-stand', '旅行書旁的地球儀', 13, 6, '轉地球儀找地方', { x: 14, y: 10 }, 'up')
+    for (const [key, x] of [['a', 2], ['b', 8]] as const) {
+      add(`desk-${key}`, 'town-reading-desk', '閱讀桌', x, 12)
+      add(`seat-${key}`, 'town-home-chair-back', '閱讀桌前的椅子', x + 1, 16, '閱讀', { x: x + 1, y: 18 }, 'up')
+    }
+    add('magazines', 'town-shop-magazine-rack', '雜誌繪本架', 14, 12, '翻雜誌和繪本閱讀', { x: 15, y: 16 }, 'up')
+    add('desk', 'town-shop-checkout-desk', '借還書櫃台', 20, 13, '整理圖書、借還書', { x: 22, y: 12 }, 'down')
+    add('rug', 'town-rug', '繪本角地毯', 15, 14)
+    add('sofa', 'town-couch', '繪本角沙發', 20, 17, '安靜休息', { x: 19, y: 20 }, 'right')
   } else if (sceneId === 'florist-interior') {
-    add('workbench', 'town-flower-workbench', '花藝工作檯', 1, 4, '照顧花草', { x: 6, y: 10 }, 'left')
-    add('buckets', 'town-shop-flower-buckets', '鮮花桶架', 22, 6, '挑選鮮花', { x: 24, y: 10 }, 'up')
-    add('pack-table', 'town-shop-wrapping-table', '包花工作台', 9, 12, '製作花束', { x: 8, y: 13 }, 'right')
-    add('pots', 'town-sideboard', '花瓶與緞帶', 0, 14)
-    add('flowers', 'town-flowerbed', '窗邊花台', 10, 4)
-    add('plant-left', 'town-room-plant', '蕨葉盆栽', 16, 4)
-    add('plant-right', 'town-room-plant', '綠植盆栽', 22, 14)
+    // 左邊是照顧花草的工作檯（牆上吊著盆栽），中間花桶架給客人挑，右邊包花台和收銀台，店員站在後面。
+    add('workbench', 'town-flower-workbench', '花藝工作檯', 1, 4, '照顧花草', { x: 3, y: 10 }, 'up')
+    add('stool', 'town-stool', '工作檯前的圓凳', 7, 7)
+    add('buckets-a', 'town-shop-flower-buckets', '鮮花桶架', 15, 6, '挑選鮮花', { x: 17, y: 10 }, 'up')
+    add('buckets-b', 'town-shop-flower-buckets', '盆花桶架', 21, 6, '挑選盆花', { x: 23, y: 10 }, 'up')
+    add('buckets-c', 'town-shop-flower-buckets', '當季花桶', 2, 14, '挑選當季的花', { x: 4, y: 18 }, 'up')
+    add('pack-table', 'town-shop-wrapping-table', '包花工作台', 15, 13, '製作花束', { x: 17, y: 12 }, 'down')
+    add('register', 'town-shop-cash-register', '花店收銀台', 20, 13)
+    add('pots', 'town-sideboard', '花瓶與緞帶', 7, 15)
   } else if (sceneId === 'home-hill') {
-    add('bed', 'town-bed', '靠牆拼布床', 0, 3, '休息', { x: 6, y: 8 }, 'left')
-    add('kitchen', 'town-kitchen', '沿牆流理台', 17, 3, '準備晚餐', { x: 15, y: 8 }, 'right')
-    add('easel', 'town-easel', '廣場的畫架', 0, 9, '作畫', { x: 5, y: 14 }, 'left')
-    add('sofa', 'town-couch', '面向餐桌的沙發', 7, 5, '休息', { x: 14, y: 7 }, 'left')
-    add('dining', 'town-dining-table', '餐桌', 6, 9, '用餐', { x: 13, y: 11 }, 'left')
-    add('chair', 'town-cafe-chair', '餐椅', 6, 14)
+    // 畫家的家：左邊臥室和畫架，中間客廳，右邊廚房和餐桌。
+    add('window-left', 'town-window', '床邊的窗', 2, 0)
+    add('bed', 'town-bed', '靠牆拼布床', 1, 3, '休息', { x: 7, y: 9 }, 'left')
+    add('nightstand', 'town-home-nightstand', '床頭櫃', 7, 6)
+    add('bookcase', 'town-bookcase', '畫冊書架', 11, 1)
+    add('wall-art', 'town-wall-art', '自己畫的風景', 17, 0)
+    add('lamp', 'town-home-floor-lamp', '書架旁的立燈', 17, 7)
+    add('kitchen', 'town-kitchen', '沿牆流理台', 22, 4, '準備晚餐', { x: 21, y: 9 }, 'right')
+    add('window-right', 'town-window', '廚房的窗', 23, 0)
+    add('easel', 'town-easel', '窗邊的畫架', 1, 11, '作畫', { x: 5, y: 16 }, 'left')
+    add('paints', 'town-home-side-table', '放顏料的小圓桌', 1, 19)
+    add('rug', 'town-rug', '客廳地毯', 9, 12)
+    add('sofa', 'town-couch', '客廳沙發', 10, 11, '休息', { x: 9, y: 14 }, 'right')
+    add('coffee-table', 'town-home-coffee-table', '沙發前的茶几', 11, 16)
+    add('armchair', 'town-home-armchair', '單人扶手椅', 17, 13, '休息', { x: 18, y: 17 }, 'up')
+    add('dining', 'town-dining-table', '餐桌', 24, 12)
+    add('chair-a', 'town-cafe-chair', '餐椅', 25, 11)
+    add('chair-b', 'town-cafe-chair', '餐椅', 28, 11)
+    add('chair-side', 'town-home-chair-side', '餐椅', 21, 13)
+    add('chair-front', 'town-home-chair-back', '餐桌前的椅子', 26, 16, '用餐', { x: 26, y: 18 }, 'up')
+    add('pendant', 'town-pendant', '餐桌上的吊燈', 25, 6)
+    add('plant', 'town-room-plant', '角落盆栽', 28, 18)
   } else if (sceneId === 'home-pine') {
-    add('bed', 'town-bed', '松木雙層床', 0, 3, '休息', { x: 6, y: 8 }, 'left')
-    add('kitchen', 'town-kitchen', '燒柴爐灶與流理台', 17, 3, '準備晚餐', { x: 15, y: 8 }, 'right')
-    add('dining', 'town-dining-table', '大木餐桌', 9, 9, '用餐', { x: 12, y: 15 }, 'up')
-    add('chair-a', 'town-cafe-chair', '餐椅', 7, 10)
-    add('chair-b', 'town-cafe-chair', '餐椅', 16, 10)
-    add('sofa', 'town-couch', '壁爐前的沙發', 0, 13, '休息', { x: 8, y: 15 }, 'left')
-    add('boxes', 'town-moving-boxes', '還沒拆完的搬家紙箱', 16, 14)
-    add('plant', 'town-room-plant', '角落盆栽', 21, 11)
+    // 剛搬來的麵包師傅：壁爐在中間，左邊臥室和餐桌，右邊廚房，紙箱還沒拆完。
+    add('bed', 'town-bed', '松木床', 1, 3, '休息', { x: 8, y: 10 }, 'left')
+    add('wardrobe', 'town-home-wardrobe', '松木衣櫃', 7, 6)
+    add('fireplace', 'town-home-fireplace', '石砌壁爐', 13, 5)
+    add('wall-art', 'town-wall-art', '海邊港町的畫', 20, 0)
+    add('rug', 'town-rug', '壁爐前的地毯', 10, 7)
+    add('armchair-a', 'town-home-armchair', '壁爐邊的扶手椅', 10, 10, '休息', { x: 12, y: 13 }, 'up')
+    add('armchair-b', 'town-home-armchair', '壁爐邊的扶手椅', 18, 10, '休息', { x: 19, y: 13 }, 'up')
+    add('side-table', 'town-home-side-table', '扶手椅中間的小圓桌', 15, 11)
+    add('kitchen', 'town-kitchen', '燒柴爐灶與流理台', 23, 4, '準備晚餐', { x: 27, y: 10 }, 'up')
+    add('window', 'town-window', '廚房的窗', 24, 0)
+    add('dining', 'town-dining-table', '大木餐桌', 2, 13)
+    add('chair-a', 'town-cafe-chair', '餐椅', 3, 12)
+    add('chair-b', 'town-cafe-chair', '餐椅', 6, 12)
+    add('chair-side', 'town-home-chair-side-left', '餐椅', 8, 14)
+    add('chair-front', 'town-home-chair-back', '餐桌前的椅子', 4, 17, '用餐', { x: 4, y: 19 }, 'up')
+    add('boxes-a', 'town-moving-boxes', '還沒拆完的搬家紙箱', 24, 13)
+    add('boxes-b', 'town-moving-boxes', '還沒拆完的搬家紙箱', 27, 15)
+    add('shoes', 'town-home-shoe-rack', '玄關鞋櫃', 19, 19)
+    add('lamp', 'town-home-floor-lamp', '窗邊的立燈', 30, 12)
+    add('plant', 'town-room-plant', '角落盆栽', 27, 18)
   } else if (sceneId === 'police-station') {
-    add('lockers', 'town-shop-police-lockers', '警員置物櫃', 0, 6, '換上制服', { x: 6, y: 9 }, 'left')
-    add('files', 'town-bookcase', '案件檔案櫃', 9, 4)
-    add('lost-found', 'town-grocery-shelf', '失物招領架', 22, 4, '整理失物招領', { x: 19, y: 10 })
-    add('desk', 'town-shop-police-desk', '值勤櫃台', 8, 12, '在值勤台寫報告', { x: 14, y: 13 }, 'left')
-    add('chair', 'town-cafe-chair', '值勤台座椅', 9, 15)
-    add('bench', 'town-shop-waiting-bench', '報案等候長椅', 18, 16, '在等候區休息', { x: 17, y: 17 }, 'right')
-    add('plant', 'town-room-plant', '門邊盆栽', 0, 14)
+    // 值勤櫃台在中間，員警坐在櫃台後面；後牆是置物櫃、檔案櫃和失物招領架，門邊是報案等候長椅。
+    add('lockers', 'town-shop-police-lockers', '警員置物櫃', 0, 6, '換上制服', { x: 2, y: 9 }, 'up')
+    add('files', 'town-bookcase', '案件檔案櫃', 6, 1)
+    add('lost-found', 'town-grocery-shelf', '失物招領架', 21, 1, '整理失物招領', { x: 24, y: 9 }, 'up')
+    add('desk', 'town-shop-police-desk', '值勤櫃台', 11, 10, '在值勤台寫報告', { x: 13, y: 9 }, 'down')
+    add('bench', 'town-shop-waiting-bench', '報案等候長椅', 20, 17, '在等候區休息', { x: 22, y: 19 }, 'up')
+    add('work-desk', 'town-reading-desk', '案件資料桌', 2, 13)
+    add('work-seat', 'town-home-chair-back', '資料桌前的椅子', 3, 17, '整理案件資料', { x: 3, y: 19 }, 'up')
   } else if (sceneId === 'fire-station') {
-    add('hoses', 'town-shop-hose-reel', '消防水帶架', 0, 6, '捲好消防水帶', { x: 5, y: 9 }, 'left')
-    add('kitchen', 'town-kitchen', '消防局廚房', 17, 3, '準備晚餐', { x: 15, y: 8 }, 'right')
-    add('dining', 'town-dining-table', '值班大餐桌', 9, 9, '用餐', { x: 12, y: 15 }, 'up')
-    add('chair-a', 'town-cafe-chair', '餐椅', 7, 10)
-    add('chair-b', 'town-cafe-chair', '餐椅', 16, 10)
-    add('gear', 'town-shop-gear-rack', '消防衣帽架', 0, 15, '檢查消防裝備', { x: 5, y: 16 }, 'left')
-    add('plant', 'town-room-plant', '角落盆栽', 22, 14)
+    // 左邊是裝備區（消防衣帽架、水帶），右邊是廚房和值班大餐桌。
+    add('gear-a', 'town-shop-gear-rack', '消防衣帽架', 0, 6, '檢查消防裝備', { x: 2, y: 10 }, 'up')
+    add('gear-b', 'town-shop-gear-rack', '備用消防衣帽架', 5, 6)
+    add('hoses', 'town-shop-hose-reel', '消防水帶架', 1, 13, '捲好消防水帶', { x: 3, y: 17 }, 'up')
+    add('kitchen', 'town-kitchen', '消防局廚房', 18, 4, '準備晚餐', { x: 22, y: 10 }, 'up')
+    // 值班餐桌：坐在正前面（背對我們），飯和菜擺在頭的兩邊。
+    add('dining', 'town-dining-table', '值班大餐桌', 18, 14)
+    add('chair-a', 'town-cafe-chair', '餐椅', 19, 13)
+    add('chair-b', 'town-cafe-chair', '餐椅', 21, 13)
+    add('seat-a', 'town-home-chair-back', '餐桌前的椅子', 19, 18, '用餐', { x: 20, y: 20 }, 'up')
+    add('plant', 'town-room-plant', '角落盆栽', 7, 17)
   } else if (sceneId === 'bakery-interior') {
-    add('oven', 'town-shop-bakery-oven', '石窯烤爐', 0, 5, '烤麵包和甜點', { x: 6, y: 8 }, 'left')
-    add('dough', 'town-shop-dough-table', '揉麵台', 8, 6, '揉麵團、做甜點', { x: 10, y: 10 }, 'up')
+    // 後面是烘焙區（石窯、揉麵台），前面一排甜點櫃和結帳櫃台，師傅站在櫃台後面；客人那邊有麵包架和一張桌子。
+    add('oven', 'town-shop-bakery-oven', '石窯烤爐', 0, 4, '烤麵包和甜點', { x: 5, y: 8 }, 'left')
+    add('dough', 'town-shop-dough-table', '揉麵台', 7, 6, '揉麵團、做甜點', { x: 9, y: 10 }, 'up')
+    add('pastries', 'town-pastry-case', '甜點展示櫃', 8, 10, '挑選甜點', { x: 9, y: 16 }, 'up')
+    add('counter', 'town-shop-bakery-counter', '麵包坊結帳櫃台', 12, 12, '招呼客人、包麵包', { x: 14, y: 11 }, 'down')
     add('bread', 'town-shop-bread-shelf', '麵包陳列架', 22, 6, '挑選麵包', { x: 24, y: 10 }, 'up')
-    add('counter', 'town-shop-bakery-counter', '麵包坊結帳櫃台', 16, 12, '招呼客人、包麵包', { x: 19, y: 16 }, 'up')
-    add('pastries', 'town-pastry-case', '甜點展示櫃', 0, 13, '挑選甜點', { x: 5, y: 16 }, 'left')
-    add('plant', 'town-room-plant', '門邊盆栽', 23, 15)
+    add('bread-b', 'town-shop-bread-shelf', '吐司與餐包架', 22, 15, '挑選吐司', { x: 24, y: 19 }, 'up')
+    // 吃麵包的桌子：客人坐在正前面（背對我們），咖啡和麵包擺在頭的兩邊。
+    add('chair-1', 'town-cafe-chair', '桌子後面的椅子', 2, 14)
+    add('chair-2', 'town-cafe-chair', '桌子後面的椅子', 4, 14)
+    add('table', 'town-dining-table', '吃麵包的桌子', 1, 15)
+    add('seat', 'town-home-chair-back', '桌前的椅子', 2, 19, '吃剛出爐的麵包', { x: 3, y: 21 }, 'up')
   } else if (sceneId === 'post-office') {
-    add('sorting', 'town-shop-sorting-cabinet', '信件分揀櫃', 0, 6, '分揀今天的信件', { x: 6, y: 8 }, 'left')
-    add('counter', 'town-shop-post-counter', '郵局櫃台', 10, 6, '寄信、領包裹', { x: 13, y: 10 }, 'up')
-    add('parcels', 'town-shop-parcel-shelf', '包裹架', 22, 6, '整理包裹', { x: 21, y: 10 }, 'up')
-    add('post-box', 'town-shop-post-box', '室內投信箱', 2, 14, '投寄明信片', { x: 6, y: 16 }, 'left')
-    add('bench', 'town-shop-waiting-bench', '候位長椅', 19, 16, '排隊等叫號', { x: 18, y: 17 }, 'right')
+    // 櫃台後面是分揀櫃和包裹架（郵差站在後面），前面是投信箱和候位長椅。
+    add('sorting', 'town-shop-sorting-cabinet', '信件分揀櫃', 2, 6, '分揀今天的信件', { x: 4, y: 9 }, 'up')
+    add('parcels', 'town-shop-parcel-shelf', '包裹架', 19, 6, '整理包裹', { x: 21, y: 9 }, 'up')
+    add('counter', 'town-shop-post-counter', '郵局櫃台', 11, 11, '寄信、領包裹', { x: 13, y: 15 }, 'up')
+    add('clerk', 'town-cafe-chair', '櫃台後的椅子', 15, 8)
+    add('post-box', 'town-shop-post-box', '室內投信箱', 2, 14, '投寄明信片', { x: 3, y: 17 }, 'up')
+    add('bench', 'town-shop-waiting-bench', '候位長椅', 19, 15, '排隊等叫號', { x: 21, y: 18 }, 'up')
+    add('plant', 'town-room-plant', '門邊盆栽', 24, 17)
   } else {
-    add('bed', 'town-bed', '靠牆溪畔床', 20, 3, '休息', { x: 18, y: 8 }, 'right')
-    add('kitchen', 'town-kitchen', '沿牆流理台', 0, 3, '準備晚餐', { x: 10, y: 8 }, 'left')
-    add('sofa', 'town-couch', '面向茶几的沙發', 0, 13, '休息', { x: 9, y: 15 }, 'left')
-    add('table', 'town-dining-table', '客廳茶几', 0, 8, '喝茶', { x: 10, y: 10 }, 'left')
-    add('table-chair', 'town-cafe-chair', '茶几座椅', 7, 13)
-    add('desk', 'town-reading-desk', '日記書桌', 19, 10, '閱讀', { x: 18, y: 16 }, 'right')
-    add('chair', 'town-cafe-chair', '書桌椅', 19, 14)
+    // 咖啡師的家：左邊廚房和客廳，中間餐桌，右邊臥室和讀書角。
+    add('kitchen', 'town-kitchen', '沿牆流理台', 1, 4, '準備晚餐', { x: 5, y: 10 }, 'up')
+    add('window-left', 'town-window', '廚房的窗', 2, 0)
+    add('dresser', 'town-home-dresser', '五斗櫃', 11, 5)
+    add('wardrobe', 'town-home-wardrobe', '衣櫃', 16, 6)
+    add('nightstand', 'town-home-nightstand', '床頭櫃', 21, 6)
+    add('bed', 'town-bed', '靠牆溪畔床', 24, 3, '休息', { x: 23, y: 9 }, 'right')
+    add('window-right', 'town-window', '床邊的窗', 24, 0)
+    add('rug', 'town-rug', '客廳地毯', 1, 12)
+    add('lamp', 'town-home-floor-lamp', '沙發旁的立燈', 1, 12)
+    add('sofa', 'town-couch', '面向茶几的沙發', 3, 11, '休息', { x: 10, y: 12 }, 'left')
+    add('table', 'town-home-coffee-table', '客廳茶几', 4, 16)
+    add('armchair', 'town-home-armchair', '茶几旁的扶手椅', 10, 15, '喝茶', { x: 12, y: 19 }, 'up')
+    add('dining', 'town-dining-table', '小餐桌', 15, 12)
+    add('chair-a', 'town-cafe-chair', '餐椅', 16, 11)
+    add('chair-front', 'town-home-chair-back', '餐桌前的椅子', 17, 16, '用餐', { x: 18, y: 18 }, 'up')
+    add('desk', 'town-reading-desk', '日記書桌', 22, 13)
+    add('chair', 'town-home-chair-back', '書桌椅', 23, 16, '閱讀', { x: 23, y: 18 }, 'up')
+    add('bookcase', 'town-bookcase', '咖啡書書架', 27, 10)
+    add('plant', 'town-room-plant', '門邊盆栽', 28, 18)
   }
 
-  add('window-left', 'town-window', '左側窗', 2, 0)
-  // 店家右邊的牆掛著店裡的東西（菜單、吊盆、宣導公告），其他地方是窗。
-  const wallPiece = SHOP_WALL[sceneId]
-  if (wallPiece) add('wall-right', `town-shop-${wallPiece[0]}`, wallPiece[1], halfWidth - 8, 2)
-  else add('window-right', 'town-window', '右側窗', halfWidth - 10, 0)
-  add('wall-art', 'town-wall-art', '牆上掛畫', Math.floor((halfWidth - 6) / 2), 0)
+  if (!residential) {
+    add('window-left', 'town-window', '左側窗', 2, 0)
+    // 店家右邊的牆掛著店裡的東西（菜單、吊盆、宣導公告），其他地方是窗。
+    const wallPiece = SHOP_WALL[sceneId]
+    if (wallPiece) add('wall-right', `town-shop-${wallPiece[0]}`, wallPiece[1], halfWidth - 8, 2)
+    else add('window-right', 'town-window', '右側窗', halfWidth - 10, 0)
+    add('wall-art', 'town-wall-art', '牆上掛畫', Math.floor((halfWidth - 6) / 2), 0)
+  }
   const doorX = Math.floor(halfWidth / 2)
   const doorY = halfHeight - 2
   const exitId = `${sceneId}-exit`
@@ -314,11 +423,14 @@ function apartmentScene({ sceneId, level, name, tower, towerName }: TowerFloor):
   spawnPoints.push({ id: `${sceneId}-${ELEVATOR_SPAWN}`, position: { x: ELEVATOR_STOP.x, y: ELEVATOR_STOP.y + 2 } })
   if (level === 1) {
     add('mailboxes', 'town-mailbox-wall', '住戶信箱', 1, 2, '整理信件', { x: 4, y: 8 }, 'up')
-    add('plant-back', 'town-room-plant', '電梯旁的盆栽', 7, 2)
+    add('plant-back', 'town-room-plant', '電梯旁的盆栽', 8, 4)
     add('counter', 'town-lobby-counter', '管理員櫃台', 20, 9, '管理大樓、修理家具', { x: 23, y: 8 }, 'down')
-    add('rug', 'town-round-rug', '大廳圓地墊', 10, 9)
     add('wall-art', 'town-wall-art', `${towerName}落成紀念畫`, 17, 0)
-    add('sofa', 'town-couch', '大廳等候沙發', 1, 11, '休息', { x: 9, y: 13 }, 'left')
+    // 等候區：沙發、茶几和扶手椅圍成一組。
+    add('rug', 'town-rug', '等候區地毯', 1, 10)
+    add('sofa', 'town-couch', '大廳等候沙發', 2, 10, '休息', { x: 9, y: 14 }, 'left')
+    add('coffee-table', 'town-home-coffee-table', '等候區茶几', 3, 14)
+    add('armchair', 'town-home-armchair', '等候區扶手椅', 9, 11, '坐著等人', { x: 11, y: 15 }, 'up')
     // 星光大樓的大廳多一張候位長椅，兩棟大廳看得出不同。
     if (tower === 'b') add('bench', 'town-shop-waiting-bench', '門邊的長椅', 19, 15, '等人下樓', { x: 18, y: 16 }, 'right')
     const doorX = 14
@@ -336,8 +448,8 @@ function apartmentScene({ sceneId, level, name, tower, towerName }: TowerFloor):
       spawnPoints.push({ id: `${unit.sceneId}-outside`, position: { x: door.x, y: door.y + 2 } })
     }
     add('runner', 'town-rug', '走廊長地毯', 8, 10)
-    add('plant-left', 'town-room-plant', '走廊盆栽', 0, 11)
-    add('plant-right', 'town-room-plant', '走廊盆栽', 23, 11)
+    add('plant-left', 'town-room-plant', '走廊盆栽', 1, 13)
+    add('plant-right', 'town-room-plant', '走廊盆栽', 24, 13)
     if (level === TOWER_LEVELS) add('window', 'town-window', '頂樓天窗', 17, 0)
     else add('wall-art', 'town-wall-art', `${level} 樓的樓層畫`, 18, 0)
   }
@@ -351,35 +463,53 @@ function apartmentScene({ sceneId, level, name, tower, towerName }: TowerFloor):
 /** 晨光大樓的一戶：大門在下面，出去就是走廊。A 戶和 B 戶的擺設左右相反。 */
 function apartmentUnit(unit: TowerUnit): MapScene {
   const { sceneId } = unit
-  const width = 13
-  const height = 9
+  const { width, height } = UNIT_SIZE
+  const halfWidth = width * 2
   const pieces: MapObject[] = []
+  // 版面照 A 戶寫；B 戶左右相反（x 從右邊算回來、朝左朝右對調、側面的椅子換成朝另一邊的圖）。
+  const flip = unit.side === 'b'
   const add = (id: string, assetId: string, label: string, x: number, y: number, action?: string, standAt?: HalfGridPoint, facing: Facing = 'up') => {
-    pieces.push(object(`${sceneId}-${id}`, assetId, label, x, y, action, standAt, facing))
+    if (!flip) { pieces.push(object(`${sceneId}-${id}`, assetId, label, x, y, action, standAt, facing)); return }
+    const mirrored = assetId === 'town-home-chair-side' ? 'town-home-chair-side-left' : assetId
+    const span = getAsset(mirrored).sizeInHalfGrid.width
+    const turned: Facing = facing === 'left' ? 'right' : facing === 'right' ? 'left' : facing
+    pieces.push(object(`${sceneId}-${id}`, mirrored, label, halfWidth - x - span, y, action, standAt && { x: halfWidth - 1 - standAt.x, y: standAt.y }, turned))
   }
-  if (unit.side === 'a') {
-    add('bed', 'town-bed', '臥室的床', 0, 3, '休息', { x: 6, y: 8 }, 'left')
-    add('kitchen', 'town-kitchen', '小廚房', 17, 3, '準備晚餐', { x: 15, y: 8 }, 'right')
-    add('sofa', 'town-couch', '客廳沙發', 0, 13, '休息', { x: 8, y: 15 }, 'left')
-    add('dining', 'town-dining-table', '餐桌', 9, 9, '用餐', { x: 12, y: 15 }, 'up')
-  } else {
-    add('bed', 'town-bed', '臥室的床', 20, 3, '休息', { x: 18, y: 8 }, 'right')
-    add('kitchen', 'town-kitchen', '小廚房', 0, 3, '準備晚餐', { x: 10, y: 8 }, 'left')
-    add('sofa', 'town-couch', '客廳沙發', 19, 13, '休息', { x: 17, y: 15 }, 'right')
-    add('dining', 'town-dining-table', '餐桌', 9, 9, '用餐', { x: 12, y: 15 }, 'up')
-  }
-  // 每戶的小東西不一樣。
+  add('wall-art', 'town-wall-art', '床頭的掛畫', 2, 0)
+  add('bed', 'town-bed', '臥室的床', 1, 3, '休息', { x: 8, y: 9 }, 'left')
+  add('nightstand', 'town-home-nightstand', '床頭櫃', 7, 6)
+  add('window', 'town-window', '陽台落地窗', 11, 0)
+  add('kitchen', 'town-kitchen', '小廚房', 20, 4, '準備晚餐', { x: 26, y: 10 }, 'up')
+  add('rug', 'town-rug', '客廳地毯', 1, 11)
+  add('sofa', 'town-couch', '客廳沙發', 2, 11, '休息', { x: 1, y: 15 }, 'right')
+  add('coffee-table', 'town-home-coffee-table', '沙發前的茶几', 3, 15)
+  add('dining', 'town-dining-table', '餐桌', 19, 12)
+  add('chair-a', 'town-cafe-chair', '餐椅', 20, 11)
+  add('chair-b', 'town-cafe-chair', '餐椅', 23, 11)
+  add('chair-side', 'town-home-chair-side', '餐椅', 16, 13)
+  add('chair-front', 'town-home-chair-back', '餐桌前的椅子', 21, 16, '用餐', { x: 22, y: 18 }, 'up')
+  // 每戶多出來的東西不一樣。
   const extras: Record<number, () => void> = {
-    2: () => add('desk', 'town-reading-desk', '窗邊書桌', unit.side === 'a' ? 19 : 1, 11, '閱讀', { x: unit.side === 'a' ? 18 : 7, y: 16 }, unit.side === 'a' ? 'right' : 'left'),
-    3: () => add('plant', 'town-room-plant', '陽台邊的盆栽', unit.side === 'a' ? 21 : 0, 11),
-    4: () => add('sideboard', 'town-sideboard', '收納矮櫃', unit.side === 'a' ? 20 : 1, 12),
-    5: () => add('boxes', 'town-moving-boxes', '還沒拆完的搬家紙箱', unit.side === 'a' ? 20 : 3, 12),
+    2: () => {
+      add('desk', 'town-reading-desk', '窗邊書桌', 13, 5)
+      add('desk-chair', 'town-home-chair-back', '書桌椅', 14, 8, '閱讀', { x: 14, y: 10 }, 'up')
+    },
+    3: () => {
+      add('armchair', 'town-home-armchair', '單人扶手椅', 9, 13, '休息', { x: 13, y: 15 }, 'left')
+      add('plant', 'town-room-plant', '陽台邊的盆栽', 14, 6)
+    },
+    4: () => {
+      add('dresser', 'town-home-dresser', '五斗櫃', 13, 5)
+      add('lamp', 'town-home-floor-lamp', '沙發旁的立燈', 9, 12)
+    },
+    5: () => {
+      add('wardrobe', 'town-home-wardrobe', '衣櫃', 13, 6)
+      add('boxes', 'town-moving-boxes', '還沒拆完的搬家紙箱', 26, 15)
+    },
   }
   // 樓層多了，小東西四層一輪；星光大樓的錯開一層，兩棟同樓層的家不會一模一樣。
   extras[2 + ((unit.level - 2 + (unit.tower === 'b' ? 1 : 0)) % 4)]?.()
-  add('window', 'town-window', '陽台落地窗', unit.side === 'a' ? 8 : 10, 0)
-  add('wall-art', 'town-wall-art', '牆上掛畫', unit.side === 'a' ? 2 : 18, 0)
-  const doorX = Math.floor(width)
+  const doorX = width
   const doorY = height * 2 - 2
   const exitId = `${sceneId}-exit`
   pieces.push(object(exitId, 'portal', '回到走廊', doorX, doorY))

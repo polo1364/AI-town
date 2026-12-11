@@ -4,7 +4,7 @@ import { assets } from '../assets/manifest'
 import type { MapObject, MapProject, MapScene } from '../domain/mapProject'
 import { createTownProject } from '../domain/townProject'
 import { buildWalkGrid } from '../preview/navigation'
-import { createTownSimulation, residentDefinitions, tickTownSimulation, type TownSimulationState } from './index'
+import { createTownSimulation, residentDefinitions, tickTownSimulation, type ResidentState, type TownSimulationState } from './index'
 
 it('starts residents on spaced walkable positions instead of overlapping in a pile', () => {
   const project = createTownProject()
@@ -59,19 +59,105 @@ function runUntil(state: TownSimulationState, project: MapProject, predicate: (s
 }
 
 describe('autonomous town residents', () => {
-  it('咖啡館兩張桌子各有位子，客人會分散到兩張桌子（滿了才併桌）', () => {
+  it('咖啡館兩張桌子各有一個位子，客人會分散到兩張桌子', () => {
     const project = createTownProject('cafe-tables')
     const cafe = project.scenes.find(({ id }) => id === 'cafe-interior')!
-    const spots = cafe.objects.filter(({ assetId, interaction }) => assetId === 'town-dining-table' && interaction).map(({ interaction }) => `${interaction!.standAt.x},${interaction!.standAt.y}`)
-    expect(new Set(spots).size).toBe(2)
+    // 每張桌子正前面有一張椅子，客人坐在椅子上（背對我們），咖啡和點心擺在頭的兩邊。
+    const seats = cafe.objects.filter(({ id, interaction }) => /-seat-\d[ab]$/.test(id) && interaction)
+    const tableOf = new Map(seats.map(({ id, interaction }) => [`${interaction!.standAt.x},${interaction!.standAt.y}`, id.slice(-1)]))
+    expect(new Set(tableOf.values())).toEqual(new Set(['a', 'b']))
+    expect(tableOf.size).toBe(2)
     let state = createTownSimulation(project, { seed: 7, minutesPerSecond: 1 })
     const minutes = new Map<string, number>()
     for (let minute = 0; minute < 1440 * 3; minute += 1) {
       state = tickTownSimulation(state, project, 1)
-      const seated = state.residents.filter(({ sceneId, activity }) => sceneId === cafe.id && activity !== 'walking').map(({ position }) => `${position.x},${position.y}`).filter((spot) => spots.includes(spot))
-      for (const spot of new Set(seated)) minutes.set(spot, (minutes.get(spot) ?? 0) + 1)
+      const seated = state.residents.filter(({ sceneId, activity }) => sceneId === cafe.id && activity !== 'walking').map(({ position }) => tableOf.get(`${position.x},${position.y}`)).filter(Boolean)
+      for (const table of new Set(seated)) minutes.set(table!, (minutes.get(table!) ?? 0) + 1)
     }
-    for (const spot of spots) expect(minutes.get(spot) ?? 0, spot).toBeGreaterThan(30)
+    for (const table of ['a', 'b']) expect(minutes.get(table) ?? 0, table).toBeGreaterThan(30)
+  })
+
+  it('AI 把整句行程當成想做的事（「在小屋裡慢慢作畫」）：照句子裡的事去畫架，不是隨便坐扶手椅', () => {
+    const project = createTownProject('whole-sentence')
+    let state = createTownSimulation(project, { seed: 3, minutesPerSecond: 1 })
+    state = { ...state, residents: state.residents.map((resident) => resident.id !== 'mu' ? resident : {
+      ...resident, sceneId: 'home-hill', position: { x: 18, y: 22 }, destination: null, path: [], activity: 'waiting', retryAtMinutes: state.timeMinutes, plan: null,
+      impulse: { sceneId: 'home-hill', activity: 'working', action: '在小屋裡慢慢作畫', preferredActions: ['在小屋裡慢慢作畫', '休息'], durationMinutes: 60, keepAction: true },
+    }) }
+    let easel = false
+    for (let minute = 0; minute < 20 && !easel; minute += 1) {
+      state = tickTownSimulation(state, project, 1)
+      const mu = state.residents.find(({ id }) => id === 'mu')!
+      easel = mu.destination?.kind === 'activity' && mu.destination.objectId === 'home-hill-easel'
+    }
+    expect(easel).toBe(true)
+  })
+
+  it('到了午餐、晚餐時間還沒吃的人會去吃：回家煮或去咖啡館、麵包坊，不會整天沒吃飯', () => {
+    for (const seed of [1, 3]) {
+      const project = createTownProject('meals')
+      let state = createTownSimulation(project, { seed, minutesPerSecond: 1, startTimeMinutes: 7 * 60 })
+      const lunch = new Set<string>()
+      const dinner = new Set<string>()
+      for (let minute = 0; minute < 14 * 60; minute += 1) {
+        state = tickTownSimulation(state, project, 1)
+        const clock = state.timeMinutes % 1440
+        for (const resident of state.residents) {
+          if (resident.activity === 'walking' || resident.activity === 'waiting' || !/吃|餐|飯/.test(resident.currentAction)) continue
+          if (clock >= 11 * 60 + 30 && clock < 15 * 60) lunch.add(resident.id)
+          if (clock >= 17 * 60 + 30 && clock < 21 * 60) dinner.add(resident.id)
+        }
+      }
+      // 吃飯以外臨時被事件叫走的人可能少吃一餐，其他人都吃了。
+      expect(lunch.size, `seed ${seed} 午餐`).toBeGreaterThanOrEqual(state.residents.length - 1)
+      expect(dinner.size, `seed ${seed} 晚餐`).toBeGreaterThanOrEqual(state.residents.length - 1)
+    }
+  }, 60000)
+
+  it('AI 把煮晚餐排了兩小時、八點多才開始煮：煮四十分鐘左右就好，坐下來吃，過了九點也吃完才去做晚上的事', () => {
+    const project = createTownProject('late-dinner')
+    let state = createTownSimulation(project, { seed: 3, minutesPerSecond: 1, startTimeMinutes: 20 * 60 + 10 })
+    state = { ...state, residents: state.residents.map((resident) => resident.id !== 'lin' ? resident : {
+      ...resident, sceneId: 'home-river', position: { x: 12, y: 20 }, destination: null, path: [], activity: 'waiting', retryAtMinutes: state.timeMinutes, plan: null,
+      impulse: { sceneId: 'home-river', activity: 'resting', action: '煮晚餐早點休息', preferredActions: ['準備晚餐'], durationMinutes: 120, keepAction: true },
+    }) }
+    let cookedUntil = 0
+    const afterNine: string[] = []
+    for (let minute = 0; minute < 90; minute += 1) {
+      state = tickTownSimulation(state, project, 1)
+      const lin = state.residents.find(({ id }) => id === 'lin')!
+      if (lin.destination?.kind === 'activity' && lin.destination.objectId === 'home-river-kitchen' && lin.activity !== 'walking') cookedUntil = state.timeMinutes
+      if (state.timeMinutes > 21 * 60 && lin.activity !== 'walking' && lin.activity !== 'waiting') {
+        afterNine.push(`${lin.currentAction}@${lin.destination?.kind === 'activity' ? lin.destination.objectId : ''}`)
+      }
+    }
+    // 沒有煮到兩小時：五十分鐘內就離開廚房。
+    expect(cookedUntil).toBeGreaterThan(0)
+    expect(cookedUntil).toBeLessThanOrEqual(20 * 60 + 10 + 50)
+    // 九點過後沒有直接去睡：先坐到餐桌前把晚餐吃完（二十分鐘以上），才去做晚上的事。
+    expect(afterNine[0]).toBe('吃晚餐@home-river-chair-front')
+    expect(afterNine.filter((seen) => seen === '吃晚餐@home-river-chair-front').length).toBeGreaterThanOrEqual(20)
+  })
+
+  it('在家煮好晚餐就坐到餐桌前吃，吃完再照原本的安排走', () => {
+    const project = createTownProject('dinner')
+    let state = createTownSimulation(project, { seed: 3, minutesPerSecond: 1, startTimeMinutes: 18 * 60 })
+    state = { ...state, residents: state.residents.map((resident) => resident.id !== 'lin' ? resident : {
+      ...resident, sceneId: 'home-river', position: { x: 12, y: 20 }, destination: null, path: [], activity: 'waiting', retryAtMinutes: state.timeMinutes, plan: null,
+      impulse: { sceneId: 'home-river', activity: 'resting', action: '準備晚餐', preferredActions: ['準備晚餐'], durationMinutes: 15, keepAction: true },
+    }) }
+    const seen: string[] = []
+    let eating: ResidentState | undefined
+    for (let minute = 0; minute < 60 && !eating; minute += 1) {
+      state = tickTownSimulation(state, project, 1)
+      const lin = state.residents.find(({ id }) => id === 'lin')!
+      if (lin.activity !== 'walking' && lin.activity !== 'waiting') seen.push(lin.currentAction)
+      if (lin.currentAction === '吃晚餐' && lin.activity !== 'walking') eating = lin
+    }
+    expect(seen).toContain('準備晚餐')
+    expect(eating?.destination).toMatchObject({ kind: 'activity', objectId: 'home-river-chair-front' })
+    for (let minute = 0; minute < 40; minute += 1) state = tickTownSimulation(state, project, 1)
+    expect(state.residents.find(({ id }) => id === 'lin')!.currentAction).not.toBe('吃晚餐')
   })
 
   it('存檔裡站在現在不能站的地方（例如吧台上）：走到最近能站的地方繼續過日子', () => {
@@ -79,7 +165,7 @@ describe('autonomous town residents', () => {
     const state = createTownSimulation(project, { seed: 7, minutesPerSecond: 1 })
     const cafe = project.scenes.find(({ id }) => id === 'cafe-interior')!
     const grid = buildWalkGrid(cafe, assets)
-    const counterTop = { x: 14, y: 6 }
+    const counterTop = { x: 10, y: 10 }
     expect(grid.walkable[counterTop.y][counterTop.x]).toBe(false)
     const lin = state.residents.find(({ id }) => id === 'lin')!
     Object.assign(lin, { sceneId: cafe.id, position: { ...counterTop }, destination: null, path: [], activity: 'working', activityUntil: state.timeMinutes, interaction: null })
@@ -263,7 +349,8 @@ describe('autonomous town residents', () => {
     let state = createTownSimulation(project)
     const visited = new Map(residentDefinitions.map(({ id }) => [id, new Set<string>()]))
     const actions = new Map(residentDefinitions.map(({ id }) => [id, new Set<string>()]))
-    for (let index = 0; index < 180; index += 1) {
+    // 08:00 到 15:00（中間會花半小時到一小時吃午餐）。
+    for (let index = 0; index < 210; index += 1) {
       state = tickTownSimulation(state, project, 1)
       state.residents.forEach((resident) => {
         visited.get(resident.id)!.add(resident.sceneId)

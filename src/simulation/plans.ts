@@ -80,6 +80,26 @@ export const dayOf = (minutes: number) => Math.floor(minutes / 1440)
 export const workplacesOf = (definition: ResidentDefinition) =>
   new Set(definition.routine.filter(({ activity }) => activity === 'working').map(({ sceneId }) => sceneId))
 
+/** 在家（或上班的地方）做這些事就是要煮飯、吃飯。 */
+const MEAL_AT_HOME = /煮|做飯|做菜|下廚|早餐|午餐|晚餐|吃飯|用餐/
+
+/** 固定作息裡在這個地方工作時找的位置。 */
+const jobWordsAt = (definition: ResidentDefinition, sceneId: string) => [...new Set(definition.routine
+  .filter((stop) => stop.activity === 'working' && stop.sceneId === sceneId).flatMap(({ preferredActions }) => preferredActions))]
+
+/** 工作位置的關鍵字裡太籠統、各行各業都會用到的字：靠這些分不出是哪一行的工作。 */
+const GENERIC_JOB_WORDS = new Set(['休息', '欣賞', '逛', '小吃', '整理', '管理', '修理', '用餐', '看風景', '湖邊'])
+
+/**
+ * AI 把自己本業的工作排到別的地方（麵包師傅「去咖啡館烤可頌」）：改回自己上班的地方做。
+ * 只看說是「工作」、而且做的事對得上自己某個工作地點的那一站；去別家店調查、幫忙之類的照原本的地方。
+ */
+const ownWorkplaceFor = (definition: ResidentDefinition, sceneId: string, activity: string, action: string) => {
+  const workplaces = workplacesOf(definition)
+  if (activity !== 'working' || workplaces.has(sceneId)) return sceneId
+  return [...workplaces].find((place) => jobWordsAt(definition, place).some((word) => !GENERIC_JOB_WORDS.has(word) && action.includes(word))) ?? sceneId
+}
+
 const clean = (text: string, limit: number) => [...text.replace(/[\r\n\t「」"]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, limit).join('')
 
 /** 檢查並整理一站行程；地點不存在或沒有動作就回傳 null。 */
@@ -88,18 +108,22 @@ export function validateStop(raw: PlanStopInput, definition: ResidentDefinition,
   const action = clean(String(raw.action ?? ''), 10)
   if (!action) return null
   const workplaces = workplacesOf(definition)
-  const home = raw.sceneId === definition.homeSceneId
+  const sceneId = ownWorkplaceFor(definition, raw.sceneId, raw.activity, action)
+  const home = sceneId === definition.homeSceneId
   let activity: RoutineStop['activity'] = raw.activity
-  if (activity === 'working' && !workplaces.has(raw.sceneId)) activity = home ? 'resting' : 'visiting'
+  if (activity === 'working' && !workplaces.has(sceneId)) activity = home ? 'resting' : 'visiting'
   if (activity === 'resting' && !home) activity = 'visiting'
   if (activity !== 'working' && activity !== 'resting' && activity !== 'visiting') activity = home ? 'resting' : 'visiting'
   const minutes = Math.round(Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, Number(raw.minutes) || 30)))
   const meetId = raw.meetId && raw.meetId !== definition.id && residentIds.has(raw.meetId) ? raw.meetId : undefined
   const spot = typeof raw.spot === 'string' ? clean(raw.spot, 6) : ''
-  const preferred = [...(spot ? [spot] : []), ...(scenePreferredActions[raw.sceneId] ?? ['休息'])]
+  // 在家或上班的地方煮飯、吃飯：先到廚房煮（煮好會坐到餐桌吃）；消防員「煮大鍋飯」不會跑去裝備架。
+  const cooking = (home || activity === 'working') && MEAL_AT_HOME.test(action) ? ['準備晚餐'] : []
+  const preferred = [...cooking, ...(spot ? [spot] : []), ...(scenePreferredActions[sceneId] ?? ['休息'])]
   return {
-    sceneId: raw.sceneId, activity, action, durationMinutes: minutes, planned: true,
-    preferredActions: activity === 'working' ? [action, ...preferred] : preferred,
+    sceneId, activity, action, durationMinutes: minutes, planned: true,
+    // 上班時先找自己工作的位置（咖啡師去吧台沖咖啡），不要坐到客人的位子。
+    preferredActions: activity === 'working' ? [action, ...cooking, ...jobWordsAt(definition, sceneId), ...preferred] : preferred,
     ...(meetId ? { friendId: meetId } : {}),
     ...(raw.note ? { note: clean(String(raw.note), 40) } : {}),
   }

@@ -1,8 +1,10 @@
 import { friendshipLabel, friendshipOf, pairKey } from '../simulation/interactions'
 import { townSituation } from '../simulation/incidents'
 import { newsTextAt } from '../simulation/news'
+import { dayOf } from '../simulation/plans'
+import { scriptGoalOf, storyStyle } from '../story/storyMode'
 import type { TownSimulationState } from '../simulation/townSimulation'
-import { aiOf, personaOf, placeNames } from './personas'
+import { aiOf, personaOf, placeNames, storyPlaceOf } from './personas'
 import { townFetch } from './townFetch'
 
 /**
@@ -179,10 +181,14 @@ export class AiDialogueDirector {
       .map(({ text }) => text.slice(0, 80))
     const minds = [this.mindSource?.(first.id, second.id, second.name, simulation.timeMinutes) ?? '', this.mindSource?.(second.id, first.id, first.name, simulation.timeMinutes) ?? '']
     const body = {
-      speakers: [first, second].map(({ id, name }) => ({ id, name, persona: personaOf(id) })),
+      speakers: [first, second].map(({ id, name }) => {
+        // 小說劇場：今天的劇本目標也讓聊天知道。
+        const goal = scriptGoalOf(simulation.story, id, dayOf(simulation.timeMinutes))
+        return { id, name, persona: personaOf(id), ...(goal ? { goal: goal.slice(0, 40) } : {}) }
+      }),
       // 兩位各自的 AI：不同家時，每家只替自己的居民說話。
       ais: [aiOf(first.id), aiOf(second.id)],
-      place: placeNames[first.sceneId] ?? '小鎮',
+      place: (storyPlaceOf(first.sceneId)?.name ?? placeNames[first.sceneId] ?? '小鎮').slice(0, 16),
       time: clock(simulation.timeMinutes),
       topic: (first.interaction?.topic ?? '閒聊').slice(0, 16),
       friendship: { value, label: friendshipLabel(value) },
@@ -194,6 +200,8 @@ export class AiDialogueDirector {
       ...(minds.some(Boolean) ? { minds: minds.map((text) => text.slice(0, 100)) } : {}),
       // 天氣與小鎮正在發生的事：下雨天會聊到雨，出事時會關心一下。
       ...townSituation(simulation),
+      // 小說劇場：聊天的語氣照書走。
+      ...storyStyle(simulation.story),
     }
     const generation = this.generation
     void this.fetcher('/api/talk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

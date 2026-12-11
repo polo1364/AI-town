@@ -1,5 +1,6 @@
 import { z } from 'zod/v4'
 import { createAiRouter, type AiRouterOptions } from './aiRouter.ts'
+import { STYLE_LIMIT, withStyle } from './storyStyle.ts'
 import type { CallFailure } from './claude.ts'
 
 /**
@@ -17,6 +18,8 @@ const speakerSchema = z.object({
   id: z.string().regex(/^[a-z]{1,16}$/),
   name: z.string().min(1).max(8),
   persona: z.string().min(1).max(80),
+  /** 小說劇場：這個角色今天的劇本目標（可省略）。 */
+  goal: z.string().max(40).optional(),
 })
 
 export const talkRequestSchema = z.object({
@@ -37,6 +40,8 @@ export const talkRequestSchema = z.object({
   alert: z.string().max(40).optional(),
   /** 這場遊戲的主題（可省略）：小鎮這陣子大家在意的事。 */
   theme: z.string().max(120).optional(),
+  /** 小說劇場的故事基調（可省略）：有的話語氣照書走。 */
+  style: z.string().max(STYLE_LIMIT).optional(),
   /** 兩位各自由哪一家 AI 負責（可省略，省略就是 Claude）。 */
   ais: z.tuple([z.enum(['claude', 'deepseek']), z.enum(['claude', 'deepseek'])]).optional(),
 })
@@ -79,6 +84,9 @@ export function buildTalkPrompt(request: TalkRequest): string {
   return [
     `A：${a.name}（${a.persona}）`,
     `B：${b.name}（${b.persona}）`,
+    ...(a.goal ? [`A 今天想做的事：${a.goal}`] : []),
+    ...(b.goal ? [`B 今天想做的事：${b.goal}`] : []),
+    ...(a.goal || b.goal ? ['（想做的事會影響說話的方向，但不必直接說出來。）'] : []),
     `地點：${request.place}；時間：${request.time}${request.weather ? `；天氣：${request.weather}` : ''}`,
     ...(request.theme ? [`小鎮這陣子的大事：${request.theme}（兩人常會聊到，各有各的看法；但不必每次都聊這個）`] : []),
     ...(request.alert ? [`小鎮此刻發生的事：${request.alert}（可以順口提到，不必勉強）`] : []),
@@ -115,7 +123,7 @@ export function createTalkService(options: TalkServiceOptions) {
   async function duet(request: TalkRequest, first: 'claude' | 'deepseek', second: 'claude' | 'deepseek'): Promise<TalkResult> {
     const [a, b] = request.speakers
     const turn = (provider: 'claude' | 'deepseek', prompt: string) => router.call(provider, {
-      model: TALK_MODEL, effort: 'low', schema: turnSchema, system: TALK_TURN_SYSTEM, prompt,
+      model: TALK_MODEL, effort: 'low', schema: turnSchema, system: withStyle(TALK_TURN_SYSTEM, request.style), prompt,
       accept: (value) => value.line.trim() ? value : null,
     })
     const base = buildTalkPrompt(request)
@@ -137,7 +145,7 @@ export function createTalkService(options: TalkServiceOptions) {
       // 小鎮閒聊不需要深思，低 effort 讓泡泡更快出現。
       effort: 'low',
       schema: dialogueSchema,
-      system: TALK_SYSTEM,
+      system: withStyle(TALK_SYSTEM, request.style),
       prompt: buildTalkPrompt(request),
       accept: (value) => normalizeLines(request, value.lines).length >= 2 ? value : null,
     })

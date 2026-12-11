@@ -1,15 +1,15 @@
 import Konva from 'konva'
 import { memo, useEffect, useMemo, useRef } from 'react'
 import { Circle, Group, Image as KonvaImage, Rect, Shape, Text } from 'react-konva'
-import { getTownSprite } from '../assets/manifest'
+import { getTownSprite, hasTownSprite } from '../assets/manifest'
 import { useAssetImage } from '../canvas/assetImage'
 import type { WalkGrid } from '../preview/navigation'
 import { activeSpeech } from '../simulation/interactions'
 import { aiDialogue } from './aiDialogue'
 import { liftBubble } from './bubbleLayout'
 import { residentColor, roleLabels } from './residentLabels'
-import { actionPoseFor, BED_COVER_FROM, POSE_CELL, POSE_CELL_SIZE, POSE_PIVOT, poseAtlasOf, poseSpotKey, SIT_BACK_CUT, type ActionPose, type PoseSpot } from './actionPoses'
-import type { ResidentState } from '../simulation/townSimulation'
+import { actionPoseFor, BED_COVER_FROM, POSE_CELL, POSE_CELL_SIZE, POSE_PIVOT, poseAtlasOf, poseSpotKey, SEAT_IN_FRONT, SIT_BACK_CUT, TABLEWARE_SPRITES, tablewareFor, type ActionPose, type PoseSpot } from './actionPoses'
+import { UMBRELLA, type ResidentState } from '../simulation/townSimulation'
 import { rideSpeedOf, type RideKind } from '../simulation/vehicles'
 import { drawVehicleBeacons, RIDE_SPRITES, rideSize } from './vehicleSprites'
 import { LAKE } from '../domain/townProject'
@@ -66,9 +66,18 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   const poseSource = poseAtlasOf(resident.id)
   const poseImage = useAssetImage(poseSource ?? getTownSprite(resident.spriteId))
   const bedImage = useAssetImage(getTownSprite('town-bed'))
+  // 坐在桌前吃飯、喝咖啡時桌上的碗盤（圖還沒畫好就不擺）。
+  const mealImage = useAssetImage(getTownSprite(TABLEWARE_SPRITES.meal))
+  const cafeImage = useAssetImage(getTownSprite(TABLEWARE_SPRITES.cafe))
+  const tablewareRef = useRef<Konva.Image>(null)
+  // 背對我們坐的椅子：椅背要擋在人的前面。
+  const backChairImage = useAssetImage(getTownSprite('town-home-chair-back'))
+  const chairFrontRef = useRef<Konva.Image>(null)
   const coverRef = useRef<Konva.Image>(null)
   const shadowRef = useRef<Konva.Circle>(null)
   const sleepRef = useRef<Konva.Text>(null)
+  // 下雨天在外面撐的傘（顏色是這個人的代表色）。
+  const umbrellaRef = useRef<Konva.Shape>(null)
   const bubbleRef = useRef<Konva.Group | null>(null)
   const bubbleBoxRef = useRef<Konva.Rect | null>(null)
   const bubbleTailRef = useRef<Konva.Line | null>(null)
@@ -128,7 +137,11 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       const currentClock = motionSnapshot.current.clock
       // AI 台詞優先；沒有 AI 對話時（undefined）才用模擬的內建台詞。
       const aiSpeech = aiDialogue.speechFor(currentResident.id)
-      const bubbleChanged = updateBubble(aiSpeech !== undefined ? aiSpeech : activeSpeech(currentResident.speech, currentClock.timeMinutes))
+      // 下雨天在外面：撐傘（騎車、划船時不撐）。
+      const umbrella = currentResident.currentAction.startsWith(UMBRELLA) && currentResident.travel?.stage !== 'riding'
+      const umbrellaChanged = Boolean(umbrellaRef.current) && umbrellaRef.current!.visible() !== umbrella
+      if (umbrellaChanged) umbrellaRef.current!.visible(umbrella)
+      const bubbleChanged = updateBubble(aiSpeech !== undefined ? aiSpeech : activeSpeech(currentResident.speech, currentClock.timeMinutes)) || umbrellaChanged
       const now = performance.now()
       const sample = sampleResidentMotion(currentResident, currentClock, now, grid)
       // 走一個半格要幾秒：平滑追隨的快慢跟著小鎮速度走。
@@ -174,10 +187,11 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
         ? actionPoseFor(currentResident, spots?.get(poseSpotKey(currentResident.position))) : null
       if (action) {
         // 坐著、釣魚是靜止畫面：姿勢沒變就不用每一幀重畫整個居民圖層。只有睡覺飄的 z 需要持續更新。
-        const poseKey = `${action.kind}:${action.x}:${action.y}:${action.mirror ? 1 : 0}:${currentClock.running ? 1 : 0}`
+        const ware = tablewareFor(action, currentResident.currentAction)?.kind ?? ''
+        const poseKey = `${action.kind}:${action.x}:${action.y}:${action.mirror ? 1 : 0}:${currentClock.running ? 1 : 0}:${ware}`
         if (group.getAttr('poseKey') === poseKey && !(action.kind === 'sleep' && currentClock.running)) return bubbleChanged
         group.setAttr('poseKey', poseKey)
-        paintAction(action, now, currentClock.running)
+        paintAction(action, now, currentClock.running, currentResident.currentAction)
         group.setAttrs({ residentId: currentResident.id, motionSceneId: pose.sceneId, motionPose: action.kind, motionWalking: false, motionPaused: !currentClock.running })
         return true
       }
@@ -314,7 +328,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       return true
     }
     /** 擺動作：人放到椅面、枕頭或釣魚點上，換成動作圖集的那一格。 */
-    function paintAction(action: ActionPose, now: number, running: boolean) {
+    function paintAction(action: ActionPose, now: number, running: boolean, doing: string) {
       const sprite = spriteRef.current
       if (!group || !sprite || !poseImage) return
       group.setAttr('posing', action.kind)
@@ -347,6 +361,26 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
         const drift = running ? (now / 900) % 1 : 0.5
         zzz.setAttrs({ x: width * 0.22, y: -height * (0.2 + drift * 0.12), opacity: 0.35 + 0.6 * Math.sin(drift * Math.PI), fontSize: Math.max(7, height * 0.17) })
       }
+      // 坐進椅背朝我們的椅子：把椅子再畫一次蓋在人前面，只看得到椅背上露出來的頭和肩膀。
+      const chairFront = chairFrontRef.current
+      const behindBackrest = action.kind === 'sitBack' && SEAT_IN_FRONT.has(action.spot.assetId) && Boolean(backChairImage)
+      chairFront?.visible(behindBackrest)
+      if (chairFront && behindBackrest) {
+        const { bounds } = action.spot
+        chairFront.position({ x: bounds.x - action.x, y: bounds.y - action.y })
+        chairFront.size({ width: bounds.width, height: bounds.height })
+      }
+      // 坐在桌前吃飯：碗盤擺在桌上這個人面前（畫在人的後面，頭擋住中間那一段）。
+      const dishes = tablewareRef.current
+      const ware = tablewareFor(action, doing)
+      const wareImage = ware && hasTownSprite(TABLEWARE_SPRITES[ware.kind]) ? (ware.kind === 'meal' ? mealImage : cafeImage) : undefined
+      dishes?.visible(Boolean(ware && wareImage))
+      if (dishes && ware && wareImage) {
+        const wareHeight = ware.width * wareImage.height / wareImage.width
+        dishes.image(wareImage)
+        dishes.size({ width: ware.width, height: wareHeight })
+        dishes.position({ x: ware.x - action.x - ware.width / 2, y: ware.y - action.y - wareHeight })
+      }
       // 釣魚的釣線和浮標畫在環境動畫層（AmbientLayer），從竿尖垂到真正的水面。
     }
     function placeSprite(sprite: Konva.Image, scaleX: number, x: number, y: number, shownHeight = height) {
@@ -361,6 +395,8 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       shadowRef.current?.visible(true)
       if (spriteRef.current) placeSprite(spriteRef.current, 1, -width / 2, -height)
       coverRef.current?.visible(false)
+      tablewareRef.current?.visible(false)
+      chairFrontRef.current?.visible(false)
       sleepRef.current?.visible(false)
     }
     // 對話泡泡跟著居民移動；文字只在模擬時間進入或離開一句話的時段時才重排。
@@ -410,7 +446,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       bubble.destroy()
       if (bubbleRef.current === bubble) bubbleRef.current = bubbleTailRef.current = bubbleBoxRef.current = bubbleTextRef.current = null
     }
-  }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, bikeImage, rideImage, rideSource, rideDownImage, rideDownSource, rideUpImage, rideUpSource, policeCarImage, fireEngineImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift, scale])
+  }, [image, atlasSource, idleImage, idleSource, poseImage, poseSource, bedImage, mealImage, cafeImage, backChairImage, bikeImage, rideImage, rideSource, rideDownImage, rideDownSource, rideUpImage, rideUpSource, policeCarImage, fireEngineImage, spots, width, height, indoor, poseCache, motionSnapshot, grid, resident, bubbleFontSize, bubbleLift, scale])
 
   const hit = Math.max(width, 44 / scale)
   const color = residentColor(resident.id)
@@ -419,15 +455,61 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
     {selected && <Circle radius={height * 0.28} scaleY={0.35} stroke="#fff1b8" strokeWidth={3} listening={false} />}
     <Rect x={-hit / 2} y={-Math.max(height, hit)} width={hit} height={Math.max(height, hit)} fill="#ffffff" opacity={0.001} />
     {boatImage && <KonvaImage ref={boatRef} visible={false} x={0} y={-height * 0.45} offsetX={width * 0.85} width={width * 1.7} height={width * 1.7 * boatImage.height / boatImage.width} image={boatImage} listening={false} name="resident-boat" />}
+    {(mealImage || cafeImage) && <KonvaImage ref={tablewareRef} image={(mealImage ?? cafeImage)!} visible={false} listening={false} name="resident-tableware" />}
     {image && <KonvaImage ref={spriteRef} x={-width / 2} y={-height} width={width} height={height} image={image} crop={initialCrop} listening={false} />}
     {/* 腳踏車畫在人前面：車架、龍頭擋住腿，看起來就是坐在車上踩。 */}
     {bikeImage && <KonvaImage ref={bikeRef} image={bikeImage} visible={false} listening={false} name="resident-bike" />}
+    {/* 傘：傘面在頭上，傘柄握在手上（畫在人前面）。 */}
+    <Shape ref={umbrellaRef} visible={false} listening={false} name="resident-umbrella" sceneFunc={(context) => {
+      const ctx = context._context
+      // 傘緣在頭頂上方一點：臉露出來，傘面不會蓋住整顆頭。
+      const radius = width * 0.78
+      const rim = -height * 0.96
+      ctx.save()
+      // 傘柄。
+      ctx.strokeStyle = '#5b4a33'
+      ctx.lineWidth = Math.max(1, width * 0.06)
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      ctx.moveTo(0, rim - radius * 0.6)
+      ctx.lineTo(0, -height * 0.5)
+      ctx.arc(-width * 0.07, -height * 0.5, width * 0.07, 0, Math.PI)
+      ctx.stroke()
+      // 傘面：上面圓頂，下緣一段一段的波浪。
+      ctx.fillStyle = color
+      ctx.strokeStyle = 'rgba(60, 45, 30, 0.55)'
+      ctx.lineWidth = Math.max(0.8, width * 0.04)
+      ctx.beginPath()
+      ctx.ellipse(0, rim, radius, radius * 0.62, 0, Math.PI, 0)
+      const ribs = 4
+      for (let rib = ribs; rib > 0; rib -= 1) {
+        const x = -radius + (radius * 2 * rib) / ribs
+        ctx.quadraticCurveTo(x - radius / ribs, rim - radius * 0.14, x - (radius * 2) / ribs, rim)
+      }
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+      // 傘骨和頂端。
+      ctx.beginPath()
+      for (let rib = 1; rib < ribs; rib += 1) {
+        const x = -radius + (radius * 2 * rib) / ribs
+        ctx.moveTo(0, rim - radius * 0.62)
+        ctx.lineTo(x, rim)
+      }
+      ctx.stroke()
+      ctx.fillStyle = '#5b4a33'
+      ctx.beginPath()
+      ctx.arc(0, rim - radius * 0.66, Math.max(0.8, width * 0.05), 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }} />
     {(policeCarImage || fireEngineImage) && <KonvaImage ref={carRef} image={(policeCarImage ?? fireEngineImage)!} visible={false} listening={false} name="resident-vehicle" />}
     <Shape ref={beaconRef} visible={false} listening={false} name="resident-vehicle-beacon" sceneFunc={(context, shape) => {
       const size = shape.getAttr('size')
       if (size) drawVehicleBeacons(context._context, shape.getAttr('vehicleKind'), shape.getAttr('side'), 0, shape.getAttr('lift'), size, shape.getAttr('seconds'))
     }} />
     {bedImage && <KonvaImage ref={coverRef} image={bedImage} visible={false} listening={false} name="resident-bed-cover" />}
+    {backChairImage && <KonvaImage ref={chairFrontRef} image={backChairImage} visible={false} listening={false} name="resident-chair-front" />}
     <Text ref={sleepRef} visible={false} text="z Z" fill="#6f7fa8" fontStyle="bold" fontFamily="Microsoft JhengHei" listening={false} name="resident-zzz" />
     {selected && <Group y={tagTop} listening={false} name="resident-name-tag">
       <Rect x={-tagWidth / 2} width={tagWidth} height={tagHeight} cornerRadius={tagHeight / 2} fill="#fffaf0" stroke={color} strokeWidth={1.5 / scale}

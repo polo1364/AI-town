@@ -18,6 +18,8 @@ export interface GameSetup {
   theme: ThemeChoice | null
   /** 每個人改的名字和職業（沒改就沒有）。 */
   cast: Cast
+  /** 小說劇場選了哪一份劇本包（public/story-packs）；null 是不演。 */
+  story: { packId: string; incidents?: boolean } | null
 }
 
 /** 隨機取名用的暱稱，分男生和女生（不含原本居民的名字，免得兩個人撞名）。 */
@@ -114,6 +116,7 @@ export const defaultSetup = (): GameSetup => ({
   ais: alternateAis(),
   theme: null,
   cast: {},
+  story: null,
 })
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
@@ -136,6 +139,8 @@ export function loadSetup(storage: Storage | null = defaultStorage()): GameSetup
     }
     setup.cast = cleanCast(saved.cast)
     if (isThemeChoice(saved.theme)) setup.theme = saved.theme.id === CUSTOM_THEME_ID ? { id: CUSTOM_THEME_ID, text: cleanThemeText(saved.theme.text ?? '') } : { id: saved.theme.id }
+    const packId = saved.story?.packId
+    if (typeof packId === 'string' && /^[a-z0-9][a-z0-9-]{0,47}$/.test(packId)) setup.story = { packId, ...(saved.story?.incidents === true ? { incidents: true } : {}) }
     if (saved.gameDays === null || (GAME_LENGTHS as readonly number[]).includes(saved.gameDays as number)) setup.gameDays = saved.gameDays ?? null
   } catch { /* 讀不到就用預設 */ }
   return setup

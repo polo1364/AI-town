@@ -10,6 +10,7 @@
  */
 import type { Traits } from './personalities'
 import type { WeatherKind } from './weather'
+import { fitsWeather } from './weatherSense'
 
 /** 最近親身經歷的一件事。seq 是日誌的流水號，想過的事不會再想第二次。 */
 export type Experience = { seq: number } & (
@@ -269,7 +270,8 @@ export function thoughtCandidates(context: ThoughtContext): Thought[] {
   if (context.themeThoughts?.length) add('theme', 3, context.themeThoughts)
   byNature(traits, add)
   context.own.forEach((text, index) => thoughts.push({ text, weight: 2, key: `own#${index}` }))
-  return thoughts
+  // 想的事要和天氣、時間對得上（陰天不會想「曬太陽真舒服」）。
+  return thoughts.filter(({ text }) => fitsWeather(text, context.weather, context.minuteOfDay))
 }
 
 /**

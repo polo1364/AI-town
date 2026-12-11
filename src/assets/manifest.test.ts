@@ -115,7 +115,7 @@ describe('town interior furniture display scale', () => {
       'town-round-rug': { category: 'decor', width: 85, height: 85 },
       'town-pendant': { category: 'decor', width: 24, height: 38 },
       'town-wall-art': { category: 'decor', width: 36, height: 38 },
-      'town-room-plant': { category: 'decor', width: 56, height: 70 },
+      'town-room-plant': { category: 'decor', width: 34, height: 42 },
     }
 
     for (const [id, dimensions] of Object.entries(expected)) {

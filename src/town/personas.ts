@@ -1,9 +1,12 @@
 /** 給 AI 看的居民個性、工作與各地點的用途。 */
+import type { MapProject } from '../domain/mapProject'
 import { apartmentFloors, apartmentUnits, isHomeScene, isTowerScene } from '../domain/townProject'
 import { ORIGINAL_PERSONALITY_ID, personalityFor } from '../simulation/personalities'
 import { newOccupationOf } from '../simulation/occupations'
 import { allResidentDefinitions, castDefinitions, definitionOf, newcomerDefinitions, originalOf, renameText, serviceDefinitions, type ResidentRole } from '../simulation/residents'
 import type { AiProvider } from '../../server/aiPricing.ts'
+import type { StoryPack } from '../story/storyPack'
+import { storyPersonas, storyPlaces } from '../story/storyMode'
 
 export const personas: Record<string, string> = {
   lin: '小麥咖啡館的店長，開朗細心，熱愛研究咖啡豆與拉花',
@@ -29,8 +32,20 @@ export const AI_TAGS: Record<AiProvider, string> = { claude: '[C]', deepseek: '[
 /** 新遊戲挑好的性格：之後送給 AI 的個性描述會跟著換。 */
 export function setPersonaChoices(personalities: Record<string, string> | undefined) { chosen = { ...personalities } }
 
-/** 給 AI 的個性描述：身分（第一句）＋這場遊戲挑的性格；原本的個性就照原本的描述。最多 80 字。 */
+let storyPersonaMap: Record<string, string> = {}
+let storyPlaceMap: Record<string, { name: string; use: string }> = {}
+/** 小說劇場：書中角色的人設與地點的劇中名稱（開新遊戲、讀檔時設定；沒有劇本就清掉）。 */
+export function setStory(pack: StoryPack | undefined) {
+  storyPersonaMap = pack ? storyPersonas(pack) : {}
+  storyPlaceMap = pack ? storyPlaces(pack) : {}
+}
+/** 地點在劇中的名字與用途；不是劇場或劇本沒用到這個地點就是 undefined。 */
+export const storyPlaceOf = (sceneId: string): { name: string; use: string } | undefined => storyPlaceMap[sceneId]
+
+/** 給 AI 的個性描述：身分（第一句）＋這場遊戲挑的性格；原本的個性就照原本的描述。最多 80 字。劇場裡演書中角色的人用劇本的人設。 */
 export function personaOf(residentId: string): string {
+  const story = storyPersonaMap[residentId]
+  if (story) return story.slice(0, 80)
   const base = identityOf(residentId)
   const choice = chosen[residentId]
   if (!choice || choice === ORIGINAL_PERSONALITY_ID) return base.slice(0, 80)
@@ -96,6 +111,9 @@ export const placeUses: Record<string, string> = {
   ...Object.fromEntries(apartmentFloors.filter(({ level }) => level > 1).map(({ sceneId, level, towerName }) => [sceneId, `${towerName} ${level} 樓的走廊，搭電梯上下樓`])),
   ...Object.fromEntries(apartmentUnits.map(({ sceneId, name }) => [sceneId, `${name}，一個人住的家（別人要先按門鈴）`])),
 }
+
+/** AI 排行程時看得到的地點：專案裡 id 合格的前 10 個場景（伺服器的 schema 最多收 10 個）。 */
+export const aiPlaceScenes = (project: MapProject) => project.scenes.filter(({ id }) => /^[a-z][a-z-]{0,31}$/.test(id)).slice(0, 10)
 
 export const placeNames: Record<string, string> = {
   'cafe-interior': '小麥咖啡館', 'market-interior': '山谷雜貨鋪', 'library-interior': '森林書屋',

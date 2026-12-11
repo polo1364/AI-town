@@ -1,6 +1,7 @@
 import { z } from 'zod/v4'
 import { createAiRouter, type AiRouterOptions } from './aiRouter.ts'
 import type { CallFailure } from './claude.ts'
+import { STYLE_LIMIT, withStyle } from './storyStyle.ts'
 import { readBody, sameOriginRequest, sendJson, TALK_MODEL, type HttpRequest, type HttpResponse } from './townTalk.ts'
 
 /**
@@ -30,6 +31,8 @@ export const planRequestSchema = z.object({
   weather: z.string().max(40).optional(),
   alert: z.string().max(40).optional(),
   theme: z.string().max(120).optional(),
+  /** 小說劇場的故事基調（可省略）：有的話語氣照書走。 */
+  style: z.string().max(STYLE_LIMIT).optional(),
   /** 這位居民由哪一家 AI 負責（可省略，省略就是 Claude）。 */
   ai: z.enum(['claude', 'deepseek']).optional(),
 })
@@ -53,6 +56,8 @@ export const decideRequestSchema = z.object({
   weather: z.string().max(40).optional(),
   alert: z.string().max(40).optional(),
   theme: z.string().max(120).optional(),
+  /** 小說劇場的故事基調（可省略）：有的話語氣照書走。 */
+  style: z.string().max(STYLE_LIMIT).optional(),
   /** 這位居民由哪一家 AI 負責（可省略，省略就是 Claude）。 */
   ai: z.enum(['claude', 'deepseek']).optional(),
 })
@@ -77,6 +82,8 @@ export const thinkRequestSchema = z.object({
   weather: z.string().max(40).optional(),
   alert: z.string().max(40).optional(),
   theme: z.string().max(120).optional(),
+  /** 小說劇場的故事基調（可省略）：有的話語氣照書走。 */
+  style: z.string().max(STYLE_LIMIT).optional(),
   ai: z.enum(['claude', 'deepseek']).optional(),
 })
 export type ThinkRequest = z.infer<typeof thinkRequestSchema>
@@ -88,6 +95,8 @@ export const reflectRequestSchema = z.object({
   previous: lines(5, 80),
   goals: lines(3, 40),
   theme: z.string().max(120).optional(),
+  /** 小說劇場的故事基調（可省略）：有的話語氣照書走。 */
+  style: z.string().max(STYLE_LIMIT).optional(),
   ai: z.enum(['claude', 'deepseek']).optional(),
 })
 export type ReflectRequest = z.infer<typeof reflectRequestSchema>
@@ -100,6 +109,8 @@ export const episodeRequestSchema = z.object({
   teaser: lines(2, 60),
   final: z.boolean(),
   theme: z.string().max(120).optional(),
+  /** 小說劇場的故事基調（可省略）：有的話語氣照書走。 */
+  style: z.string().max(STYLE_LIMIT).optional(),
   ai: z.enum(['claude', 'deepseek']).optional(),
 })
 export type EpisodeRequest = z.infer<typeof episodeRequestSchema>
@@ -125,6 +136,7 @@ export const PLAN_SYSTEM = [
   '- 排 3 到 5 站，每站 20 到 120 分鐘，總長大約 300 到 600 分鐘；做完會從第一站再走一遍。',
   '- action 是 2 到 8 個字的動作，例如「沖泡咖啡」「去找鄰居聊天」「在噴泉邊寫生」。',
   '- 想見某位鄰居時，在 meet 填他的 id，並去他那時候可能在的地方；不需要就填 none。',
+  '- 記得吃飯：中午或傍晚排一站吃飯，例如回自己家「煮晚餐」（煮好會坐下來吃），或去咖啡館、麵包坊吃點東西。',
   '- thought 用一句話（30 字以內）說今天心裡在想什麼；reason 簡短說明這一站的理由。',
   RULES,
 ].join('\n')
@@ -194,10 +206,15 @@ export const REFLECT_SYSTEM = [
 /** 這場遊戲的主題：一直在大家心上，但不是每件事都要扯上它。 */
 export const themeLine = (theme: string) => `小鎮這陣子的大事：${theme}（依自己的個性和身分對這件事有自己的態度和行動；常會想到、聊到它，但不必每件事都扯上它）`
 
+/** 看天氣給的提醒：下雨才帶傘；起霧看不清楚遠處；其他時候不必帶傘。 */
+export const weatherHint = (weather: string) => /雨/.test(weather) ? '（下雨：戶外的行程要帶傘，或改到室內）'
+  : /霧/.test(weather) ? '（起霧：看不清楚遠處，不適合看風景、划船；沒有下雨，不必帶傘）'
+    : '（沒有下雨，不必帶傘）'
+
 /** 天氣與小鎮正在發生的事：下雨時少排戶外行程，出事時可以去關心或避開。 */
 const situationLines = ({ weather, alert, theme }: { weather?: string; alert?: string; theme?: string }) => [
   ...(theme ? [themeLine(theme)] : []),
-  ...(weather ? [`天氣：${weather}（下雨時戶外的行程要考慮帶傘或改到室內）`] : []),
+  ...(weather ? [`天氣：${weather}${weatherHint(weather)}`] : []),
   ...(alert ? [`小鎮此刻發生的事：${alert}`] : []),
 ]
 
@@ -352,28 +369,28 @@ export function createMindService(options: MindServiceOptions) {
   const router = createAiRouter({ requestsPerMinute: 40, maxInFlight: 3, ...options })
   async function plan(request: PlanRequest): Promise<MindResult<PlanReply>> {
     const result = await router.call(request.ai, {
-      model: MIND_MODEL, effort: 'low', schema: planSchemaFor(request), system: PLAN_SYSTEM, prompt: buildPlanPrompt(request),
+      model: MIND_MODEL, effort: 'low', schema: planSchemaFor(request), system: withStyle(PLAN_SYSTEM, request.style), prompt: buildPlanPrompt(request),
       accept: (value) => normalizePlan(value).stops.length >= 2 ? value : null,
     })
     return result.ok ? { ok: true, value: normalizePlan(result.value) } : result
   }
   async function reflect(request: ReflectRequest): Promise<MindResult<ReflectReply>> {
     const result = await router.call(request.ai, {
-      model: MIND_MODEL, effort: 'low', schema: reflectSchema, system: REFLECT_SYSTEM, prompt: buildReflectPrompt(request),
+      model: MIND_MODEL, effort: 'low', schema: reflectSchema, system: withStyle(REFLECT_SYSTEM, request.style), prompt: buildReflectPrompt(request),
       accept: (value) => normalizeReflection(value).reflections.length >= 1 ? value : null,
     })
     return result.ok ? { ok: true, value: normalizeReflection(result.value) } : result
   }
   async function decide(request: DecideRequest): Promise<MindResult<DecideReply>> {
     const result = await router.call(request.ai, {
-      model: MIND_MODEL, effort: 'low', schema: decideSchemaFor(request), system: DECIDE_SYSTEM, prompt: buildDecidePrompt(request),
+      model: MIND_MODEL, effort: 'low', schema: decideSchemaFor(request), system: withStyle(DECIDE_SYSTEM, request.style), prompt: buildDecidePrompt(request),
       accept: (value) => value,
     })
     return result.ok ? { ok: true, value: normalizeDecision(result.value) } : result
   }
   async function think(request: ThinkRequest): Promise<MindResult<ThinkReply>> {
     const result = await router.call(request.ai, {
-      model: MIND_MODEL, effort: 'low', schema: thinkSchemaFor(request), system: THINK_SYSTEM, prompt: buildThinkPrompt(request),
+      model: MIND_MODEL, effort: 'low', schema: thinkSchemaFor(request), system: withStyle(THINK_SYSTEM, request.style), prompt: buildThinkPrompt(request),
       // 太短或跟最近想過的一樣，就當作沒寫好。
       accept: (value) => {
         const { thought } = normalizeThought(value)
@@ -384,7 +401,7 @@ export function createMindService(options: MindServiceOptions) {
   }
   async function episode(request: EpisodeRequest): Promise<MindResult<EpisodeReply>> {
     const result = await router.call(request.ai, {
-      model: MIND_MODEL, effort: 'low', schema: episodeSchema, system: EPISODE_SYSTEM, prompt: buildEpisodePrompt(request),
+      model: MIND_MODEL, effort: 'low', schema: episodeSchema, system: withStyle(EPISODE_SYSTEM, request.style), prompt: buildEpisodePrompt(request),
       accept: (value) => {
         const reply = normalizeEpisode(value)
         return reply.recap.length >= 1 && [...reply.nextTitle].length >= 2 && reply.teaser.length > 0 ? value : null

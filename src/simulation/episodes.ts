@@ -7,6 +7,7 @@
 import type { JournalEntry } from './interactions'
 import { themedWeather, STORM_DAY, type TownTheme } from './themes'
 import { weatherAt, weatherInfo } from './weather'
+import { chapterFor, type TownStory } from '../story/storyMode'
 
 /** 一集在晚上 10 點收尾（跟結局揭曉同一個時間）。 */
 export const EPISODE_END_MINUTE = 1320
@@ -48,6 +49,8 @@ export interface EpisodeSource {
   weatherSeed?: number
   episodes?: EpisodeRecord[]
   episodeNotes?: EpisodeNotes
+  /** 小說劇場：一集就是一章，集名用章名。 */
+  story?: TownStory
 }
 
 /** 每一種事有多「有戲」。0 是不值得放進影集的日常。 */
@@ -103,7 +106,10 @@ export function openingTitle(theme: TownTheme | undefined) {
 }
 
 /** 這一天（0 起算）這一集叫什麼：第 1 集看主題，之後用前一集預告時取好的名字。 */
-export function episodeTitle(state: Pick<EpisodeSource, 'theme' | 'episodes'>, day: number): string {
+export function episodeTitle(state: Pick<EpisodeSource, 'theme' | 'episodes' | 'story'>, day: number): string {
+  // 小說劇場：集名就是那一章的章名（不用 AI 取的名字）。
+  const chapter = chapterFor(state.story, day)
+  if (chapter) return chapter.title
   if (day <= 0) return openingTitle(state.theme)
   const previous = state.episodes?.find((record) => record.day === day - 1)
   return previous?.copy?.nextTitle || previous?.nextTitle || '平凡的一天'
@@ -141,9 +147,12 @@ export function teaserFor(state: EpisodeSource, day: number, highlights: readonl
     hooks.push({ score: 10, line: `明天${weatherInfo[kind].label}，小鎮又會發生什麼事呢？`, title: `${weatherInfo[kind].label}的一天` })
   }
   hooks.push({ score: 5, line: '明天，小鎮又會發生什麼事呢？', title: '平凡的一天' })
+  // 小說劇場：下一集就是下一章，預告先講章名。
+  const next = chapterFor(state.story, tomorrow)
+  if (next) hooks.push({ score: 100, line: `下一章「${next.title}」……`, title: next.title })
   hooks.sort((left, right) => right.score - left.score)
   const lines = [...new Set(hooks.map(({ line }) => line))].slice(0, 2)
-  if (isFinalEpisode(state, tomorrow)) lines.unshift('最終集，小鎮的結局即將揭曉。')
+  if (isFinalEpisode(state, tomorrow)) lines.unshift(state.story ? '最終章，故事就要落幕。' : '最終集，小鎮的結局即將揭曉。')
   return { lines: lines.slice(0, 2), title: hooks[0].title }
 }
 

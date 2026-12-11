@@ -3,7 +3,7 @@ import { getAsset } from '../assets/manifest'
 import { objectVisualBounds } from '../canvas/objectVisualBounds'
 import { createTownProject } from '../domain/townProject'
 import type { MapObject } from '../domain/mapProject'
-import { actionPoseFor, poseAtlasOf, POSE_PIVOT, poseSpotKey, poseSpotsOf, rodTipAt, rodTipOf, type PoseSpot } from './actionPoses'
+import { actionPoseFor, poseAtlasOf, POSE_PIVOT, poseSpotKey, poseSpotsOf, rodTipAt, rodTipOf, tablewareFor, type PoseSpot } from './actionPoses'
 
 const bounds = (object: MapObject) => {
   const visual = objectVisualBounds(getAsset(object.assetId), object.rotation)
@@ -11,6 +11,49 @@ const bounds = (object: MapObject) => {
 }
 const spot = (assetId: string, action: string, facing: PoseSpot['facing'] = 'up'): PoseSpot =>
   ({ objectId: assetId, assetId, action, facing, bounds: { x: 100, y: 200, width: 60, height: 40 } })
+
+describe('桌上的碗盤', () => {
+  const project = createTownProject('tableware')
+  const seatsOf = (sceneId: string) => {
+    const scene = project.scenes.find(({ id }) => id === sceneId)!
+    const spots = poseSpotsOf(scene.objects, bounds)
+    return scene.objects.filter(({ assetId, interaction }) => assetId === 'town-home-chair-back' && interaction && /用餐|喝咖啡|麵包/.test(interaction.action))
+      .map((chair) => spots.get(poseSpotKey(chair.interaction!.standAt))!)
+  }
+
+  it('每張餐桌、咖啡桌、麵包坊小圓桌前的椅子都找得到自己的桌子，碗盤擺在桌面上、這個人面前', () => {
+    const sceneIds = ['cafe-interior', 'bakery-interior', 'fire-station', 'home-hill', 'home-river', 'home-pine', 'apartment-2f-a', 'apartment-b-2f-b']
+    for (const sceneId of sceneIds) {
+      const seats = seatsOf(sceneId)
+      expect(seats.length, sceneId).toBeGreaterThan(0)
+      for (const seat of seats) {
+        expect(seat.table, `${sceneId} ${seat.objectId}`).toBeDefined()
+        const eating = seat.action === '用餐' ? '吃晚餐' : seat.action
+        const pose = actionPoseFor({ currentAction: eating, activity: 'visiting' }, seat)!
+        const ware = tablewareFor(pose, eating)!
+        expect(ware, `${sceneId} ${seat.objectId}`).not.toBeNull()
+        const table = seat.table!.bounds
+        // 整組碗盤在桌子範圍內，底落在桌面上（桌子圖的上半段），而且正對著這個人：頭擋住中間那段空隙，兩邊的碗盤露在肩膀外。
+        expect(ware.x - ware.width / 2).toBeGreaterThanOrEqual(table.x)
+        expect(ware.x + ware.width / 2).toBeLessThanOrEqual(table.x + table.width)
+        expect(ware.y).toBeGreaterThan(table.y)
+        expect(ware.y).toBeLessThan(table.y + table.height / 2)
+        expect(Math.abs(ware.x - (seat.bounds.x + seat.bounds.width / 2)), `${sceneId} ${seat.objectId} 碗盤沒有正對著人`).toBeLessThanOrEqual(1)
+      }
+    }
+  })
+
+  it('坐在餐桌前不是在吃東西（例如坐著休息）就不擺碗盤；書桌前看書也不擺', () => {
+    const [seat] = seatsOf('home-river')
+    const pose = actionPoseFor({ currentAction: '休息', activity: 'resting' }, seat)!
+    expect(tablewareFor(pose, '休息')).toBeNull()
+    const scene = project.scenes.find(({ id }) => id === 'library-interior')!
+    const spots = poseSpotsOf(scene.objects, bounds)
+    const desk = scene.objects.find(({ assetId, interaction }) => assetId === 'town-home-chair-back' && interaction?.action === '閱讀')!
+    const reading = spots.get(poseSpotKey(desk.interaction!.standAt))!
+    expect(tablewareFor(actionPoseFor({ currentAction: '閱讀', activity: 'visiting' }, reading)!, '閱讀')).toBeNull()
+  })
+})
 
 describe('action poses', () => {
   it('sits on benches, sofas and picnic blankets, sleeps in bed and fishes from crates, rocks and the pier', () => {

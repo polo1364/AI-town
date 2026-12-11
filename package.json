@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "story-pack": "node tools/story-pack/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

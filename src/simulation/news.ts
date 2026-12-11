@@ -20,6 +20,8 @@ export interface NewsItem {
   aboutId?: string
   /** 壞心眼的人編出來的謠言（說的是 aboutId 那個人的壞話）。 */
   rumor?: boolean
+  /** 祕密：知道的人放在心裡，聊天時不會傳出去（小說劇場裡劇本告訴某個角色的事）。 */
+  secret?: boolean
 }
 
 export interface NewsState {
@@ -70,7 +72,7 @@ export function newsKnownBy(state: Pick<NewsState, 'news'>, residentId: string, 
 }
 
 /** 新增一則消息（會直接修改傳入的狀態，呼叫端負責先複製）。 */
-export function createNews(state: NewsState, input: { text: string; sceneId?: string | null; at?: number | null; origin: string; tellIds: readonly string[]; aboutId?: string; rumor?: boolean }): NewsItem | null {
+export function createNews(state: NewsState, input: { text: string; sceneId?: string | null; at?: number | null; origin: string; tellIds: readonly string[]; aboutId?: string; rumor?: boolean; secret?: boolean }): NewsItem | null {
   const text = cleanNewsText(input.text)
   if (!text || (!input.tellIds.length && input.origin !== BOARD_ORIGIN)) return null
   state.newsSeq += 1
@@ -80,14 +82,15 @@ export function createNews(state: NewsState, input: { text: string; sceneId?: st
     origin: input.origin, createdAt: state.timeMinutes, heard,
     ...(input.aboutId ? { aboutId: input.aboutId } : {}),
     ...(input.rumor ? { rumor: true } : {}),
+    ...(input.secret ? { secret: true } : {}),
   }
   state.news = [...state.news.filter((other) => isFresh(other, state.timeMinutes)), item].slice(-NEWS_LIMIT)
   return item
 }
 
-/** 說話的人把對方還不知道的最新消息告訴對方；沒有可說的就回傳 null。 */
+/** 說話的人把對方還不知道的最新消息告訴對方（祕密不說）；沒有可說的就回傳 null。 */
 export function shareNews(state: NewsState, tellerId: string, listenerId: string): NewsItem | null {
-  const item = newsKnownBy(state, tellerId, state.timeMinutes).find((candidate) => !candidate.heard[listenerId])
+  const item = newsKnownBy(state, tellerId, state.timeMinutes).find((candidate) => !candidate.secret && !candidate.heard[listenerId])
   if (!item) return null
   const updated: NewsItem = { ...item, heard: { ...item.heard, [listenerId]: { from: tellerId, at: state.timeMinutes } } }
   state.news = state.news.map((other) => other.id === item.id ? updated : other)

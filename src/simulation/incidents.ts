@@ -92,6 +92,8 @@ export function serviceIncidents(state: TownSimulationState, project: MapProject
   // 複製還沒結束的事件再修改，不動到上一個狀態（模擬是純函式）。
   state.incidents = (state.incidents ?? []).map((incident) => incident.status === 'resolved' ? incident : { ...incident })
   for (const incident of state.incidents) if (incident.status !== 'resolved') followUp(state, incident, outdoorId)
+  // 關掉隨機事件（小說劇場預設）：警消還在，只是不會再出事。
+  if (state.randomIncidents === false) return
   const now = state.timeMinutes
   if (now < (state.nextIncidentCheck ?? 0)) return
   state.nextIncidentCheck = Math.floor(now / INCIDENT_CHECK_MINUTES + 1) * INCIDENT_CHECK_MINUTES
