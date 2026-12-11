@@ -434,8 +434,9 @@
 .new-game-theme-options button:hover { border-color: #c49a63; background: #fff4d8; }
 .new-game-theme-options button[aria-checked='true'] { border-color: #b8864a; background: #f6e2b8; color: #7a4a1e; font-weight: 600; box-shadow: inset 0 0 0 1px #b8864a; }
 .new-game-theme-top .new-game-theme-random { margin-left: auto; border-style: dashed; }
-.new-game-theme-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 2px solid #e2d5ad; scrollbar-width: thin; }
-.new-game-theme-tabs button { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; margin-bottom: -2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #8c8363; }
+/* 分類一多就換行，不用捲軸（橫向捲動的容器在 Chrome 會多出一條直向捲軸）。 */
+.new-game-theme-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 2px solid #e2d5ad; }
+.new-game-theme-tabs button { position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px; margin-bottom: -2px; padding-inline: 7px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #8c8363; }
 .new-game-theme-tabs button small { padding: 0 6px; border-radius: 9px; background: #efe5c7; color: #8c7a50; font-size: 11px; line-height: 17px; }
 .new-game-theme-tabs button i { width: 7px; height: 7px; border-radius: 50%; background: #d27a3a; }
 .new-game-theme-tabs button[aria-selected='true'] { border-bottom-color: #b8864a; background: transparent; color: #6f4a20; font-weight: 600; }
