@@ -13,7 +13,7 @@ import { UMBRELLA, type ResidentState } from '../simulation/townSimulation'
 import { rideSpeedOf, type RideKind } from '../simulation/vehicles'
 import { drawVehicleBeacons, RIDE_SPRITES, rideSize } from './vehicleSprites'
 import { LAKE } from '../domain/townProject'
-import { advanceResidentPose, crowdOffset, isRowingAction, rowingSpot, HALF_GRID_STEPS_PER_MINUTE, IDLE_WALK_FRAME, idleFrameCrop, sampleResidentMotion, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
+import { advanceResidentPose, crowdOffset, passingOffset, isRowingAction, rowingSpot, HALF_GRID_STEPS_PER_MINUTE, IDLE_WALK_FRAME, idleFrameCrop, sampleResidentMotion, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 
 const walkAtlases = import.meta.glob('../assets/town-walk/npc-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const idleAtlases = import.meta.glob('../assets/town-walk/idle-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
@@ -83,7 +83,8 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
   const bubbleTailRef = useRef<Konva.Line | null>(null)
   const bubbleTextRef = useRef<Konva.Text | null>(null)
   const poseRef = useRef<ResidentPose | null>(poseCache.get(resident.id) ?? null)
-  const crowdRef = useRef(0)
+  // 和別人靠太近時，畫面上往旁邊挪多少（像素）。
+  const shiftRef = useRef({ x: 0, y: 0 })
   const slidRef = useRef(false)
   // 划船的時鐘：小鎮暫停時船也停下來，加速時划得比較快。
   const rowClock = useRef({ ms: 0, at: 0 })
@@ -179,7 +180,23 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       }
       // 騎腳踏車、開車：在街上騎，下車就恢復走路。
       const ride: RideKind | null = !indoor && currentResident.travel?.stage === 'riding' ? currentResident.travel.kind : null
+      const seen = (id: string) => motionSnapshot.current.residents.has(id)
+      // 走在路上、騎在路上：同方向的人排開、對向的各靠右邊，不會疊成一個人。
+      const passing = pose.walking ? passingOffset(currentResident.id, pose, poseCache, seen, (ride ? rideSize(ride).width : width) * 0.8) : null
+      /**
+       * 慢慢滑到挪好的位置，不會突然跳。暫停時畫面整個停住，等繼續後再滑；剛畫出來時直接站到位。
+       * 暫停中才走進這個場景的話，其他人的位置要晚一兩幀才量得到：還沒在時間流動時畫過，就一直直接站到位，不會疊成一個人。
+       */
+      const slide = (target: { x: number; y: number }) => {
+        const before = shiftRef.current
+        const ease = (from: number, to: number) => Math.abs(to - from) < 0.3 ? to : from + (to - from) * 0.18
+        if (currentClock.running) slidRef.current = true
+        if (!previous || (!currentClock.running && !slidRef.current)) shiftRef.current = target
+        else if (currentClock.running) shiftRef.current = { x: ease(before.x, target.x), y: ease(before.y, target.y) }
+        return shiftRef.current.x !== before.x || shiftRef.current.y !== before.y
+      }
       if (ride || group.getAttr('ride')) {
+        if (ride) slide(passing ?? { x: 0, y: 0 })
         if (paintRide(ride, pose, currentResident, now, currentClock.running)) return true
       }
       // 坐著、睡覺、釣魚：停在長椅、沙發、床、釣魚點時換成那個動作。
@@ -197,20 +214,14 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       }
       const stoppedPosing = Boolean(group.getAttr('posing'))
       if (stoppedPosing) clearAction()
-      // 和別人站在同一格時往旁邊挪一點（慢慢滑過去，不會突然跳）。
-      const crowdTarget = crowdOffset(currentResident.id, pose, poseCache, (id) => motionSnapshot.current.residents.has(id), width * 0.8)
-      const crowdBefore = crowdRef.current
-      // 暫停時畫面整個停住，連挪位置也等繼續後再滑；剛畫出來時直接站到挪好的位置。
-      // 暫停中才走進這個場景的話，其他人的位置要晚一兩幀才量得到：還沒在時間流動時畫過，就一直直接站到位，不會疊成一個人。
-      if (currentClock.running) slidRef.current = true
-      if (!previous || (!currentClock.running && !slidRef.current)) crowdRef.current = crowdTarget
-      else if (currentClock.running) crowdRef.current = Math.abs(crowdTarget - crowdBefore) < 0.3 ? crowdTarget : crowdBefore + (crowdTarget - crowdBefore) * 0.18
-      if (previous && crowdRef.current === crowdBefore && !stoppedRowing && !stoppedPosing && previous.position.x === pose.position.x && previous.position.y === pose.position.y
+      // 和別人站在同一格時往旁邊挪一點；走路中的照上面算好的錯開。
+      const shifted = slide(passing ?? { x: crowdOffset(currentResident.id, pose, poseCache, seen, width * 0.8), y: 0 })
+      if (previous && !shifted && !stoppedRowing && !stoppedPosing && previous.position.x === pose.position.x && previous.position.y === pose.position.y
         && previous.frame === pose.frame && previous.facing === pose.facing && previous.walking === pose.walking
         && group.getAttr('motionPaused') === !currentClock.running
         && group.getAttr('motionAtlasReady') === Boolean(image && atlasSource)
         && group.getAttr('motionIdleReady') === Boolean(idleImage && idleSource)) return bubbleChanged
-      group.position({ x: pose.position.x * 12 + 6 + crowdRef.current, y: pose.position.y * 12 + 12 })
+      group.position({ x: pose.position.x * 12 + 6 + shiftRef.current.x, y: pose.position.y * 12 + 12 + shiftRef.current.y })
       group.setAttrs({
         residentId: currentResident.id, motionSceneId: pose.sceneId,
         motionFacing: pose.facing, motionFrame: pose.frame,
@@ -255,7 +266,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       // 往上、往下騎的時候車頭還是朝著剛才左右的方向。
       const side: 'left' | 'right' = pose.facing === 'left' || pose.facing === 'right' ? pose.facing : group.getAttr('rideSide') ?? 'right'
       group.setAttr('rideSide', side)
-      group.position({ x: pose.position.x * 12 + 6, y: pose.position.y * 12 + 12 })
+      group.position({ x: pose.position.x * 12 + 6 + shiftRef.current.x, y: pose.position.y * 12 + 12 + shiftRef.current.y })
       const moving = running && pose.walking
       if (ride === 'bike') {
         car?.visible(false)

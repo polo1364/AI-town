@@ -3,7 +3,7 @@ import type { WalkGrid } from '../preview/navigation'
 import type { ResidentState } from '../simulation/townSimulation'
 import { createTownSimulation, tickTownSimulation } from '../simulation/townSimulation'
 import { createTownProject } from '../domain/townProject'
-import { advanceResidentPose, crowdOffset, idleFrameCrop, IDLE_WALK_FRAME, sampleResidentMotion, sampleResidentRoute, steadyFacing, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
+import { advanceResidentPose, crowdOffset, passingOffset, idleFrameCrop, IDLE_WALK_FRAME, sampleResidentMotion, sampleResidentRoute, steadyFacing, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 
 const resident = (overrides: Partial<ResidentState> = {}): ResidentState => ({
   id: 'lin', name: '小霖', role: 'coffee', spriteId: 'npc-lin', homeSceneId: 'home-river',
@@ -228,5 +228,51 @@ describe('crowded residents', () => {
     expect(crowdOffset('chen', poses.get('chen')!, poses, () => true, 20)).toBe(0)
     expect(crowdOffset('far', poses.get('far')!, poses, () => true, 20)).toBe(0)
     expect(crowdOffset('an', poses.get('an')!, poses, (id) => id === 'an', 20)).toBe(0)
+  })
+
+  const walker = (x: number, y: number, facing: ResidentPose['facing'], sceneId = 'town') => ({ ...pose(x, y, true), facing, sceneId }) as ResidentPose
+  const offsetsOf = (poses: Map<string, ResidentPose>, visible: (id: string) => boolean = () => true) =>
+    Object.fromEntries([...poses.keys()].map((id) => [id, passingOffset(id, poses.get(id)!, poses, visible, 20)]))
+
+  it('走同一條路、同方向的人不會疊成一個人：橫著走排成一前一後，直著走並肩', () => {
+    // 兩個人疊在同一格往右走：一前一後，隔開一個人的寬度。
+    const together = offsetsOf(new Map([['chen', walker(10, 10, 'right')], ['an', walker(10, 10, 'right')]]))
+    expect(together).toEqual({ an: { x: -10, y: 0 }, chen: { x: 10, y: 0 } })
+    // 原本走在前面的還是在前面（不會互相穿過去），兩人拉開到一個人的寬度。
+    const inLine = new Map([['an', walker(11, 10, 'right')], ['chen', walker(10, 10, 'right')]])
+    const lined = offsetsOf(inLine)
+    expect(lined.an.x).toBeGreaterThan(0)
+    expect(lined.chen.x).toBeLessThan(0)
+    expect((11 * 12 + lined.an.x) - (10 * 12 + lined.chen.x)).toBeCloseTo(20)
+    // 往上走、一個跟在另一個後面一格：左右並肩。
+    const upward = offsetsOf(new Map([['an', walker(10, 10, 'up')], ['chen', walker(10, 11, 'up')]]))
+    expect(upward).toEqual({ an: { x: -10, y: 0 }, chen: { x: 10, y: 0 } })
+    // 在轉角一個已經轉向、一個還沒：照樣排開，不會在轉彎的瞬間又疊回去。
+    const corner = offsetsOf(new Map([['an', walker(10, 10, 'right')], ['chen', walker(10, 10, 'down')]]))
+    expect(corner).toEqual({ an: { x: -10, y: 0 }, chen: { x: 10, y: 0 } })
+    // 三個人疊在一起：排成一列。
+    const three = offsetsOf(new Map([['a', walker(5, 5, 'left')], ['b', walker(5, 5, 'left')], ['c', walker(5, 5, 'left')]]))
+    expect([three.a.x, three.b.x, three.c.x]).toEqual([-20, 0, 20])
+  })
+
+  it('對向走來的人各靠自己的右邊，擦身而過', () => {
+    const sideways = offsetsOf(new Map([['an', walker(10, 10, 'right')], ['chen', walker(12, 10, 'left')]]))
+    expect(sideways.an).toEqual({ x: 0, y: 10 })
+    expect(sideways.chen).toEqual({ x: 0, y: -10 })
+    const vertical = offsetsOf(new Map([['an', walker(10, 10, 'down')], ['chen', walker(10, 13, 'up')]]))
+    expect(vertical.an).toEqual({ x: -10, y: 0 })
+    expect(vertical.chen).toEqual({ x: 10, y: 0 })
+  })
+
+  it('離得夠遠、不同場景、看不到的人，還有停下來的人，都不用錯開', () => {
+    const zero = { x: 0, y: 0 }
+    expect(offsetsOf(new Map([['an', walker(10, 10, 'right')], ['chen', walker(13, 10, 'right')]]))).toEqual({ an: zero, chen: zero })
+    expect(offsetsOf(new Map([['an', walker(10, 10, 'right')], ['chen', walker(10, 13, 'right')]]))).toEqual({ an: zero, chen: zero })
+    expect(offsetsOf(new Map([['an', walker(10, 10, 'right')], ['chen', walker(16, 10, 'left')]]))).toEqual({ an: zero, chen: zero })
+    expect(offsetsOf(new Map([['an', walker(10, 10, 'right')], ['chen', walker(10, 10, 'right', 'cafe')]]))).toEqual({ an: zero, chen: zero })
+    expect(offsetsOf(new Map([['an', walker(10, 10, 'right')], ['chen', walker(10, 10, 'right')]]), (id) => id === 'an').an).toEqual(zero)
+    // 走路的人經過站著的人：站著的人照 crowdOffset 排，走路的不被他擠開。
+    const mixed = new Map([['an', walker(10, 10, 'right')], ['chen', pose(10, 10)]])
+    expect(offsetsOf(mixed)).toEqual({ an: zero, chen: zero })
   })
 })

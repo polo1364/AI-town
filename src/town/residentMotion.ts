@@ -199,6 +199,45 @@ export function crowdOffset(id: string, pose: ResidentPose, others: Iterable<[st
   return (crowd.indexOf(id) - (crowd.length - 1) / 2) * spacing
 }
 
+/** 對面有人走過來，離多遠（半格）就開始往自己的右邊靠；左右差多少以內才算同一條路上的人。 */
+const PASS_AHEAD_REACH = 4
+const PASS_SIDE_REACH = 1.5
+const OPPOSITE: Readonly<Record<ResidentFacing, ResidentFacing>> = { left: 'right', right: 'left', up: 'down', down: 'up' }
+
+/**
+ * 走路、騎車的人在路上靠得很近時，畫面上怎麼錯開（像素），不會疊成一個人。
+ * 對向的：各自往自己的右手邊靠，擦身而過。
+ * 其他的（同方向，或在轉角、斜著走時面向暫時不一樣）：左右排開，橫著走就是一前一後、直著走就是並肩；原本走在前面的還是在前面。
+ * 只管正在移動的人；停下來的人用 crowdOffset。
+ */
+export function passingOffset(id: string, pose: ResidentPose, others: Iterable<[string, ResidentPose]>, visible: (id: string) => boolean, spacing: number, tile = 12) {
+  if (!pose.walking) return { x: 0, y: 0 }
+  const horizontal = pose.facing === 'left' || pose.facing === 'right'
+  const row = [{ id, x: pose.position.x }]
+  let oncoming = false
+  for (const [otherId, other] of others) {
+    if (otherId === id || !other.walking || other.sceneId !== pose.sceneId || !visible(otherId)) continue
+    const dx = Math.abs(other.position.x - pose.position.x), dy = Math.abs(other.position.y - pose.position.y)
+    if (other.facing === OPPOSITE[pose.facing]) {
+      if ((horizontal ? dx : dy) < PASS_AHEAD_REACH && (horizontal ? dy : dx) < PASS_SIDE_REACH) oncoming = true
+    } else if (dx * tile < spacing && dy < PASS_SIDE_REACH) row.push({ id: otherId, x: other.position.x })
+  }
+  let x = 0, y = 0
+  if (row.length > 1) {
+    row.sort((left, right) => left.x - right.x || (left.id < right.id ? -1 : 1))
+    const middle = row.reduce((sum, member) => sum + member.x, 0) / row.length
+    const rank = row.findIndex((member) => member.id === id) - (row.length - 1) / 2
+    x = (middle - pose.position.x) * tile + rank * spacing
+  }
+  if (oncoming) {
+    // 靠右走：往右走的人靠畫面下方、往左的靠上方；往下走的人靠畫面左邊、往上的靠右邊。
+    const lane = spacing * 0.5
+    if (horizontal) y = pose.facing === 'right' ? lane : -lane
+    else x += pose.facing === 'up' ? lane : -lane
+  }
+  return { x, y }
+}
+
 export const isRowingAction = (action: string) => action.includes('划船')
 
 /**
