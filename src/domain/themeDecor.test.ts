@@ -35,6 +35,11 @@ describe('主題擺設', () => {
     expect([...THEME_PROP_IDS].filter((prop) => !used.has(prop))).toEqual([])
   })
 
+  it('等待第一場雪：雪還沒下，草地上不會先擺出雪人', () => {
+    expect(themeDecorObjects('firstsnow').some(({ assetId }) => assetId.includes('snowman'))).toBe(false)
+    expect(themeDecorObjects('christmas').some(({ assetId }) => assetId.includes('snowman'))).toBe(true)
+  })
+
   it('收起來的只有地圖上真的有、而且沒有人會去用的裝飾', () => {
     for (const [themeId, { hide = [] }] of Object.entries(THEME_DECOR)) {
       for (const id of hide) {

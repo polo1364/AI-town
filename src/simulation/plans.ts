@@ -17,6 +17,8 @@ export interface PlanStopInput {
   note?: string
   /** 想待在哪個家具旁（例如「噴泉」「布告欄」），比對家具上的動作文字。 */
   spot?: string | null
+  /** AI 說這一站是為了這場的主題去做的。 */
+  themed?: boolean
 }
 
 export interface PlanInput {
@@ -30,6 +32,8 @@ export interface PlannedStop extends ImpulseStop {
   note?: string
   /** 居民自己排的站：到了以後顯示自己想做的事，而不是家具上的通用動作。 */
   planned: true
+  /** 為了這場的主題去做的事：到了以後算進主題的進度（跟沒開 AI 時「為主題跑腿」一樣）。 */
+  themed?: true
 }
 
 export interface ResidentPlan {
@@ -126,6 +130,7 @@ export function validateStop(raw: PlanStopInput, definition: ResidentDefinition,
     preferredActions: activity === 'working' ? [action, ...cooking, ...jobWordsAt(definition, sceneId), ...preferred] : preferred,
     ...(meetId ? { friendId: meetId } : {}),
     ...(raw.note ? { note: clean(String(raw.note), 40) } : {}),
+    ...(raw.themed === true ? { themed: true as const } : {}),
   }
 }
 

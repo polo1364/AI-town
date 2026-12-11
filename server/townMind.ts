@@ -116,7 +116,11 @@ export const episodeRequestSchema = z.object({
 export type EpisodeRequest = z.infer<typeof episodeRequestSchema>
 export interface EpisodeReply { recap: string[]; teaser: string; nextTitle: string }
 
-export interface PlannedStopReply { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string }
+export interface PlannedStopReply {
+  sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string
+  /** 這一站是為了小鎮這陣子的大事去做的（有主題時才會有）：算進主題的進度，結局看得到。 */
+  themed?: boolean
+}
 export interface PlanReply { thought: string; stops: PlannedStopReply[] }
 export interface ReflectReply { reflections: string[]; goals: string[]; mood: string; share: string }
 export interface ThinkReply { thought: string; aboutId: string | null; say: string }
@@ -218,6 +222,9 @@ const situationLines = ({ weather, alert, theme }: { weather?: string; alert?: s
   ...(alert ? [`小鎮此刻發生的事：${alert}`] : []),
 ]
 
+/** 有主題時多填一欄：這一站是不是為了那件大事。結局會看大家為主題做了多少事，照行程走的人也要算得到。 */
+export const themeStopLine = (what: string) => `${what}如果主要是為了「小鎮這陣子的大事」去做的（幫忙準備、練習、採買要用的東西、調查、出一份力），theme 填 yes；上班、吃飯、休息、平常的事，或只是順便聊到、路過看看的，填 no。`
+
 const bullet = (items: readonly string[], empty: string) => items.length ? items.map((item) => `- ${item}`).join('\n') : empty
 
 export function buildPlanPrompt(request: PlanRequest): string {
@@ -226,6 +233,7 @@ export function buildPlanPrompt(request: PlanRequest): string {
     `我是${resident.name}（${resident.persona}）。工作：${resident.work || '沒有固定工作'}。`,
     `現在是小鎮生活的第 ${request.lifeDay} 天 ${request.time}，要安排的是${request.forToday ? '今天接下來' : '明天一整天'}的行程。`,
     ...situationLines(request),
+    ...(request.theme ? [themeStopLine('行程裡的每一站')] : []),
     `可以去的地點：\n${request.places.map((place) => `- ${place.id}：${place.name}（${place.use}）`).join('\n')}`,
     `鄰居：\n${request.others.map((other) => `- ${other.id}：${other.name}（${other.persona}）`).join('\n')}`,
     `平常的作息參考：${request.usual.join('、') || '沒有'}`,
@@ -241,6 +249,7 @@ export function buildDecidePrompt(request: DecideRequest): string {
   return [
     `我是${resident.name}（${resident.persona}）。現在是小鎮生活的第 ${request.lifeDay} 天 ${request.time}。`,
     ...situationLines(request),
+    ...(request.theme ? [themeStopLine('臨時改去做的事')] : []),
     `正在做：${request.doing || '沒有特別的事'}；原本接下來要：${request.next || '照平常的作息'}。`,
     `為什麼現在要想一想：${request.trigger}`,
     `可以去的地點：\n${request.places.map((place) => `- ${place.id}：${place.name}（${place.use}）`).join('\n')}`,
@@ -284,25 +293,27 @@ const short = (text: string, limit: number) => [...text.replace(/[「」"\r\n]/g
 function planSchemaFor(request: PlanRequest) {
   const placeIds = request.places.map(({ id: placeId }) => placeId) as [string, ...string[]]
   const meetIds: [string, ...string[]] = ['none', ...request.others.map(({ id: otherId }) => otherId)]
-  return z.object({
-    thought: z.string(),
-    stops: z.array(z.object({
-      place: z.enum(placeIds),
-      activity: z.enum(['working', 'visiting', 'resting']),
-      action: z.string(),
-      minutes: z.number(),
-      meet: z.enum(meetIds),
-      reason: z.string(),
-    })),
+  const stop = z.object({
+    place: z.enum(placeIds),
+    activity: z.enum(['working', 'visiting', 'resting']),
+    action: z.string(),
+    minutes: z.number(),
+    meet: z.enum(meetIds),
+    reason: z.string(),
   })
+  // 有主題的遊戲才多問一欄（沒有主題的遊戲，回覆的格式和原本一模一樣）。
+  return z.object({ thought: z.string(), stops: z.array(request.theme ? stop.extend(themeField) : stop) })
 }
+
+const themeField = { theme: z.enum(['yes', 'no']) }
+const themedOf = (value: unknown) => (value as { theme?: string }).theme === 'yes' ? { themed: true } : {}
 
 const reflectSchema = z.object({ reflections: z.array(z.string()), goals: z.array(z.string()), mood: z.string(), share: z.string() })
 
 function decideSchemaFor(request: DecideRequest) {
   const placeIds = request.places.map(({ id: placeId }) => placeId) as [string, ...string[]]
   const meetIds: [string, ...string[]] = ['none', ...request.others.map(({ id: otherId }) => otherId)]
-  return z.object({
+  const decision = z.object({
     choice: z.enum(['continue', 'change']),
     thought: z.string(),
     place: z.enum(placeIds),
@@ -312,6 +323,7 @@ function decideSchemaFor(request: DecideRequest) {
     meet: z.enum(meetIds),
     reason: z.string(),
   })
+  return request.theme ? decision.extend(themeField) : decision
 }
 
 function thinkSchemaFor(request: ThinkRequest) {
@@ -332,7 +344,7 @@ export function normalizeDecision(value: z.infer<ReturnType<typeof decideSchemaF
     stop: change ? {
       sceneId: value.place, activity: value.activity, action,
       minutes: Math.round(Math.min(90, Math.max(15, Number.isFinite(value.minutes) ? value.minutes : 30))),
-      meetId: value.meet === 'none' ? null : value.meet, note: short(value.reason, 40),
+      meetId: value.meet === 'none' ? null : value.meet, note: short(value.reason, 40), ...themedOf(value),
     } : null,
   }
 }
@@ -343,7 +355,7 @@ export function normalizePlan(value: z.infer<ReturnType<typeof planSchemaFor>>):
     stops: value.stops.slice(0, MAX_STOPS).map((stop) => ({
       sceneId: stop.place, activity: stop.activity, action: short(stop.action, 10),
       minutes: Math.round(Math.min(150, Math.max(15, Number.isFinite(stop.minutes) ? stop.minutes : 30))),
-      meetId: stop.meet === 'none' ? null : stop.meet, note: short(stop.reason, 40),
+      meetId: stop.meet === 'none' ? null : stop.meet, note: short(stop.reason, 40), ...themedOf(stop),
     })).filter(({ action }) => action.length > 0),
   }
 }

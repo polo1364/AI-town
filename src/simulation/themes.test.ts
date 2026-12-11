@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildPlanPrompt, buildReflectPrompt, buildThinkPrompt, type PlanRequest, type ThinkRequest } from '../../server/townMind.ts'
+import { buildDecidePrompt, buildPlanPrompt, buildReflectPrompt, buildThinkPrompt, normalizeDecision, normalizePlan, type DecideRequest, type PlanRequest, type ThinkRequest } from '../../server/townMind.ts'
 import { buildTalkPrompt, talkRequestSchema, type TalkRequest } from '../../server/townTalk.ts'
 import { createTownProject } from '../domain/townProject'
 import { loadSetup, saveSetup, defaultSetup } from '../town/gameSetup'
@@ -11,7 +11,8 @@ import { NEUTRAL_TRAITS } from './personalities'
 import { CUSTOM_THEME_ID, isThemeChoice, STORM_DAY, THEME_GROUPS, THEME_PRESETS, THEME_RULES, themedWeather, themeThoughtsFor, townThemeFor } from './themes'
 import { quarrelChance } from './interactions'
 import { thoughtCandidates } from './thoughts'
-import { boardPosts, createTownSimulation, tickTownSimulation, type TownSimulationState } from './townSimulation'
+import { applyResidentPlan, boardPosts, createTownSimulation, tickTownSimulation, type TownSimulationState } from './townSimulation'
+import { validateStop } from './plans'
 
 const project = createTownProject('theme-test')
 
@@ -26,6 +27,13 @@ describe('這場的主題', () => {
       const each = townThemeFor({ id: preset.id }, allResidentDefinitions)!
       expect([...each.notice].length).toBeLessThanOrEqual(40)
       expect(Object.values(each.goals).every((goal) => goal.length > 0 && [...goal].length <= 40)).toBe(true)
+    }
+  })
+
+  it('給 AI 的主題描述不會被截斷：描述 120 字以內、小目標 24 字以內', () => {
+    for (const preset of THEME_PRESETS) {
+      expect([...preset.prompt].length, preset.id).toBeLessThanOrEqual(120)
+      for (const goal of [...Object.values(preset.roles), ...preset.generic]) expect([...goal].length, `${preset.id}：${goal}`).toBeLessThanOrEqual(24)
     }
   })
 
@@ -148,6 +156,81 @@ describe('預設主題的規則（沒開 AI 也看得出來）', () => {
     const calm = createTownSimulation(project, { seed: 5, personalities })
     const feud = createTownSimulation(project, { seed: 5, personalities, theme: townThemeFor({ id: 'feud' }, allResidentDefinitions) })
     expect(quarrelChance(feud, 'lin', 'yu')).toBeGreaterThan(quarrelChance(calm, 'lin', 'yu'))
+  })
+
+  it('大霧主題頭三天整天起霧，之後照平常的天氣；梅雨主題天天下雨', () => {
+    for (const minute of [0, 600, 900, 1440 + 1300, 2 * 1440 + 800]) expect(themedWeather({ id: 'fog' }, minute, 'sunny')).toBe('fog')
+    expect(themedWeather({ id: 'fog' }, 3 * 1440 + 600, 'sunny')).toBe('sunny')
+    for (const minute of [0, 600, 4 * 1440 + 900]) expect(themedWeather({ id: 'plumrain' }, minute, 'sunny')).toBe('drizzle')
+    // 交給 AI 的天氣也跟主題一致，不會一邊說「大霧三天」一邊說今天是晴天。
+    const foggy = run('fog', 1)
+    expect(foggy.weather).toBe('fog')
+    expect(townSituation(foggy).weather).toMatch(/霧/)
+    expect(run('plumrain', 1).weather).toBe('drizzle')
+  })
+
+  it('街上的跑腿去主題說的地方：到湖邊搭帳篷的人在湖邊，不是全擠在噴泉旁', () => {
+    const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')!
+    const spots = new Set<string>()
+    let state = createTownSimulation(project, { seed: 11, minutesPerSecond: 1, weather: true, theme: townThemeFor({ id: 'campout' }, allResidentDefinitions), gameDays: 7 })
+    for (let minute = 0; minute < 3 * 1440; minute += 1) {
+      state = tickTownSimulation(state, project, 1)
+      for (const resident of state.residents) {
+        if (resident.currentAction === '到湖邊搭帳篷' && resident.activity === 'visiting' && resident.destination?.kind === 'activity' && resident.destination.objectId) spots.add(resident.destination.objectId)
+      }
+    }
+    expect(spots.size).toBeGreaterThan(0)
+    for (const id of spots) expect(outdoor.objects.find((object) => object.id === id)!.interaction!.action, id).toMatch(/湖邊|湖畔/)
+  })
+
+  it('主題少不了的人先搬來：猴子下山的第一位新居民是巡山員', () => {
+    const firstNewcomer = (themeId: string | null, seed: number) => {
+      const theme = themeId ? townThemeFor({ id: themeId }, allResidentDefinitions) : null
+      let state = createTownSimulation(project, { seed, minutesPerSecond: 1, newcomers: true, theme, gameDays: 7 })
+      for (let minute = 0; minute < 1440 && !state.residents.some(({ arrivedAt }) => arrivedAt !== undefined); minute += 1) state = tickTownSimulation(state, project, 1)
+      return state.residents.find(({ arrivedAt }) => arrivedAt !== undefined)?.role
+    }
+    const seeds = [1, 2, 3, 4, 5, 6]
+    for (const seed of seeds) expect(firstNewcomer('monkey', seed), `seed ${seed}`).toBe('ranger')
+    for (const seed of seeds) expect(firstNewcomer('photo', seed), `seed ${seed}`).toBe('blogger')
+    // 沒有主題時誰先來照原本的抽法，不會每次都是巡山員。
+    expect(seeds.map((seed) => firstNewcomer(null, seed)).some((role) => role !== 'ranger')).toBe(true)
+  })
+
+  it('AI 排的行程裡為主題去做的事，也算進主題的進度（一人一天算一趟）', () => {
+    const plan = (themed: boolean) => {
+      const start = createTownSimulation(project, { seed: 7, minutesPerSecond: 1, interactions: false, theme: townThemeFor({ id: 'kite' }, allResidentDefinitions), gameDays: 7 })
+      const applied = applyResidentPlan(start, project, 'xia', { day: 0, thought: '今天想做風箏', stops: [
+        { sceneId: 'library-interior', activity: 'visiting', action: '查風箏的做法', minutes: 20, themed },
+        { sceneId: 'town-square', activity: 'visiting', action: '到湖邊試飛風箏', minutes: 20, themed },
+        { sceneId: 'market-interior', activity: 'visiting', action: '買做風箏的紙', minutes: 20, themed },
+        { sceneId: 'cafe-interior', activity: 'visiting', action: '喝杯咖啡', minutes: 20 },
+      ] })
+      expect(applied.plan).not.toBeNull()
+      let state = applied.state
+      for (let minute = 0; minute < 13 * 60; minute += 1) state = tickTownSimulation(state, project, 1)
+      return state.themeProgress ?? {}
+    }
+    const counted = plan(true)
+    expect(counted['errand:xia']).toBe(1)
+    expect(counted.errands).toBe(1)
+    expect(plan(false)['errand:xia']).toBeUndefined()
+    // 沒有主題的遊戲不記。
+    const stop = validateStop({ sceneId: 'cafe-interior', activity: 'visiting', action: '喝杯咖啡', minutes: 30, themed: true }, allResidentDefinitions.find(({ id }) => id === 'xia')!, new Set(['cafe-interior']), new Set())
+    expect(stop?.themed).toBe(true)
+  })
+
+  it('有主題時才請 AI 多填一欄「這一站是不是為了主題」；回覆整理後帶著這個記號', () => {
+    const base = { resident: { id: 'lin', name: '小霖', persona: '咖啡師', work: '顧咖啡館' }, lifeDay: 1, time: '07:00', forToday: true, places: [{ id: 'cafe-interior', name: '小麥咖啡館', use: '喝咖啡' }], others: [], usual: [], reflections: [], goals: [], memories: [] } as unknown as PlanRequest
+    expect(buildPlanPrompt({ ...base, theme: '週末湖邊要辦風箏大賽。' })).toContain('theme 填 yes')
+    expect(buildPlanPrompt(base)).not.toContain('theme 填')
+    const decide = { ...base, doing: '沖咖啡', next: '', trigger: '聽說湖邊有人在試飛風箏', news: [] } as unknown as DecideRequest
+    expect(buildDecidePrompt({ ...decide, theme: '週末湖邊要辦風箏大賽。' })).toContain('theme 填 yes')
+    expect(buildDecidePrompt(decide)).not.toContain('theme 填')
+    const reply = (theme?: 'yes' | 'no') => ({ place: 'cafe-interior', activity: 'visiting' as const, action: '做風箏', minutes: 40, meet: 'none', reason: '想參加比賽', ...(theme ? { theme } : {}) })
+    const stops = normalizePlan({ thought: '想做風箏', stops: [reply('yes'), reply('no'), reply()] } as Parameters<typeof normalizePlan>[0]).stops
+    expect(stops.map(({ themed }) => themed)).toEqual([true, undefined, undefined])
+    expect(normalizeDecision({ choice: 'change', thought: '去看看', ...reply('yes') } as Parameters<typeof normalizeDecision>[0]).stop?.themed).toBe(true)
   })
 
   it('為主題跑腿會記在每個人頭上（評冠軍用）', () => {

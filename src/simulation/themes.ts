@@ -221,8 +221,8 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
   },
   {
     id: 'wedding', name: '鎮上要辦婚禮', emoji: '💒', summary: '鎮上有一對新人要結婚，全鎮一起幫忙張羅，也有人觸景傷情。',
-    prompt: '鎮上有一對新人下個月要結婚，婚禮就辦在噴泉廣場。大家忙著幫忙：有人布置、有人做蛋糕、有人準備致詞，也有人看著別人結婚，想起自己的心事。',
-    notice: '下個月廣場有婚禮！歡迎大家一起來祝福新人！',
+    prompt: '鎮上有一對新人這個週末要結婚，婚禮就辦在噴泉廣場。大家忙著幫忙：有人布置、有人做蛋糕、有人準備致詞，也有人看著別人結婚，想起自己的心事。',
+    notice: '週末廣場有婚禮！歡迎大家一起來祝福新人！',
     roles: {
       florist: '做新娘的捧花', pastry: '做一個三層的結婚蛋糕', baker: '烤喜餅分給大家', musician: '在婚禮上演奏',
       mayor: '當這場婚禮的證婚人', coffee: '準備婚禮的飲料', artist: '畫一幅新人的畫像', blogger: '拍婚禮的照片',
@@ -385,7 +385,7 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
     generic: ['想一個自己能表演的才藝', '找人一起練習', '鼓起勇氣報名上台'],
   },
   {
-    id: 'photo', name: '小鎮攝影展', emoji: '📸', summary: '薇薇辦小鎮攝影展，大家拿起相機到處拍，想拍出小鎮最美的一面。',
+    id: 'photo', name: '小鎮攝影展', emoji: '📷', summary: '薇薇辦小鎮攝影展，大家拿起相機到處拍，想拍出小鎮最美的一面。',
     prompt: '薇薇發起小鎮攝影展，每個人都能交一張照片。大家拿著相機到處找角度：有人清晨去拍湖面、有人專拍鄰居的笑臉，也有人拍了一百張全是糊的。',
     notice: '小鎮攝影展開始收件！拍下你心中最美的小鎮！',
     roles: {
@@ -859,14 +859,21 @@ export interface ThemeRules {
   warmth?: number
   /** 吵起來的機會乘上多少。 */
   quarrel?: number
-  /** 這幾天一定是這種天氣（熱浪）。 */
-  weather?: 'sunny'
+  /** 這幾天一定是這種天氣（熱浪天天大太陽、大霧不散、梅雨下個不停）。 */
+  weather?: 'sunny' | 'fog' | 'drizzle'
+  /** 只有前幾天是這種天氣（大霧三天）；沒寫就是每一天。 */
+  weatherDays?: number
+  /** 這個主題少不了的人（例如猴子下山要有巡山員）：做這個職業的新居民會最先搬來。 */
+  needs?: readonly ResidentRole[]
   /** 出事的機會乘上多少。 */
   incidents?: number
   /** 失竊、惡作劇、掉東西這幾種事件的權重乘上多少。 */
   theft?: number
-  /** 臨時起意時，有機會去做跟主題有關的事。sceneId 'outdoor' 是街上。 */
-  errand?: { sceneId: string; action: string; journal: string; chance: number; skipRoles?: readonly ResidentRole[]; untilDay?: number }
+  /**
+   * 臨時起意時，有機會去做跟主題有關的事。sceneId 'outdoor' 是街上；
+   * words 是要去街上的哪裡（比對那裡的動作文字，例如「湖邊」「溪邊」），沒寫就在廣場一帶。
+   */
+  errand?: { sceneId: string; action: string; journal: string; chance: number; skipRoles?: readonly ResidentRole[]; untilDay?: number; words?: readonly string[] }
   /** 從第幾天（0 起算）開始颳暴風雨；前一天中午起天色轉陰。 */
   stormDay?: number
   /** 聊天時有幾成會聊到主題。 */
@@ -926,7 +933,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   election: {
     chat: 1.4,
-    errand: { sceneId: 'outdoor', action: '到布告欄看選舉的消息', journal: '想去布告欄看看選舉有什麼新消息', chance: 0.3 },
+    errand: { sceneId: 'outdoor', action: '到布告欄看選舉的消息', journal: '想去布告欄看看選舉有什麼新消息', chance: 0.3, words: ['布告欄'] },
     topicChance: 0.35,
     topics: [
       { label: '聊誰會當鎮長', lines: ['你覺得下一任鎮長會是誰？', '我心裡有個人選，不過先保密。'] },
@@ -947,7 +954,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['天色看起來越來越不妙了。', '家裡的糧食夠撐幾天嗎？', '窗戶得再釘牢一點。', '獨居的鄰居不知道準備好了沒。'],
   },
   cooking: {
-    chat: 1.1,
+    needs: ['pastry'], chat: 1.1,
     errand: { sceneId: 'market-interior', action: '去雜貨鋪挑比賽用的食材', journal: '想去雜貨鋪挑比賽要用的食材', chance: 0.4, skipRoles: ['market'] },
     topicChance: 0.3,
     topics: [
@@ -969,7 +976,8 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['今天的練習還不夠。', '起跑那一下要再快一點。', '拔河的隊友要找力氣大的。', '運動會那天會不會下雨？'],
   },
   fishing: {
-    errand: { sceneId: 'outdoor', action: '到溪邊釣魚', journal: '想去溪邊碰碰運氣，釣條大魚', chance: 0.4, skipRoles: ['fisher'] },
+    needs: ['fisher'],
+    errand: { sceneId: 'outdoor', action: '到溪邊釣魚', journal: '想去溪邊碰碰運氣，釣條大魚', chance: 0.4, skipRoles: ['fisher'], words: ['溪邊'] },
     topicChance: 0.3,
     topics: [
       { label: '吹噓釣到的魚', lines: ['我昨天釣到一條這麼大的！', '你上次說的比這個還大。'] },
@@ -1001,7 +1009,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   feud: {
     chat: 1.2, quarrel: 1.8,
-    errand: { sceneId: 'outdoor', action: '到溪邊看預定蓋橋的地方', journal: '想去溪邊看看預定蓋橋的地方', chance: 0.25 },
+    errand: { sceneId: 'outdoor', action: '到溪邊看預定蓋橋的地方', journal: '想去溪邊看看預定蓋橋的地方', chance: 0.25, words: ['溪邊'] },
     topicChance: 0.4,
     topics: [
       { label: '爭論蓋橋', lines: ['你贊成蓋橋嗎？', '當然反對！那片風景多美。'] },
@@ -1119,7 +1127,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['婚禮那天一定很美。', '要送什麼禮物才好呢？', '如果是我，會想要什麼樣的婚禮？', '有點羨慕那對新人。'],
   },
   rivalry: {
-    chat: 1.2, quarrel: 1.4,
+    needs: ['baker'], chat: 1.2, quarrel: 1.4,
     errand: { sceneId: 'cafe-interior', action: '去咖啡館試吃新品', journal: '想去咖啡館試吃那個引起大戰的新品', chance: 0.4, skipRoles: ['coffee', 'baker'] },
     topicChance: 0.35,
     topics: [
@@ -1153,7 +1161,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   lights: {
     chat: 1.1,
-    errand: { sceneId: 'outdoor', action: '到山坡上找怪光', journal: '想去山坡上看看那道怪光', chance: 0.35 },
+    errand: { sceneId: 'outdoor', action: '到山坡上找怪光', journal: '想去山坡上看看那道怪光', chance: 0.35, words: ['山頂'] },
     topicChance: 0.35,
     topics: [
       { label: '猜怪光是什麼', lines: ['你覺得那道光是什麼？', '我賭是外星人！'] },
@@ -1197,7 +1205,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   drought: {
     weather: 'sunny', quarrel: 1.3,
-    errand: { sceneId: 'outdoor', action: '到溪邊看水位', journal: '想去溪邊看看水位又降了多少', chance: 0.35 },
+    errand: { sceneId: 'outdoor', action: '到溪邊看水位', journal: '想去溪邊看看水位又降了多少', chance: 0.35, words: ['溪邊'] },
     topicChance: 0.35,
     topics: [
       { label: '擔心溪水', lines: ['溪水又少了一截。', '再不下雨就麻煩了。'] },
@@ -1208,7 +1216,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   blossom: {
     chat: 1.3, warmth: 1.3,
-    errand: { sceneId: 'outdoor', action: '到湖邊賞花', journal: '想去湖邊看看花開得怎樣', chance: 0.45 },
+    errand: { sceneId: 'outdoor', action: '到湖邊賞花', journal: '想去湖邊看看花開得怎樣', chance: 0.45, words: ['湖邊', '湖畔'] },
     topicChance: 0.3,
     topics: [
       { label: '約賞花', lines: ['週末要不要一起去湖邊賞花？', '好啊，我帶便當！'] },
@@ -1252,7 +1260,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   garden: {
     chat: 1.1,
-    errand: { sceneId: 'outdoor', action: '到菜園澆水', journal: '想去菜園看看自己的菜長得怎樣', chance: 0.45 },
+    errand: { sceneId: 'outdoor', action: '到菜園澆水', journal: '想去菜園看看自己的菜長得怎樣', chance: 0.45, words: ['湖邊', '湖畔'] },
     topicChance: 0.3,
     topics: [
       { label: '比誰的菜好', lines: ['你的番茄紅了沒？', '還沒，可是我的小黃瓜長好長了！'] },
@@ -1296,7 +1304,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   kite: {
     chat: 1.1,
-    errand: { sceneId: 'outdoor', action: '到湖邊練習放風箏', journal: '想去湖邊試試新風箏飛不飛得起來', chance: 0.4 },
+    errand: { sceneId: 'outdoor', action: '到湖邊練習放風箏', journal: '想去湖邊試試新風箏飛不飛得起來', chance: 0.4, words: ['湖邊', '湖畔'] },
     topicChance: 0.3,
     topics: [
       { label: '比誰的風箏高', lines: ['我的風箏昨天飛到雲那麼高！', '那是風大，換我就飛更高。'] },
@@ -1328,7 +1336,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['上台的時候，會不會忘詞？', '這個絕活練得夠不夠熟？', '好想看看大家都會什麼。', '說不定我也有隱藏的才藝。'],
   },
   photo: {
-    chat: 1.1,
+    needs: ['blogger'], chat: 1.1,
     errand: { sceneId: 'outdoor', action: '在街上找角度拍照', journal: '想去街上拍幾張小鎮的照片', chance: 0.4 },
     topicChance: 0.3,
     topics: [
@@ -1361,7 +1369,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['那個人到底喜歡什麼呢？', '禮物要包得漂亮一點。', '不知道誰抽到我？', '差點說溜嘴了……'],
   },
   jobswap: {
-    chat: 1.2, warmth: 1.2,
+    needs: ['baker'], chat: 1.2, warmth: 1.2,
     errand: { sceneId: 'bakery-interior', action: '去麵包坊體驗烤麵包', journal: '想去麵包坊體驗一下烤麵包', chance: 0.35, skipRoles: ['baker'] },
     topicChance: 0.3,
     topics: [
@@ -1372,7 +1380,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['別人的工作，原來這麼累。', '明天還是做回自己的事吧。', '這個工作好像挺適合我？', '以後要多謝謝人家。'],
   },
   timecapsule: {
-    chat: 1.2,
+    needs: ['caretaker'], chat: 1.2,
     errand: { sceneId: 'library-interior', action: '去圖書館翻舊報紙', journal: '想去圖書館翻翻舊報紙，查時光膠囊的事', chance: 0.35, skipRoles: ['librarian'] },
     topicChance: 0.35,
     topics: [
@@ -1384,7 +1392,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   statue: {
     chat: 1.2, incidents: 1.3,
-    errand: { sceneId: 'outdoor', action: '到廣場找雕像的線索', journal: '想去廣場看看雕像留下的拖痕', chance: 0.35 },
+    errand: { sceneId: 'outdoor', action: '到廣場找雕像的線索', journal: '想去廣場看看雕像留下的拖痕', chance: 0.35, words: ['噴泉'] },
     topicChance: 0.35,
     topics: [
       { label: '猜雕像去哪', lines: ['你覺得雕像被搬去哪了？', '那麼重，一定是好幾個人搬的。'] },
@@ -1406,7 +1414,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   dragonboat: {
     chat: 1.2,
-    errand: { sceneId: 'outdoor', action: '到湖邊練划龍舟', journal: '想去湖邊跟隊友練划龍舟', chance: 0.4 },
+    errand: { sceneId: 'outdoor', action: '到湖邊練划龍舟', journal: '想去湖邊跟隊友練划龍舟', chance: 0.4, words: ['湖邊', '湖畔'] },
     topicChance: 0.3,
     topics: [
       { label: '找隊員', lines: ['龍舟隊還缺人，你要不要來？', '我不會游泳耶……'] },
@@ -1427,7 +1435,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['烤肉醬好像不夠了。', '今年的月亮一定很圓。', '中秋就是要跟大家一起過。', '月餅又吃太多了……'],
   },
   halloween: {
-    chat: 1.2,
+    needs: ['baker'], chat: 1.2,
     errand: { sceneId: 'bakery-interior', action: '去麵包坊討糖果', journal: '想去麵包坊看看有沒有萬聖節糖果', chance: 0.35, skipRoles: ['baker', 'pastry'] },
     topicChance: 0.3,
     topics: [
@@ -1449,7 +1457,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['燈飾亮起來一定很美。', '聖誕卡要寫給誰呢？', '今年的聖誕大餐吃什麼？', '一年又要過去了。'],
   },
   apprentice: {
-    chat: 1.2, warmth: 1.2,
+    needs: ['baker'], chat: 1.2, warmth: 1.2,
     errand: { sceneId: 'bakery-interior', action: '去麵包坊學揉麵', journal: '想去麵包坊跟師傅學揉麵', chance: 0.35, skipRoles: ['baker'] },
     topicChance: 0.3,
     topics: [
@@ -1483,7 +1491,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   pavilion: {
     chat: 1.1,
-    errand: { sceneId: 'outdoor', action: '到湖邊工地幫忙', journal: '想去湖邊工地幫忙蓋涼亭', chance: 0.45 },
+    errand: { sceneId: 'outdoor', action: '到湖邊工地幫忙', journal: '想去湖邊工地幫忙蓋涼亭', chance: 0.45, words: ['湖邊', '湖畔'] },
     topicChance: 0.3,
     topics: [
       { label: '聊進度', lines: ['涼亭蓋到哪了？', '柱子都立起來了，再來是屋頂。'] },
@@ -1504,7 +1512,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['屋頂修好前可別再下雨了。', '我還能捐點什麼呢？', '小鎮不能沒有圖書館。', '小時候讀過的那本書，還在嗎？'],
   },
   bridge: {
-    chat: 1.2, warmth: 1.2, incidents: 1.2,
+    needs: ['caretaker'], chat: 1.2, warmth: 1.2, incidents: 1.2,
     errand: { sceneId: 'market-interior', action: '去雜貨鋪領物資', journal: '想去雜貨鋪看看還有什麼物資', chance: 0.4, skipRoles: ['market'] },
     topicChance: 0.35,
     topics: [
@@ -1526,7 +1534,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['又被叮了……好癢。', '哪裡還有積水沒清到？', '今晚一定要睡個好覺。', '夏天怎麼這麼難熬。'],
   },
   monkey: {
-    chat: 1.2, incidents: 1.3, theft: 1.5,
+    needs: ['ranger'], chat: 1.2, incidents: 1.3, theft: 1.5,
     errand: { sceneId: 'outdoor', action: '到街上趕猴子', journal: '想去街上看看猴子又跑哪去了', chance: 0.35, skipRoles: ['ranger'] },
     topicChance: 0.35,
     topics: [
@@ -1538,7 +1546,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   wish: {
     chat: 1.2, warmth: 1.2,
-    errand: { sceneId: 'outdoor', action: '到噴泉許願', journal: '想去噴泉丟枚硬幣許個願', chance: 0.4 },
+    errand: { sceneId: 'outdoor', action: '到噴泉許願', journal: '想去噴泉丟枚硬幣許個願', chance: 0.4, words: ['噴泉'] },
     topicChance: 0.3,
     topics: [
       { label: '聊許什麼願', lines: ['你在噴泉許了什麼願？', '說出來就不靈了啦。'] },
@@ -1582,7 +1590,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   campout: {
     chat: 1.3, warmth: 1.3,
-    errand: { sceneId: 'outdoor', action: '到湖邊搭帳篷', journal: '想去湖邊先把帳篷搭好', chance: 0.4 },
+    errand: { sceneId: 'outdoor', action: '到湖邊搭帳篷', journal: '想去湖邊先把帳篷搭好', chance: 0.4, words: ['湖邊', '湖畔'] },
     topicChance: 0.3,
     topics: [
       { label: '約睡同一頂', lines: ['露營那晚要不要睡同一頂帳篷？', '好啊，可是你不准打呼。'] },
@@ -1615,7 +1623,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   visiting: {
     chat: 1.4, warmth: 1.4,
-    errand: { sceneId: 'outdoor', action: '到鄰居家串門子', journal: '想去鄰居家坐坐、喝杯茶', chance: 0.45 },
+    errand: { sceneId: 'outdoor', action: '到街上約鄰居串門子', journal: '想去街上約個鄰居，到他家坐坐、喝杯茶', chance: 0.45 },
     topicChance: 0.3,
     topics: [
       { label: '邀人來坐', lines: ['今天要不要來我家坐坐？', '好啊，我帶點心過去。'] },
@@ -1625,8 +1633,8 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['今天要去誰家坐坐？', '家裡該整理一下了。', '原來鄰居家長這個樣子。', '被人招待的感覺真好。'],
   },
   footprints: {
-    chat: 1.2, incidents: 1.2,
-    errand: { sceneId: 'outdoor', action: '到湖邊看大腳印', journal: '想去湖邊看看那串大腳印', chance: 0.35 },
+    needs: ['ranger'], chat: 1.2, incidents: 1.2,
+    errand: { sceneId: 'outdoor', action: '到湖邊看大腳印', journal: '想去湖邊看看那串大腳印', chance: 0.35, words: ['湖邊', '湖畔'] },
     topicChance: 0.35,
     topics: [
       { label: '猜腳印', lines: ['那串腳印到底是什麼留下的？', '那麼大，總不會是人吧……'] },
@@ -1669,7 +1677,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['那道燈謎的答案到底是什麼？', '燈籠亮起來真好看。', '湯圓要趁熱吃。', '過完元宵，年才算真的過完了。'],
   },
   plumrain: {
-    chat: 1.1,
+    weather: 'drizzle', chat: 1.1,
     errand: { sceneId: 'market-interior', action: '去雜貨鋪買除濕劑', journal: '想去雜貨鋪買點除濕劑', chance: 0.35, skipRoles: ['market'] },
     topicChance: 0.3,
     topics: [
@@ -1681,7 +1689,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   bike: {
     chat: 1.1,
-    errand: { sceneId: 'outdoor', action: '到湖邊練騎單車', journal: '想去湖邊騎一圈練練腳力', chance: 0.45 },
+    errand: { sceneId: 'outdoor', action: '到湖邊練騎單車', journal: '想去湖邊騎一圈練練腳力', chance: 0.45, words: ['湖邊', '湖畔'] },
     topicChance: 0.3,
     topics: [
       { label: '聊練習', lines: ['你今天騎了幾圈？', '一圈半，最後半圈是用牽的。'] },
@@ -1702,7 +1710,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['我的拿手菜是什麼呢？', '這道菜的步驟要寫清楚一點。', '原來大家都有自己的家常味。', '食譜編好，要先做哪一道？'],
   },
   fog: {
-    chat: 1.1, warmth: 1.2, incidents: 1.3,
+    weather: 'fog', weatherDays: 3, chat: 1.1, warmth: 1.2, incidents: 1.3,
     errand: { sceneId: 'fire-station', action: '去消防局借提燈', journal: '想去消防局借一盞提燈', chance: 0.35, skipRoles: ['firefighter'] },
     topicChance: 0.35,
     topics: [
@@ -1735,7 +1743,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
     thoughts: ['那隻鸚鵡今天又說了什麼？', '在牠旁邊說話要小心一點。', '牠的主人一定很想牠。', '要是牠學會說好聽的話就好了。'],
   },
   aroma: {
-    chat: 1.2,
+    needs: ['baker'], chat: 1.2,
     errand: { sceneId: 'bakery-interior', action: '去麵包坊找香味', journal: '想去麵包坊看看香味是不是從那裡來的', chance: 0.4, skipRoles: ['baker', 'pastry'] },
     topicChance: 0.35,
     topics: [
@@ -1791,13 +1799,13 @@ export function themeThoughtsFor(theme: Pick<TownTheme, 'id' | 'name'> | undefin
   return themeRules(theme)?.thoughts ?? [`${theme.name}……鎮上大家好像都很在意。`, `說到${theme.name}，我能做點什麼呢？`, `大家對${theme.name}的看法好像都不一樣。`]
 }
 
-/** 有主題時的天氣：暴風雨主題在那一天一定颳暴風雨，前一天下午起天色轉陰；熱浪天天大太陽。 */
-export function themedWeather<W extends string>(theme: Pick<TownTheme, 'id'> | undefined, minutes: number, base: W): W | 'storm' | 'cloudy' | 'sunny' {
-  const fixed = themeRules(theme)?.weather
-  if (fixed) return fixed
-  const day = themeRules(theme)?.stormDay
-  if (day === undefined) return base
+/** 有主題時的天氣：暴風雨主題在那一天一定颳暴風雨，前一天下午起天色轉陰；熱浪天天大太陽；大霧頭三天不散；梅雨下個不停。 */
+export function themedWeather<W extends string>(theme: Pick<TownTheme, 'id'> | undefined, minutes: number, base: W): W | 'storm' | 'cloudy' | 'sunny' | 'fog' | 'drizzle' {
+  const rules = themeRules(theme)
   const today = Math.floor(minutes / 1440)
+  if (rules?.weather && (rules.weatherDays === undefined || today < rules.weatherDays)) return rules.weather
+  const day = rules?.stormDay
+  if (day === undefined) return base
   const minute = minutes % 1440
   if (today === day && minute >= 360) return 'storm'
   if ((today === day - 1 && minute >= 720) || (today === day && minute < 360)) return base === 'sunny' || base === 'fog' ? 'cloudy' : base

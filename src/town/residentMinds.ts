@@ -445,7 +445,7 @@ export class ResidentMinds {
       ...situationFor(simulation, dayOf(simulation.timeMinutes)),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
-      const body = response.ok ? await response.json() as { change?: boolean; thought?: string; stop?: { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string } | null } : null
+      const body = response.ok ? await response.json() as { change?: boolean; thought?: string; stop?: { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string; themed?: boolean } | null } : null
       if (!body) return
       const thought = clip(String(body.thought ?? ''), 40)
       const changed = Boolean(body.change && body.stop && actions.applyDecision(residentId, { thought, stop: body.stop }))
@@ -521,11 +521,11 @@ export class ResidentMinds {
       ...situationFor(simulation, simDay),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
-      const body = response.ok ? await response.json() as { thought?: string; stops?: { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string }[] } : null
+      const body = response.ok ? await response.json() as { thought?: string; stops?: { sceneId: string; activity: 'working' | 'visiting' | 'resting'; action: string; minutes: number; meetId: string | null; note: string; themed?: boolean }[] } : null
       if (!body?.stops?.length) { this.failed(key); return }
       const input: PlanInput = {
         day: simDay, thought: String(body.thought ?? ''),
-        stops: body.stops.map((stop) => ({ sceneId: stop.sceneId, activity: stop.activity, action: stop.action, minutes: stop.minutes, meetId: stop.meetId, note: stop.note })),
+        stops: body.stops.map((stop) => ({ sceneId: stop.sceneId, activity: stop.activity, action: stop.action, minutes: stop.minutes, meetId: stop.meetId, note: stop.note, ...(stop.themed === true ? { themed: true } : {}) })),
       }
       if (!actions.applyPlan(residentId, input)) { this.failed(key); return }
       mind.thought = clip(input.thought, 40)

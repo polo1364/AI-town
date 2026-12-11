@@ -3,7 +3,7 @@ import { BIKE_DOCKS, elevatorMinutes, homeCapacity, isHomeScene, isTowerScene, N
 import type { HalfGridPoint, MapObject, MapProject, MapScene } from '../domain/mapProject'
 import { buildWalkGrid, findPath, isReachable, type WalkGrid } from '../preview/navigation'
 import {
-  DEFAULT_SEED, finishInteractions, friendshipOf, initialFriendships, logJournal, pairKey, random, rollImpulse, startInteractions, traitsOf,
+  bumpTheme, DEFAULT_SEED, finishInteractions, friendshipOf, initialFriendships, logJournal, pairKey, random, rollImpulse, startInteractions, traitsOf,
   type ImpulseStop, type JournalEntry, type ResidentInteraction, type ResidentStats, type Speech,
 } from './interactions'
 import { personalityFor, traitsFrom, type Traits } from './personalities'
@@ -16,7 +16,7 @@ import {
 import { serviceIncidents, type Incident } from './incidents'
 import { maybeBreakBike, rentableBikes, serviceRepairs, type RepairJob } from './repairs'
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, newsKnownBy, newsTextAt, type NewsItem } from './news'
-import { themedWeather, themeThoughtsFor, type TownTheme } from './themes'
+import { themedWeather, themeRules, themeThoughtsFor, type TownTheme } from './themes'
 import { sameNotice, type StoryPack } from '../story/storyPack'
 import { chapterFor, createStory, dueBeats, STORY_ORIGIN, storyCast, storyResidentIds, storyThemeFor, type StoryBeat, type TownStory } from '../story/storyMode'
 import { closeEpisode, noteEpisode, type EpisodeNotes, type EpisodeRecord } from './episodes'
@@ -977,7 +977,11 @@ function checkMoveIn(state: TownSimulationState, project: MapProject) {
   const first = !state.residents.some(({ arrivedAt }) => arrivedAt !== undefined)
   const roll = random(rng)
   if (first || state.moveInMisses >= 2 || roll < MOVE_IN_CHANCE) {
-    const choice = candidates[Math.floor(random(rng) * candidates.length) % candidates.length]
+    // 這場主題少不了的人（猴子下山的巡山員、攝影展的薇薇）先搬來，主題裡提到他時鎮上才真的有這個人。
+    const needed = themeRules(state.theme)?.needs
+    const wanted = needed ? candidates.filter(({ id }) => needed.includes(definitionOf(id)?.role ?? 'resident')) : []
+    const pool = wanted.length ? wanted : candidates
+    const choice = pool[Math.floor(random(rng) * candidates.length) % pool.length]
     state.moveInRngState = rng.rngState
     state.moveInMisses = 0
     moveInto(state, project, choice.id)
@@ -1271,7 +1275,24 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
     resident.activityUntil = now + (takeaway ? 10 : cooking ? Math.min(COOK_MINUTES, stayMinutes(town, resident.id, stop)) : stayMinutes(town, resident.id, stop))
     // 睡著的人每小時會原地「重新抵達」一次；夜裡不寫內心話，免得一整晚的夢話把日誌洗掉。
     if (resident.id !== MAYOR_ID && resident.phase === 'day') personalThought(town, resident, project, now)
+    if (stop.planned && (stop as { themed?: boolean }).themed) countThemedStop(town, resident.id, now)
   }
+}
+
+/**
+ * AI 排的、為主題去做的事，算進主題的進度（跟沒開 AI 時「為主題跑腿」記在同一處）。
+ * 照行程走的人不會臨時起意去跑腿，不算的話，開了 AI 的結局永遠是「沒什麼人去」的那一種。
+ * 一個人一天只算一趟（跟沒開 AI 時差不多的量）：行程排了再多站主題的事，結局也不會因此灌水。
+ */
+function countThemedStop(town: TownSimulationState, residentId: string, now: number) {
+  if (!town.theme) return
+  const progress = town.themeProgress ?? {}
+  // 記「哪一天算過了」（存天數加一，沒算過的人沒有這一筆）。
+  const today = dayOf(now) + 1
+  if (progress[`plan:${residentId}`] === today) return
+  town.themeProgress = { ...progress, [`plan:${residentId}`]: today }
+  bumpTheme(town, 'errands')
+  bumpTheme(town, `errand:${residentId}`)
 }
 
 /**

@@ -591,7 +591,8 @@ export function rollImpulse(state: SocialState, resident: SocialResident, reside
     bumpTheme(state, 'errands')
     bumpTheme(state, `errand:${resident.id}`)
     logJournal(state, [resident.id], `${resident.name}${errand.journal}`, 'impulse')
-    const words = errand.sceneId === 'outdoor' ? sceneActions['town-square'] : sceneActions[errandScene] ?? ['休息']
+    // 街上的事有指定地點（湖邊、溪邊、山頂）就去那裡，不會全擠在噴泉旁「到湖邊搭帳篷」。
+    const words = errand.sceneId === 'outdoor' ? [...(errand.words ?? []), ...sceneActions['town-square']] : sceneActions[errandScene] ?? ['休息']
     return { sceneId: errandScene, activity: 'visiting', action: errand.action, preferredActions: words, durationMinutes: 20 + Math.floor(random(state) * 15), keepAction: true }
   }
   const friends = residents
