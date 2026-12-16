@@ -48,6 +48,7 @@ export interface ImpulseStop extends RoutineStop {
   repair?: RepairJob
   /** 直接走到這個點做事（例如租借站的車位、警車的車門旁），不挑家具。 */
   standAt?: HalfGridPoint
+  outing?: { partner: string; venue: string; deadline: number; started?: number; anchor: HalfGridPoint }
   facing?: 'up' | 'down' | 'left' | 'right'
 }
 
@@ -406,7 +407,7 @@ export function befriend(state: SocialState, left: string, right: string, amount
 }
 
 const sleeping = (resident: SocialResident) => resident.phase === 'night' && resident.activity === 'resting'
-const available = (resident: SocialResident, now: number) => !resident.interaction && now >= resident.socialCooldownUntil && !sleeping(resident) && !['boarding', 'riding', 'alighting'].includes(resident.travel?.stage ?? '')
+const available = (resident: SocialResident, now: number) => !resident.interaction && !resident.impulse?.outing && now >= resident.socialCooldownUntil && !sleeping(resident) && !['boarding', 'riding', 'alighting'].includes(resident.travel?.stage ?? '')
 const distance = (a: HalfGridPoint, b: HalfGridPoint) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 /** 室內聊天最遠隔幾格：一張桌子、一個櫃檯的距離，不會隔著整間店聊。 */
 const INDOOR_CHAT_REACH = 6

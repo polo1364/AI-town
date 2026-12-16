@@ -1,10 +1,10 @@
 import { assets } from '../assets/manifest'
-import type { Relationships } from './relationshipMemory'
+import { approach, bondOf, remember, type Relationships } from './relationshipMemory'
 import { BIKE_DOCKS, eastActivities, elevatorMinutes, homeCapacity, isHomeScene, isTowerScene, LAKE_STROLL_WORDS, NOTICE_BOARD_ID, TOWN_GATE_SPAWN, towerLevelOf } from '../domain/townProject'
 import type { HalfGridPoint, MapObject, MapProject, MapScene } from '../domain/mapProject'
 import { buildWalkGrid, findPath, isReachable, type WalkGrid } from '../preview/navigation'
 import {
-  bumpTheme, DEFAULT_SEED, eastOuting, finishInteractions, friendshipOf, initialFriendships, logJournal, pairKey, random, rollImpulse, sceneNames, startInteractions, themeErrand, traitsOf,
+  befriend, bumpTheme, DEFAULT_SEED, eastOuting, finishInteractions, friendshipOf, initialFriendships, logJournal, pairKey, random, rollImpulse, sceneNames, startInteractions, themeErrand, traitsOf,
   type ImpulseStop, type JournalEntry, type ResidentInteraction, type ResidentStats, type Speech,
 } from './interactions'
 import { personalityFor, traitsFrom, type Traits } from './personalities'
@@ -73,6 +73,7 @@ export interface ResidentState {
   speech: Speech | null
   /** 臨時起意插入的行程，完成後回到原本的作息。 */
   impulse: ImpulseStop | null
+  lastInvitationAt?: number
   /** 晚上醒著（夜貓子、失眠）的事已經記進生活紀錄的那一晚（nightOf）。 */
   nightNoted?: number
   /** 大家睡了還醒著（21:00–07:00 之間醒著）。換成晚上的作息時用。 */
@@ -1189,6 +1190,12 @@ function staffAt(definition: ResidentDefinition, sceneId: string, stop: RoutineS
 function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineStop, others: readonly ResidentState[] = [], staff = stop.activity === 'working'): { destination: Destination; path: HalfGridPoint[] } | 'occupied' | null {
   const grid = walkGrid(scene)
   let interactions = scene.objects.filter((object) => object.visible && object.interaction && (staff || !isStaffPost(object.id)))
+  const booked = others.filter(other => other.id !== resident.id && other.impulse?.outing && other.impulse.sceneId === scene.id)
+  if (booked.length) {
+    const free = interactions.filter(object => !booked.some(other => other.impulse?.outing?.venue === object.id))
+    if (interactions.some(o => o.interaction!.action === stop.action) && !free.some(o => o.interaction!.action === stop.action)) return 'occupied'
+    interactions = free
+  }
   // AI 有時把整句（「在小屋裡慢慢作畫」）當成想做的事：互動名稱出現在那句話裡也算對上。
   const fits = (word: string, action: string) => action.includes(word) || word.includes(action)
   const rank = (object: MapObject) => {
@@ -1420,6 +1427,13 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
     resident.retryAtMinutes = now
   } else {
     resident.activity = stop.activity
+    if (resident.impulse?.outing && stop === resident.impulse) {
+      const { partner, deadline } = resident.impulse.outing
+      resident.currentAction = '等候' + (town.residents.find(r => r.id === partner)?.name ?? '朋友') + '赴約'
+      resident.facing = destination.facing
+      resident.activityUntil = deadline + STEP_MINUTES
+      return
+    }
     // 特地來吃飯的（「去咖啡館享用晚餐」）顯示吃飯，不是座位上通用的「喝咖啡」。
     resident.currentAction = mealOf(stop.planned || stop.keepAction || ATE.test(stop.action) ? stop.action : destination.action, now)
     // 走到了才發現位子都被坐走：買個外帶就走，不會站在麵包架前吃一頓飯。
@@ -1490,6 +1504,138 @@ function atHomeDoor(resident: ResidentState, target: MapScene, now: number, town
   resident.currentAction = `${hostName}開門讓${resident.name}進來`
   logJournal(town, [resident.id, host.id], `${resident.name}${bell ? '按了' : '敲了'}${hostName}家的${bell ? '門鈴' : '門'}，${hostName}開門讓${resident.name}進來`, 'event')
   return 'enter'
+}
+
+// 兩人的邀約共用同一個截止時間，各自沿用原本的尋路、搭車與進出門流程。
+function inviteFriends(town: TownSimulationState, project: MapProject, outdoorId: string) {
+  const now = town.timeMinutes
+  const clock = now % 1440
+  if (town.story || clock < 570 || clock > 1160 || now % 10 !== 0) return
+  const free = town.residents.filter(r => {
+    if (r.phase !== 'day' || r.impulse || r.nextUp || r.travel || r.interaction || r.seekingId || awaitingRescue(town, r.id)
+      || !['visiting', 'resting', 'working'].includes(r.activity) || (r.activityUntil > now + 30 && !(r.activity === 'working' && clock >= 1020))
+      || now - (r.lastInvitationAt ?? -Infinity) < 300 || ATE.test(r.currentAction)
+      || (r.destination?.kind === 'activity' && r.destination.action === COOKING)) return false
+    const def = definitionOf(r.id)
+    return def && !working9to5(r, def, now, town) && (r.activity !== 'working' || (clock >= 1020 && shopsOf(def).length > 0))
+  })
+  if (free.length < 2) return
+  // 沒有人接受時不消耗日常行程的亂數。
+  const dice = { ...town, rngState: town.rngState ^ Math.imul(now, 7919) }
+  const fresh = free.filter(r => !r.lastInvitationAt || now - r.lastInvitationAt > 1440)
+  const hosts = fresh.length ? fresh : free
+  const host = hosts[Math.floor(random(dice) * hosts.length)]
+  let best = 0
+  let guest: ResidentState | undefined
+  for (const other of free) {
+    if (other === host) continue
+    const bond = bondOf(town, host.id, other.id)
+    const score = friendshipOf(town, host.id, other.id)
+    if ((score < 30 && !(bond && score >= 5 && (bond.chats > 0 || bond.help || bond.services >= 2)))
+      || (bond?.conflict && now - bond.conflict.at < 1440)
+      || (bond?.outing && dayOf(bond.outing.at) === dayOf(now))) continue
+    const willingness = Math.min(approach(town, host.id, other.id), approach(town, other.id, host.id))
+    const interest = (15 + score * 0.8) * willingness * (1 + 0.09 * (traitsOf(town, host.id).social + traitsOf(town, other.id).social))
+    if (random(dice) > Math.min(0.95, interest / 75)) continue
+    const weight = interest * (0.5 + random(dice))
+    if (weight > best) { best = weight; guest = other }
+  }
+  if (!guest) return
+  const window = MEALTIMES.find(m => clock >= m.from - 30 && clock < m.until)
+  const hungry = window ? [host, guest].filter(r => (r.ateAt ?? -Infinity) < now - clock + window.from - 90) : []
+  if (hungry.length === 1) return
+  const meal = hungry.length === 2 ? window : undefined
+  const choices = [
+    { action: '去鏡湖釣魚', venues: ['lake-pier'], minutes: 45 },
+    { action: '去市集街逛手作攤', venues: ['street-craft'], minutes: 30 },
+    { action: '在星光舞台唱歌', venues: ['arts-sing-157', 'arts-sing-167'], minutes: 35 },
+    { action: '在露天影院看電影', venues: ['arts-cinema-152', 'arts-cinema-166'], minutes: 45 },
+  ]
+  const start = Math.floor(random(dice) * choices.length)
+  const options = meal ? [
+    { action: '在咖啡館吃' + meal.meal, venues: ['cafe-interior-seat-1a', 'cafe-interior-seat-1b'], minutes: 30 },
+    { action: '在湖邊野餐吃' + meal.meal, venues: ['picnic-a'], minutes: 30 },
+  ] : [...choices.slice(start), ...choices.slice(0, start)]
+  for (const { action, venues, minutes } of options) {
+    const sceneId = venues[0].startsWith('cafe-') ? 'cafe-interior' : outdoorId
+    if (sceneId === outdoorId ? isRainy(town.weather ?? 'sunny') : !shopOpen(town.residents, sceneId)) continue
+    const scene = project.scenes.find(s => s.id === sceneId)
+    if (!scene) continue
+    const stops: ImpulseStop[] = []
+    for (const [i, partner] of [guest, host].entries()) {
+      const venue = venues[i] ?? venues[0]
+      const spot = scene.objects.find(o => o.id === venue && o.visible)?.interaction
+      if (!spot) break
+      const anchor = spot.standAt
+      const standAt = venues[i] ? anchor : { x: anchor.x + 3, y: anchor.y }
+      if (!canStand(walkGrid(scene), standAt) || town.residents.some(r =>
+        (r.impulse?.sceneId === sceneId && r.impulse.outing?.venue === venue)
+        || (r.sceneId === sceneId && (samePoint(r.position, standAt) || (r.destination?.kind === 'activity'
+          && (r.destination.objectId === venue || samePoint(r.destination.position, standAt))))))) break
+      stops.push({ sceneId, action, activity: 'visiting', preferredActions: [spot.action], durationMinutes: minutes,
+        keepAction: true, standAt, facing: spot.facing, outing: { partner: partner.id, venue, anchor, deadline: now + 100 } })
+    }
+    if (stops.length !== 2 || samePoint(stops[0].standAt!, stops[1].standAt!)) continue
+    if ([host, guest].some(r => asleepAt(now + minutes + 30, habitOf(town, r.id, now)))) continue
+    for (const [i, r] of [host, guest].entries()) {
+      waitSafely(r, now, '準備赴約')
+      r.impulse = stops[i]
+      r.lastInvitationAt = now
+      r.retryAtMinutes = now
+      r.speech = { text: i ? '好啊，待會見！' : `一起${action}好嗎？`, from: now, until: now + 5 }
+    }
+    logJournal(town, [host.id, guest.id], `${host.name}邀${guest.name}一起${action}，${guest.name}答應了`, 'leisure')
+    return
+  }
+}
+
+function updateOutings(town: TownSimulationState, project: MapProject, outdoorId: string) {
+  const now = town.timeMinutes
+  for (const a of town.residents) {
+    const stop = a.impulse
+    const date = stop?.outing
+    if (!stop || !date) continue
+    const b = town.residents.find(r => r.id === date.partner && r.impulse?.outing?.partner === a.id)
+    if (b && a.id > b.id) continue
+    const pair = b ? [a, b] : [a]
+    const scene = project.scenes.find(s => s.id === stop.sceneId)
+    const together = pair.every(r => r.activity === 'visiting' && r.sceneId === stop.sceneId
+      && r.impulse?.standAt && samePoint(r.position, r.impulse.standAt))
+    const valid = scene && (date.started === undefined || together)
+      && shopOpen(town.residents, scene.id) && !(scene.id === outdoorId && isRainy(town.weather ?? 'sunny'))
+      && pair.every(r => {
+        const spot = r.impulse!.outing!
+        const point = scene.objects.find(o => o.id === spot.venue && o.visible)?.interaction?.standAt
+        return point && samePoint(point, spot.anchor) && !awaitingRescue(town, r.id)
+          && !asleepAt(now + STEP_MINUTES, habitOf(town, r.id, now))
+      })
+    const started = date.started
+    const done = started !== undefined && now >= started + stop.durationMinutes
+    if (!b || !valid || done || (started === undefined && now >= date.deadline)) {
+      if (done && b && valid) {
+        remember(town, a.id, b.id, 'outing', stop.action)
+        befriend(town, a.id, b.id, 5)
+        logJournal(town, [a.id, b.id], `${a.name}和${b.name}一起${stop.action}，相約下次再聚`, 'leisure')
+      } else logJournal(town, [a.id, date.partner], `${a.name}的邀約臨時取消，改天再約`, 'leisure')
+      for (const r of pair) {
+        r.impulse = null
+        if (done && b && valid) {
+          r.socialCooldownUntil = Math.max(r.socialCooldownUntil, now + 5)
+          r.activityUntil = now
+          r.currentAction = '結束聚會'
+        } else if (!awaitingRescue(town, r.id)) waitSafely(r, now, '改天再約')
+      }
+      continue
+    }
+    if (started !== undefined || !together) continue
+    for (const r of pair) {
+      const own = r.impulse!
+      r.impulse = { ...own, outing: { ...own.outing!, started: now } }
+      r.currentAction = `和${r === a ? b.name : a.name}一起${stop.action}`
+      r.activityUntil = now + stop.durationMinutes + STEP_MINUTES
+      if (ATE.test(stop.action)) r.ateAt = now
+    }
+  }
 }
 
 function advanceResident(resident: ResidentState, definition: ResidentDefinition, project: MapProject, now: number, town: TownSimulationState) {
@@ -1600,7 +1746,8 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   }
   if (resident.activity !== 'walking' && resident.activity !== 'waiting') {
     // 店員走了、店打烊：還在店裡逛的客人也跟著離開。
-    const closing = !town.story && resident.activity === 'visiting' && !keeperOf(resident, resident.sceneId) && !shopOpen(town.residents, resident.sceneId)
+    // 結伴時由 updateOutings 一次處理兩人，避免同時打烊各自離開而漏記取消。
+    const closing = !resident.impulse?.outing && !town.story && resident.activity === 'visiting' && !keeperOf(resident, resident.sceneId) && !shopOpen(town.residents, resident.sceneId)
     if (now < resident.activityUntil && !closing) return
     // 剛在廚房煮好飯：先坐下來吃，吃完再照原本的安排走。
     // 在廚房救火、修東西的不算煮了飯（不會滅完火就坐在別人家吃晚餐）。
@@ -1982,6 +2129,8 @@ export function tickTownSimulation(state: TownSimulationState, project: MapProje
       return scene ? walkGrid(scene) : null
     })
     if (next.interactionsEnabled) {
+      updateOutings(next, project, outdoorId)
+      inviteFriends(next, project, outdoorId)
       const available = next.incidents?.some(event => event.kind === 'injury' && event.status !== 'resolved')
         ? next.residents.filter(resident => !awaitingRescue(next, resident.id)) : next.residents
       startInteractions(next, available, next.timeMinutes, outdoorId)

@@ -159,8 +159,10 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       const previous = poseRef.current
       poseRef.current = pose
       poseCache.set(currentResident.id, pose)
+      const pier = currentResident.impulse?.outing?.venue === 'lake-pier' ? currentResident.impulse.outing.anchor : null
       let action = poseSource && poseImage && !pose.walking && !currentResident.path.length
-        ? actionPoseFor(currentResident, spots?.get(poseSpotKey(currentResident.position))) : null
+        ? actionPoseFor(currentResident, spots?.get(poseSpotKey(pier ?? currentResident.position))) : null
+      if (pier && action?.kind === 'fish') action.x += (currentResident.position.x - pier.x) * 12
       // 舊存檔可能有兩人已坐在同一張椅子，後到者站在旁邊。
       if (!indoor && action?.kind === 'sit' && group.getLayer()?.getChildren().some(node =>
         node instanceof Konva.Group && node !== group && node.getAttr('posing') && node.getAttr('poseSeat') === action?.spot.objectId)) action = null

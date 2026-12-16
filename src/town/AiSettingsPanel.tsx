@@ -192,12 +192,21 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
   const resetUsage = () => void run('reset', () => request('/api/settings/usage/reset', { method: 'POST' }), () => '花費統計已歸零，從現在重新計算。')
 
   return <section className="ai-settings" role="dialog" aria-label="AI 設定">
-    <header><strong>AI 設定</strong><small>Claude 與 DeepSeek 的金鑰、模型與花費</small><button type="button" className="ai-settings-close" onClick={onClose} aria-label="關閉 AI 設定">×</button></header>
+    <header><strong>AI 設定</strong><small>管理居民使用的模型與花費上限</small><button type="button" className="ai-settings-close" onClick={onClose} aria-label="關閉 AI 設定">×</button>
+      {settings && <nav aria-label="設定捷徑">
+        {['Claude', ...(settings.deepseek ? ['DeepSeek'] : []), '花費'].map(name =>
+          <button type="button" key={name} onClick={event => {
+            const section = event.currentTarget.closest('.ai-settings')?.querySelector<HTMLElement>(`[data-section="${name}"]`)
+            section?.focus({ preventScroll: true })
+            section?.scrollIntoView({ block: 'start' })
+          }}>{name}</button>)}
+      </nav>}
+    </header>
     {loadError && <p className="ai-settings-note" role="alert">{loadError === 'missing' ? '這個版本沒有本機伺服器（例如打包後的靜態網頁），無法在這裡設定 AI。請用 npm run dev 開啟小鎮。' : '讀不到設定，請確認本機伺服器還開著。'}</p>}
     {!settings && !loadError && <p className="ai-settings-note">讀取中…</p>}
     {settings && <>
-      <div className="ai-settings-block">
-        <h3>金鑰</h3>
+      <div className="ai-settings-block" data-section="Claude" tabIndex={-1}>
+        <h3>Claude 金鑰</h3>
         <p className="ai-settings-status" data-configured={settings.configured && settings.enabled}>{keyStatus(settings)}</p>
         <form onSubmit={saveKey}>
           <label htmlFor="ai-settings-key">{settings.keySource === 'file' || settings.keySource === 'browser' ? '換一把金鑰' : '貼上 Claude API 金鑰'}</label>
@@ -213,7 +222,7 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
       </div>
 
       <div className="ai-settings-block">
-        <h3>模型</h3>
+        <h3>Claude 模型</h3>
         <div className="ai-settings-models" role="radiogroup" aria-label="選擇模型">
           {settings.models.map((model) => <label key={model.id} data-selected={model.id === settings.model}>
             <input type="radio" name="ai-model" value={model.id} checked={model.id === settings.model} disabled={busy !== null} onChange={() => chooseModel(model.id)} />
@@ -224,7 +233,7 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
         <small className="ai-settings-hint">價格是每百萬 token 的美金（輸入／輸出）。小鎮一次對話或思考大約用掉一兩千 token。</small>
       </div>
 
-      {settings.deepseek && <div className="ai-settings-block" data-testid="ai-settings-deepseek">
+      {settings.deepseek && <div className="ai-settings-block" data-testid="ai-settings-deepseek" data-section="DeepSeek" tabIndex={-1}>
         <h3>DeepSeek</h3>
         <p className="ai-settings-status" data-configured={settings.deepseek.configured && settings.enabled}>{deepseekStatus(settings.deepseek)}</p>
         <form onSubmit={saveDeepseekKey}>
@@ -245,7 +254,7 @@ export function AiSettingsPanel({ onClose, onChanged }: { onClose: () => void; o
         <small className="ai-settings-hint">開新遊戲時可以替每位居民選 Claude 或 DeepSeek：他的想法和說的話都由那一家寫，兩家互不干涉；不同家的兩人聊天時，各自只寫自己那一句。只設一把金鑰時，全部居民都用那一家。DeepSeek 價格以尖峰時段估算（離峰半價）；下面「花費」會分開列出兩家各花多少，上限則是兩家合計。</small>
       </div>}
 
-      <div className="ai-settings-block">
+      <div className="ai-settings-block" data-section="花費" tabIndex={-1}>
         <h3>花費</h3>
         <p className="ai-settings-spent"><span>{dateLabel(settings.usageSince)} 起估計花了</span><strong data-testid="ai-spent">{usd(settings.spentUsd)}</strong>{settings.budgetUsd !== null && <small>／上限 {usd(settings.budgetUsd)}</small>}</p>
         {settings.budgetUsd !== null && <div className="ai-settings-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, settings.spentUsd / settings.budgetUsd * 100)}%` }} data-over={settings.overBudget} /></div>}

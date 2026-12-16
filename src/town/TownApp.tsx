@@ -724,16 +724,19 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
             <header><span className="mayor-orders-portrait"><img src={getTownSprite('npc-mayor')} alt="" /></span><div><strong>給鎮長的指令</strong><small>{mayor ? `鎮長現在：${mayor.currentAction} · ${project.scenes.find(({ id }) => id === mayor.sceneId)?.name ?? ''}` : '小鎮還沒有鎮長'}</small></div>
               <button className="mayor-orders-close" aria-label="關閉指令面板" onClick={() => setBoardOpen(false)}>×</button></header>
             <form onSubmit={(event) => { event.preventDefault(); orderMayor(boardDraft) }}>
-              <label htmlFor="mayor-order-text">想請鎮長做什麼？</label>
+              <label htmlFor="mayor-order-text">想請鎮長做什麼？<span aria-hidden="true">{boardDraft.length} / 40</span></label>
               <div><input id="mayor-order-text" ref={boardInputRef} maxLength={40} value={boardDraft} placeholder="例如：大家到噴泉集合" onChange={(event) => setBoardDraft(event.target.value)} />
                 <button type="submit" disabled={!boardDraft.trim()}>交代</button></div>
             </form>
-            <div className="mayor-orders-examples" aria-label="指令範例">{orderExamples().map((example) => <button key={example} type="button" onClick={() => { setBoardDraft(example); boardInputRef.current?.focus() }}>{example}</button>)}</div>
+            <div className="mayor-orders-examples" aria-label="指令範例">
+              <strong>快捷指令</strong>
+              {orderExamples().map((example) => <button key={example} type="button" aria-pressed={boardDraft === example} onClick={() => { setBoardDraft(example); boardInputRef.current?.focus() }}>{example}</button>)}
+            </div>
             {boardReply && <p className="mayor-orders-reply" role="status" data-ok={boardReply.ok}>{boardReply.text}{boardReply.residentIds.length > 0 && boardReply.residentIds.length <= 3 && boardReply.residentIds.map((id) => {
               const resident = simulation.residents.find((item) => item.id === id)
               return resident && <button key={id} type="button" onClick={() => selectResident(id)}>看{resident.name}</button>
             })}</p>}
-            <p className="mayor-orders-help">沒點名就是鎮長自己去；點名居民（「○○去書屋」）由鎮長請他們去；「跟○○說…」鎮長會去轉告；其他內容鎮長會貼到噴泉旁的布告欄。</p>
+            <p className="mayor-orders-help">沒點名時鎮長會親自前往。輸入「○○去書屋」可指派居民，「跟○○說…」可請鎮長轉告。其他內容會貼到噴泉旁的布告欄。</p>
             {(posts.length > 0 || simulation.pendingNotices.length > 0) && <div className="mayor-orders-board"><small>布告欄上的公告</small><ul aria-label="布告欄上的公告">
               {simulation.pendingNotices.map(({ input, queuedAt }) => <li key={`pending-${queuedAt}-${input.text}`} data-pending="true">{input.text}<small>鎮長正拿去貼</small></li>)}
               {[...posts].reverse().map((post) => {

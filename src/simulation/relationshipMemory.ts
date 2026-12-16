@@ -6,6 +6,7 @@ const count = z.number().int().nonnegative()
 const bond = z.object({
   lastAt: minute, chats: count, greetings: count, services: count, quarrels: count,
   lastChat: minute.optional(), topic: z.string().max(40).optional(),
+  outing: z.object({ at: minute, action: z.string().max(40), count }).optional(),
   conflict: z.object({ at: minute, kind: z.enum(['quarrel', 'slander', 'harm']), offender: z.string().optional() }).optional(),
   reconciledAt: minute.optional(),
   help: z.object({ at: minute, helper: z.string(), thanked: z.boolean() }).optional(),
@@ -27,14 +28,14 @@ export function readRelationships(data: unknown, residents: readonly Person[], n
     if (!parsed.success) continue
     const m = parsed.data
     const member = (id: string) => id === a.id || id === b.id
-    if (m.lastAt > now || [m.conflict?.at, m.help?.at, m.lastChat, m.reconciledAt].some(t => t !== undefined && t > m.lastAt)) continue
+    if (m.lastAt > now || [m.conflict?.at, m.help?.at, m.lastChat, m.reconciledAt, m.outing?.at].some(t => t !== undefined && t > m.lastAt)) continue
     if ((m.help && !member(m.help.helper)) || (m.conflict?.offender && !member(m.conflict.offender))) continue
     result[key] = m
   }
   return result
 }
 
-type Experience = 'greeting' | 'service' | 'quarrel' | 'help' | 'thanks' | 'reconcile' | 'slander' | 'harm' | 'chat'
+type Experience = 'greeting' | 'service' | 'quarrel' | 'help' | 'thanks' | 'reconcile' | 'slander' | 'harm' | 'chat' | 'outing'
 
 /** 幫忙時第一位是施助者，傷害或造謠時第一位是起因者。 */
 export function remember(state: State, a: string, b: string, event: Experience, topic?: string) {
@@ -54,7 +55,9 @@ export function remember(state: State, a: string, b: string, event: Experience, 
     delete m.conflict
     m.reconciledAt = now
   }
-  if (topic) {
+  if (topic && event === 'outing') {
+    m.outing = { at: now, action: topic.slice(0, 40), count: (m.outing?.count ?? 0) + 1 }
+  } else if (topic) {
     m.chats++
     m.lastChat = now
     m.topic = topic.slice(0, 40)
@@ -80,6 +83,7 @@ export function memoryLine(state: State, self: string, other: Person) {
   if (!m) return ''
   const day = (time: number) => '第' + (1 + Math.floor(time / DAY)) + '天'
   const parts = [`和${other.name}最近一次往來是${day(m.lastAt)}`]
+  if (m.outing) parts.push(`結伴出遊${m.outing.count}次，${day(m.outing.at)}一起${m.outing.action}`)
   if (m.chats) parts.push(`聊過${m.chats}次`)
   if (m.greetings) parts.push(`打過${m.greetings}次招呼`)
   if (m.services) parts.push(`店裡往來${m.services}次`)

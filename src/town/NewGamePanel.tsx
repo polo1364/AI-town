@@ -127,9 +127,11 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
     <section ref={dialogRef} className="new-game-panel" role="dialog" aria-modal="true" aria-labelledby="new-game-title" onMouseDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }}>
       <header>
-        <div><h2 id="new-game-title">開新遊戲</h2><small>每位居民都能改名字、換職業（鎮長、警察、消防員的職業固定），再挑一種性格（每種性格一場只能給一個人），每位居民會自動分配給 Claude 或 DeepSeek 來思考（也可以點名字旁的標籤自己換）。性格會改變他們怎麼過日子：多常聊天、會不會吵架、愛不愛傳話⋯⋯小鎮最後的結局也會不一樣。</small></div>
+        <img src={getTownSprite('town-home-river')} alt="" />
+        <div><h2 id="new-game-title">開新遊戲</h2><small>選一個主題，安排 {allDefinitions.length} 位居民的生活。每個人的性格都會影響小鎮的結局。</small></div>
         <button type="button" className="town-modal-close" aria-label="關閉開新遊戲" onClick={onClose}>×</button>
       </header>
+      <div className="setup-scroll">
       <div className="new-game-tools">
         <button type="button" className="new-game-random-all" onClick={randomAll}>🎲 全部隨機</button>
         <button type="button" onClick={resetAll}>🏡 全部恢復原本的設定</button>
@@ -139,6 +141,10 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
           {[...GAME_LENGTHS, null].map((days) => <button key={days ?? 'endless'} type="button" role="radio" aria-checked={setup.gameDays === days} onClick={() => setSetup((current) => ({ ...current, gameDays: days }))}>{days ? `${days} 天` : '不結束'}</button>)}
         </div>
       </div>
+      <nav className="setup-jump" aria-label="快速前往">
+        <button type="button" onClick={() => dialogRef.current?.querySelector('.new-game-theme')?.scrollIntoView({ block: 'start' })}>遊戲主題</button>
+        <button type="button" onClick={() => dialogRef.current?.querySelector('.new-game-list')?.scrollIntoView({ block: 'start' })}>居民設定 · {allDefinitions.length}</button>
+      </nav>
       <div className="new-game-theme">
         <StoryPicker packId={storyId} incidents={setup.story?.incidents === true} onSelect={pickStory} onLoaded={setStoryPack}
           onIncidents={(on) => setSetup((current) => current.story ? { ...current, story: { packId: current.story.packId, ...(on ? { incidents: true } : {}) } } : current)} />
@@ -167,12 +173,15 @@ export function NewGamePanel({ initial, onStart, onClose }: { initial: GameSetup
         {!storyId && <p>{themePreset(themeId ?? undefined) && <strong>已選：{themePreset(themeId ?? undefined)?.emoji} {themePreset(themeId ?? undefined)?.name}　</strong>}{themeSummary}{themeId !== null && !customEmpty && <small>開場鎮長會貼出第一張公告，每位居民也會有一個相關的小目標；開著 AI 時，他們想事情、排行程、聊天都會繞著它。</small>}</p>}
       </div>
       <div className="new-game-list">
+        <h3 className="setup-roster">居民設定 <span>{allDefinitions.length} 位</span></h3>
+        <p>編輯姓名與職業，為每人選擇不同的性格。點 AI 標籤可切換 Claude 或 DeepSeek。</p>
         <h3>一開始就住在鎮上</h3>
         <ul>{residentDefinitions.map((definition) => row(definition, false))}</ul>
         <h3>警察、消防員與維修師</h3>
         <ul>{serviceDefinitions.map((definition) => row(definition, false))}</ul>
         <h3>之後會陸續搬來</h3>
         <ul>{newcomerDefinitions.map((definition) => row(definition, true))}</ul>
+      </div>
       </div>
       <footer>
         <small>{storyId && storyPack ? `一天演一章，第 ${storyPack.chapters.length} 天晚上 10 點全劇終（不看上面選的天數）。` : setup.gameDays ? `第 ${setup.gameDays} 天晚上 10 點揭曉小鎮的結局。` : '不設結局，小鎮會一直過下去。'}開新遊戲會讓小鎮從第 1 天重新開始，居民的記憶也會清空。</small>
