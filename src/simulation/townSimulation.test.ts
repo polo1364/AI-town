@@ -19,6 +19,30 @@ it('starts residents on spaced walkable positions instead of overlapping in a pi
   })
 })
 
+it.each([
+  ['去鏡湖划船', '划船', ['lake-boat-rental', 'lake-boat-rental']],
+  ['在廣場休息', '廣場休息', ['plaza-bench-west', 'plaza-bench-east']],
+  ['去鏡湖釣魚', '釣魚', ['lake-pier', 'lake-rock-fishing']],
+  ['在東區運動場跑步', '在東區運動場跑步', ['arts-sprint-159', 'arts-sprint-170']],
+] as const)('滿位時等候，空出後再前往指定位置：%s', (action, word, spots) => {
+  const project = createTownProject()
+  const town = createTownSimulation(project, { interactions: false })
+  town.residents = town.residents.slice(0, 3)
+  for (const resident of town.residents) {
+    resident.impulse = { sceneId: project.scenes[0].id, activity: 'visiting', action, preferredActions: [word], durationMinutes: 60 }
+  }
+  const next = tickTownSimulation(town, project, 1)
+  const targets = (state: TownSimulationState) => state.residents.map(({ destination }) => destination?.kind === 'activity' ? destination.objectId : null)
+  expect(targets(next)).toEqual([...spots, null])
+  expect(next.residents[2].activity).toBe('waiting')
+  const boats = (state: TownSimulationState) => state.residents.map(({ destination }) => destination?.kind === 'activity' ? destination.boatSlot : undefined)
+  if (word === '划船') expect(boats(next)).toEqual([0, 1, undefined])
+  next.residents.shift()
+  const resumed = tickTownSimulation(next, project, 3)
+  expect(targets(resumed)).toEqual([spots[1], spots[0]])
+  if (word === '划船') expect(boats(resumed)).toEqual([1, 0])
+})
+
 function interaction(id: string, action: string): MapObject {
   return {
     id, assetId: 'simulation-test-marker', name: action, position: { x: 7, y: 5 },

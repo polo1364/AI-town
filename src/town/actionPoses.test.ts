@@ -99,7 +99,7 @@ describe('action poses', () => {
     expect(count('town-bed')).toBeGreaterThan(10)
     expect(count('town-bench')).toBeGreaterThanOrEqual(4)
     expect(count('town-couch')).toBeGreaterThanOrEqual(2)
-    expect(count('town-picnic')).toBe(2)
+    expect(count('town-picnic')).toBe(5) // 西岸兩張、南岸兩處營位和野餐草地
     expect(count('town-pier')).toBe(1)
     expect(count('town-crates')).toBeGreaterThanOrEqual(1)
     const outside = project.scenes[0]

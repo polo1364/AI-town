@@ -1,6 +1,12 @@
 import type { MapProject } from '../domain/mapProject'
+import { BIKE_STATIONS } from '../domain/townProject'
+import { assets } from '../assets/manifest'
+import { buildWalkGrid } from '../preview/navigation'
+import { brokenBikeSpot } from '../simulation/repairs'
+import { initialBikes } from '../simulation/vehicles'
 import type { TownSimulationState } from '../simulation/townSimulation'
 import { definitionOf } from '../simulation/residents'
+import { readRelationships } from '../simulation/relationshipMemory'
 import { EVENT_LIMIT, type TownEvent } from './townEvents'
 
 /** 小鎮的進度：存在瀏覽器裡，重新整理後接著過日子；按「新遊戲」才會從頭開始。 */
@@ -42,10 +48,43 @@ function usable(simulation: TownSimulationState | undefined, project: MapProject
     && sceneIds.has(resident.sceneId) && Number.isFinite(resident.position?.x) && Number.isFinite(resident.position?.y) && Array.isArray(resident.path))
 }
 
+// 舊站搬遷只影響借還車及維修位置。
+function relocateStations(simulation: TownSimulationState, project: MapProject) {
+  simulation.bikes = { ...initialBikes(), ...simulation.bikes }
+  for (const resident of simulation.residents) {
+    const repair = resident.impulse?.repair
+    if (repair?.kind === 'bike') {
+      const station = BIKE_STATIONS.find(({ id }) => id === repair.target)!
+      const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')!
+      Object.assign(resident.impulse!, brokenBikeSpot(buildWalkGrid(outdoor, assets), station, simulation.bikes[station.id]))
+      if (simulation.repairJob) simulation.repairJob.working = false
+    } else if (resident.travel?.kind !== 'bike' || resident.travel.stage === 'alighting') continue
+    // 下次規劃時由 planTravel 退回剛刷卡的車，或讓騎乘者從原地改道。
+    resident.path = []
+    resident.destination = null
+    resident.activity = 'waiting'
+    resident.retryAtMinutes = simulation.timeMinutes
+  }
+}
+
 export function loadTown(project: MapProject, storage: Storage | null = defaultStorage()): TownSave | null {
   try {
     const saved = JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null') as Partial<Stored> | null
-    if (!saved || saved.version !== 1 || saved.mapKey !== mapKeyOf(project) || !usable(saved.simulation, project)) return null
+    if (!saved || saved.version !== 1 || !usable(saved.simulation, project)) return null
+    const key = mapKeyOf(project)
+    if (saved.mapKey !== key) {
+      // 南岸、東區均沿邊界延伸，舊路線仍可通行。只接受已驗證的舊圖。
+      if (key !== '772246:44100834') return null
+      if (saved.mapKey === '691177:bfd13d95') relocateStations(saved.simulation, project)
+      else if (saved.mapKey === '691565:cfd89068' || saved.mapKey === '724434:4ee839a8') {
+        saved.simulation.bikes = { ...initialBikes(), ...saved.simulation.bikes }
+      }
+      else return null
+    }
+    const simulation = saved.simulation
+    if (simulation.relationships !== undefined) {
+      simulation.relationships = readRelationships(simulation.relationships, simulation.residents, simulation.timeMinutes)
+    }
     const events = Array.isArray(saved.events)
       ? saved.events.filter((event) => event && Number.isFinite(event.id) && typeof event.text === 'string' && Array.isArray(event.residentIds)).slice(0, EVENT_LIMIT)
       : []

@@ -1,3 +1,4 @@
+import { getTownSprite } from '../assets/manifest'
 import { incidentInfo, type Incident } from '../simulation/incidents'
 import type { ResidentState } from '../simulation/townSimulation'
 import { weatherInfo, type WeatherKind } from '../simulation/weather'
@@ -44,7 +45,7 @@ export function TownToday({ events, day, weather, incidents, residents, mark, on
     <header className="today-masthead" data-weather={weather}>
       <small>晨光日報</small>
       <strong>第 {day} 天</strong>
-      {weather && <p><span aria-hidden="true">{weatherInfo[weather].emoji}</span>{weatherInfo[weather].label} · {weatherInfo[weather].mood}</p>}
+      {weather && <p><img src={getTownSprite(`weather-${weather}`)} alt="" />{weatherInfo[weather].label} · {weatherInfo[weather].mood}</p>}
     </header>
     {headline && <section className="today-headline" aria-label="今日頭條" data-kind={headline.kind}>
       <small>今日頭條</small>

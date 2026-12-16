@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTownProject } from '../domain/townProject'
+import { createTownProject, eastActivities, leisureSpots } from '../domain/townProject'
 import { createTownSimulation, mealOf, RAINCOAT, tickTownSimulation, UMBRELLA, type TownSimulationState } from './townSimulation'
 import { weatherAt, type WeatherKind } from './weather'
 import { fitsWeather } from './weatherSense'
@@ -29,6 +29,117 @@ function run(state: TownSimulationState, minutes: number, each: (state: TownSimu
 }
 
 describe('weather sense', () => {
+  function outing(kind: WeatherKind, action: string, preferredActions: readonly string[]) {
+    const state = createTownSimulation(project, { seed: 5, weather: true, startTimeMinutes: at(8) })
+    state.weatherSeed = seedFor(kind, at(8), at(9))
+    state.weather = 'sunny'
+    const resident = state.residents.find(({ id }) => id === 'xia')!
+    resident.impulse = { sceneId: OUTDOOR, activity: 'visiting', action, preferredActions, durationMinutes: 40 }
+    return { state, resident }
+  }
+
+  it('routes a lake stroll to a lakeside rest stop even when both benches are busy', () => {
+    const stroll = leisureSpots.find(spot => spot.id === 'stroll')!
+    const { state } = outing('sunny', stroll.action, stroll.words)
+    const scene = project.scenes.find(scene => scene.id === OUTDOOR)!
+    for (const [i, key] of ['lake-bench-west', 'lake-bench-south'].entries()) {
+      const other = state.residents[i]
+      other.position = scene.objects.find(object => object.id === key)!.interaction!.standAt
+      other.activity = 'visiting'
+      other.activityUntil = at(9)
+    }
+    const next = tickTownSimulation(state, project, 1)
+    expect(next.residents.find(r => r.id === 'xia')?.destination).toMatchObject({ objectId: expect.stringMatching(/^lake-bench-/) })
+  })
+
+  it('reroutes a resident already heading to the boat rental when fog arrives', () => {
+    const { state } = outing('sunny', '去鏡湖划船', ['划船'])
+    const walking = tickTownSimulation(state, project, 1)
+    expect(walking.residents.find(r => r.id === 'xia')?.destination).toMatchObject({ objectId: 'lake-boat-rental' })
+    const next = tickTownSimulation({ ...walking, weatherSeed: seedFor('fog', at(8), at(9)) }, project, 1)
+    expect(next.residents.find(r => r.id === 'xia')?.destination).toMatchObject({ objectId: expect.stringMatching(/^lake-bench-/) })
+    const cleared = tickTownSimulation({ ...next, weatherSeed: state.weatherSeed }, project, 1)
+    expect(cleared.residents.find(r => r.id === 'xia')?.destination).toMatchObject({ objectId: 'lake-boat-rental' })
+  })
+
+  it('出發前已經下起小雨，排好的東區活動改往室內', () => {
+    for (const { action } of eastActivities) {
+      const { state, resident } = outing('drizzle', action, [action])
+      state.weather = 'drizzle'
+      resident.activity = 'waiting'
+      resident.destination = null
+      resident.path = []
+      const next = tickTownSimulation(state, project, 1)
+      expect(next.residents.find(r => r.id === 'xia')?.targetSceneId, action).not.toBe(OUTDOOR)
+    }
+  })
+
+  it('still cancels a picnic when drizzle begins', () => {
+    const { state, resident } = outing('drizzle', '在鏡湖邊野餐', ['野餐'])
+    resident.activity = 'visiting'
+    resident.activityUntil = at(9)
+    resident.currentAction = '在鏡湖邊野餐'
+    const next = tickTownSimulation(state, project, 1)
+    const visitor = next.residents.find(r => r.id === 'xia')!
+    expect(visitor.impulse).toBeNull()
+    expect(visitor.currentAction).not.toContain('野餐')
+  })
+
+  it('keeps the injured resident in place through a weather change and routes the responder to them', () => {
+    const { state, resident } = outing('drizzle', '在鏡湖邊野餐', ['野餐'])
+    state.incidentsEnabled = true
+    state.randomIncidents = false
+    resident.currentAction = '扭到腳，坐在原地等人來幫忙'
+    resident.activity = 'waiting'
+    resident.retryAtMinutes = at(12)
+    const location = { ...resident.position }
+    // 舊存檔只有原本的目的地，沒有受傷座標。
+    state.incidents = [{
+      id: 1, kind: 'injury', sceneId: OUTDOOR, victimIds: [resident.id], responderId: 'yu',
+      reportedAt: state.timeMinutes, status: 'reported', title: '途中扭傷',
+      stop: { incidentId: 1, sceneId: OUTDOOR, activity: 'working', action: '去救扭傷的小夏', preferredActions: ['野餐'], durationMinutes: 30, keepAction: true },
+    }]
+    let reached = false
+    const end = run(state, 100, current => {
+      const event = current.incidents![0]
+      if (event.status === 'resolved') return
+      const patient = current.residents.find(r => r.id === resident.id)!
+      expect(patient.position).toEqual(location)
+      expect(patient.activity).toBe('waiting')
+      if (event.status === 'handling') {
+        reached = true
+        expect(current.residents.find(r => r.id === event.responderId)?.position).toEqual(location)
+      }
+    })
+    expect(reached).toBe(true)
+    expect(end.incidents![0].status).toBe('resolved')
+    expect(end.residents.find(r => r.id === resident.id)?.currentAction).not.toContain('扭到腳')
+    expect(state.incidents[0].stop.standAt).toBeUndefined()
+  })
+
+  it('distinguishes lake and stream fishing even when the preferred locations are occupied', () => {
+    for (const [action, expected] of [['去鏡湖釣魚', /^lake-/], ['在溪邊釣魚', /^river-/]] as const) {
+      const { state } = outing('sunny', action, ['釣魚'])
+      const scene = project.scenes.find(scene => scene.id === OUTDOOR)!
+      const spots = scene.objects.filter(o => expected.test(o.id) && o.interaction?.action.includes('釣魚'))
+      for (const [i, spot] of spots.entries()) {
+        const other = state.residents[i]
+        other.position = spot.interaction!.standAt
+        other.activity = 'visiting'
+        other.activityUntil = at(9)
+      }
+      const next = tickTownSimulation(state, project, 1)
+      expect(next.residents.find(r => r.id === 'xia')?.destination).toMatchObject({ objectId: expect.stringMatching(expected) })
+    }
+  })
+
+  it('preserves assigned outdoor work when rain starts', () => {
+    const { state, resident } = outing('drizzle', '到指定位置工作', [])
+    resident.impulse = { ...resident.impulse!, activity: 'working', standAt: resident.position }
+    const next = tickTownSimulation(state, project, 1)
+    expect(next.residents.find(r => r.id === 'xia')?.impulse).toEqual(resident.impulse)
+  })
+
   it('keeps lines in step with the weather and the hour', () => {
     expect(fitsWeather('今天天氣這麼好，一起去走走吧！', 'storm', at(10))).toBe(false)
     expect(fitsWeather('今天天氣這麼好，一起去走走吧！', 'sunny', at(10))).toBe(true)

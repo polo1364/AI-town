@@ -17,9 +17,14 @@ interface TerrainLayerProps {
 const WATER_RELAX_PASSES = 12
 // 沙灘、森林地面這類「自然地形」也一樣鬆弛成柔和的曲線；它們先畫，道路再壓在上面，路口才會方正乾淨。
 const SOFT_RELAX_PASSES: Record<string, number> = { 'town-sand': 10, 'town-forest-floor': 6 }
+// 紋理以格數決定重複週期，擴建時既有街區的鋪面比例不變。
+const PATTERN_CELLS: Record<string, number> = {
+  'town-grass': 5, 'town-path': 4, 'town-water': 5, 'town-room-floor': 3,
+}
 
 const SmoothTerrainRegion = memo(function SmoothTerrainRegion({ assetId, gridSize, keys, bounds }: { assetId: string; gridSize: number; keys: readonly string[]; bounds?: { width: number; height: number } }) {
   const asset = getAsset(assetId)
+  const patternSize = gridSize * (PATTERN_CELLS[assetId] ?? 1.5)
   // 載入中先不畫（底色會露出來）；確定載入失敗才畫成暗紅色並標出素材名稱。
   const { image, failed } = useAssetImageState(asset.src)
   const relax = assetId === 'town-water' ? WATER_RELAX_PASSES : SOFT_RELAX_PASSES[assetId] ?? 0
@@ -29,7 +34,9 @@ const SmoothTerrainRegion = memo(function SmoothTerrainRegion({ assetId, gridSiz
     {contours.length > 0 && <Shape listening={false} fillRule="evenodd"
       fill={image ? undefined : failed ? '#7f1d1d' : 'transparent'}
       fillPatternImage={image ?? undefined}
-      fillPatternScale={image ? { x: gridSize * 1.5 / image.width, y: gridSize * 1.5 / image.height } : undefined}
+      fillPatternScale={image ? { x: patternSize / image.width, y: patternSize / image.height } : undefined}
+      stroke={assetId === 'town-water' ? '#947038' : assetId === 'town-path' ? '#cc984e' : undefined}
+      strokeWidth={gridSize * (assetId === 'town-water' ? 0.18 : 0.06)}
       sceneFunc={(context, shape) => {
         context.beginPath()
         for (const points of contours) {

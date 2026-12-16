@@ -153,10 +153,12 @@ export const cafeAssets: readonly AssetDefinition[] = [
   asset('cafe-rug', '綠色入口地毯', 'decor', cafeRugSrc, 10, 5),
 ]
 
-const townSources = import.meta.glob<string>('./town/*.png', { eager: true, import: 'default', query: '?url' })
-export const getTownSprite = (id: string): string => townSources[`./town/${id}.png`] ?? placeholderSrc
+const townSources = import.meta.glob<string>(['./town/*.png', './storybook/*.{png,webp}'], { eager: true, import: 'default', query: '?url' })
+export const townSource = (id: string): string | undefined =>
+  townSources[`./storybook/${id}.webp`] ?? townSources[`./storybook/${id}.png`] ?? townSources[`./town/${id}.png`]
+export const getTownSprite = (id: string): string => townSource(id) ?? placeholderSrc
 /** 這張小鎮圖是否已經畫好（還沒畫的會先用預留圖）。 */
-export const hasTownSprite = (id: string): boolean => `./town/${id}.png` in townSources
+export const hasTownSprite = (id: string): boolean => Boolean(townSource(id))
 
 const townFurniture = (id: string, name: string, width: number, height: number): AssetDefinition => {
   const footprint = { width: Math.ceil(width / 12), height: Math.ceil(height / 12) }

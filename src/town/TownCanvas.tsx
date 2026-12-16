@@ -6,7 +6,7 @@ import { useAssetImage } from '../canvas/assetImage'
 import { objectVisualBounds } from '../canvas/objectVisualBounds'
 import { TerrainLayer } from '../canvas/TerrainLayer'
 import type { MapObject, MapScene } from '../domain/mapProject'
-import { OLD_TOWN_HEIGHT } from '../domain/townProject'
+import { EAST_START, OLD_TOWN_HEIGHT } from '../domain/townProject'
 import { rotatedBounds } from '../domain/rotation'
 import type { BoardPost, ResidentState } from '../simulation/townSimulation'
 import type { WeatherKind } from '../simulation/weather'
@@ -14,16 +14,17 @@ import type { Incident } from '../simulation/incidents'
 import { buildWalkGrid } from '../preview/navigation'
 import { AmbientLayer, type AmbientSnapshot } from './AmbientLayer'
 import { AnimatedDoor } from './AnimatedDoor'
-import { WeatherLayer, type WeatherSnapshot } from './WeatherLayer'
+import { WeatherLayer } from './WeatherLayer'
 import { SWAY_AMPLITUDE, swayingObjectIds } from './ambientMotion'
 import { poseSpotsOf } from './actionPoses'
 import { ResidentSprite } from './ResidentSprite'
 import { ParkedVehicles } from './ParkedVehicles'
-import type { Vehicle } from '../simulation/vehicles'
+import { roadGridOf, type Vehicle } from '../simulation/vehicles'
+import { paintTraffic, roadParking, type TrafficActor } from './roadTraffic'
 import { liftBubble, stackBubbles } from './bubbleLayout'
 import { OcclusionPatch } from './OcclusionPatch'
 import { occludersOf } from './occlusion'
-import type { ResidentMotionClock, ResidentPose } from './residentMotion'
+import { rowingSlots, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 import { skyColor, townTimePhase } from './timeOfDay'
 
 const TownTerrain = memo(TerrainLayer)
@@ -127,6 +128,8 @@ const RoomWalls = memo(function RoomWalls({ width, height, wainscot }: { width: 
 
 /** 地圖上牌子的字：螢幕上約 10 像素，放大地圖時不會跟著變大。 */
 const signFont = (scale: number) => Math.max(10, 10 / scale)
+const landmarkLabels = new Set(['shore-stars', 'shore-garden', 'shore-camp', 'shore-bloom', 'shore-photo',
+  'arts-sing-157', 'arts-screen', 'arts-snack-152', 'arts-flowers-159', 'arts-sprint-159'])
 
 /** 建築的名牌：小小的圓角牌子，寬度剛好包住名字，貼在屋頂上方，不擋住旁邊的樹和路。 */
 function BuildingLabel({ object, scale }: { object: MapObject; scale: number }) {
@@ -135,7 +138,8 @@ function BuildingLabel({ object, scale }: { object: MapObject; scale: number }) 
   const width = [...object.name].length * fontSize + padding * 2
   const height = fontSize * 1.5
   const visual = objectVisualBounds(getAsset(object.assetId), object.rotation)
-  const x = object.position.x * 12 - width / 2
+  const center = landmarkLabels.has(object.id) ? visual.x + visual.width / 2 : 0
+  const x = (object.position.x + center) * 12 - width / 2
   // 貼著地圖最上緣的大樓：牌子往下壓在屋頂上，不要超出地圖看不到。
   const y = Math.max(2 / scale, (object.position.y + visual.y) * 12 + (buildingTopPadding[object.assetId] ?? 0) - height - 1 / scale)
   // 名牌在每格重畫的環境動畫層上；陰影模糊很耗時，所以快取成一張小圖。
@@ -201,12 +205,19 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, v
   // Keep fractional feet positions and gait phases across scene changes, so
   // re-rendering the sprites does not rewind a paused stride.
   const residentPoses = useRef(new Map<string, ResidentPose>())
-  const ambientSnapshot = useRef<AmbientSnapshot>({ residents, timeMinutes: motionClock.timeMinutes, running: motionClock.running, board })
-  useEffect(() => { ambientSnapshot.current = { residents, timeMinutes: motionClock.timeMinutes, running: motionClock.running, board, incidents } })
-  const weatherSnapshot = useRef<WeatherSnapshot>({ weather, timeMinutes: motionClock.timeMinutes })
-  useEffect(() => { weatherSnapshot.current = { weather, timeMinutes: motionClock.timeMinutes } })
+  const ambientSnapshot = useRef<AmbientSnapshot>({ sunny: !weather || weather === 'sunny', residents, timeMinutes: motionClock.timeMinutes, running: motionClock.running, board })
+  useEffect(() => { ambientSnapshot.current = { sunny: !weather || weather === 'sunny', residents, timeMinutes: motionClock.timeMinutes, running: motionClock.running, board, incidents } })
   const [size, setSize] = useState({ width: 1, height: 1 })
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 })
+  const [eastStop, setEastStop] = useState<string | null>(null)
+  const eastVenues = scene.objects.filter(o => o.visible && o.id.startsWith('arts-') && landmarkLabels.has(o.id))
+  const visitEast = (venue: MapObject) => {
+    const scale = Math.max(0.3, Math.min(1.35, size.width / 400, (size.height - 120) / 290))
+    const centerX = (EAST_START + scene.width) * 12
+    setEastStop(venue.id)
+    setView({ scale, x: Math.max(size.width - scene.width * 24 * scale, size.width / 2 - centerX * scale),
+      y: Math.min(0, Math.max(size.height - scene.height * 24 * scale, size.height / 2 + 50 - (venue.position.y + 3) * 12 * scale)) })
+  }
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -217,17 +228,19 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, v
     return () => observer.disconnect()
   }, [])
   const fit = useCallback((initial = false) => {
+    setEastStop(null)
     // 室內房間縮小到真實尺寸後需放大填滿畫面；素材為 2 倍解析度，放到 2 倍仍清晰。
     const maxFitScale = scene.kind === 'indoor' ? 2 : 1.5
     // 地圖往南延伸後，一開始先看原本的小鎮；按「全景」才看整張地圖。
     const focusHeight = initial && scene.kind === 'outdoor' ? Math.min(scene.height, OLD_TOWN_HEIGHT) : scene.height
-    const fitScale = Math.min((size.width - 24) / (scene.width * 24), (size.height - 34) / (focusHeight * 24), maxFitScale)
+    const focusWidth = initial && scene.kind === 'outdoor' ? Math.min(scene.width, EAST_START) : scene.width
+    const fitScale = Math.min((size.width - 24) / (focusWidth * 24), (size.height - 34) / (focusHeight * 24), maxFitScale)
     const phoneOutdoor = initial && scene.kind === 'outdoor' && window.innerWidth <= 600
     const scale = Math.max(0.15, fitScale) * (phoneOutdoor ? 1.05 : 1)
     // 整張地圖放得下就整張置中；放不下時先看北邊的小鎮，但上方最多只留樹梢的空間，不讓畫面上面空一大塊、下面被切掉。
     const fullHeight = scene.height * 24 * scale
     const y = fullHeight <= size.height ? (size.height - fullHeight) / 2 : Math.min((size.height - focusHeight * 24 * scale) / 2, 48 * scale + 8)
-    setView({ scale, x: (size.width - scene.width * 24 * scale) / 2, y })
+    setView({ scale, x: (size.width - focusWidth * 24 * scale) / 2, y })
   }, [scene.width, scene.height, scene.kind, size.width, size.height])
   // 換場景（或第一次量到畫面大小）時重新置中。scene.id 也要算：四間店面同為 14×11、兩間住家同為 13×9。
   // 之後視窗大小改變只把畫面中心留在原處，不會把使用者調好的縮放與位置重置。
@@ -250,10 +263,30 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, v
   const hasWallTiles = useMemo(() => scene.tileLayers.some(({ tiles }) => Object.values(tiles).includes('town-room-wall')), [scene.tileLayers])
   // 長椅、沙發、床、釣魚點：居民停在這些地方時會坐下、躺下或釣魚。
   const poseSpots = useMemo(() => poseSpotsOf(scene.objects, visualPixels), [scene.objects])
+  const water = useMemo(() => new Set(scene.tileLayers.flatMap(layer =>
+    Object.keys(layer.tiles).filter(key => layer.tiles[key] === 'town-water'))), [scene.tileLayers])
   const visibleResidents = residents.filter(({ sceneId }) => sceneId === scene.id)
-  const motionSnapshot = useRef({ residents: new Map<string, ResidentState>(), clock: motionClock })
-  motionSnapshot.current = { residents: new Map(visibleResidents.map((resident) => [resident.id, resident])), clock: motionClock }
-  const objects = scene.objects.filter(({ visible }) => visible)
+  const boats = rowingSlots(visibleResidents)
+  const fixtures = useMemo(() => scene.objects.filter(o => o.visible &&
+    (o.id.startsWith('plaza-') || o.id.startsWith('lake-boat-rental'))).map(visualPixels), [scene.objects])
+  const road = useMemo(() => roadGridOf(scene, walkGrid), [scene, walkGrid])
+  const stations = useMemo(() => new Map(scene.objects.filter(o => o.visible && o.id.startsWith('bike-station-'))
+    .map(o => [o.id.slice('bike-station-'.length), visualPixels(o)])), [scene.objects])
+  const parking = useMemo(() => roadParking(road, stations, bikes, vehicles), [road, stations, bikes, vehicles])
+  const traffic = useRef(new Map<string, TrafficActor>()).current
+  const motionSnapshot = useRef({ residents: new Map<string, ResidentState>(), clock: motionClock, boats, traffic, parking })
+  motionSnapshot.current = { residents: new Map(visibleResidents.map((resident) => [resident.id, resident])), clock: motionClock, boats, traffic, parking }
+  useEffect(() => {
+    const layer = stageRef.current?.findOne<Konva.Layer>('.town-residents')
+    if (!layer || scene.kind !== 'outdoor') return
+    const animation = new Konva.Animation(() =>
+      paintTraffic(traffic, walkGrid, road, motionSnapshot.current.parking.boxes, fixtures), layer)
+    animation.start()
+    return () => { animation.stop() }
+  }, [scene, traffic, walkGrid, road, fixtures, size.width > 0 && size.height > 0])
+  const rented = new Set(boats.values())
+  const objects = scene.objects.filter(({ visible, id }) => visible
+    && !(id === 'lake-boat-rental' && rented.has(0)) && !(id === 'lake-boat-rental-2' && rented.has(1)))
   const timePhase = townTimePhase(motionClock.timeMinutes)
   const floorDecorations = objects.filter(({ assetId }) => floorDecorationIds.has(assetId))
   const sceneObjects = objects.filter(({ assetId }) => !floorDecorationIds.has(assetId))
@@ -282,22 +315,33 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, v
       onWheel={(event) => { event.evt.preventDefault(); zoom(event.evt.deltaY < 0 ? 1.12 : 1 / 1.12) }}>
       <TownTerrain scene={scene} gridSize={24} animateWater backgroundColor={scene.kind === 'outdoor' ? '#b4c984' : '#ead4a1'} />
       <Layer name="town-static-objects" imageSmoothingEnabled>
+        {eastVenues.length > 0 && <Group listening={false}>
+          {['#b55e43', '#c76c4a'].map((fill, lane) => <Rect key={lane} x={150 * 12} y={(138 + lane * 4) * 12}
+            width={24 * 12} height={48} fill={fill} stroke="#ffe6be" strokeWidth={2} cornerRadius={6} />)}
+          {[152, 172].map(x => <Rect key={x} x={x * 12} y={138 * 12} width={4} height={96} fill="#fff6d9" />)}
+          <Rect x={158 * 12} y={113 * 12} width={8 * 12} height={15 * 12} cornerRadius={6} fill="#b84256" stroke="#ffd27a" strokeWidth={3} />
+          <Rect x={159 * 12} y={113 * 12} width={6 * 12} height={15 * 12} fill="#d85b64" />
+        </Group>}
         {floorDecorations.map((object) => <TownObject key={object.id} object={object} scale={1} onEnter={onEnter} />)}
         {scene.kind === 'indoor' && <RoomWalls width={scene.width * 24} height={scene.height * 24} wainscot={hasWallTiles} />}
         {sceneObjects.filter(({ id }) => !swaying.has(id)).map(renderObject)}
       </Layer>
       <AmbientLayer scene={scene} visualOf={visualPixels} snapshot={ambientSnapshot}
         overlay={scene.kind === 'outdoor' && <>
-          {objects.filter((object) => object.assetId.startsWith('town-') && scene.portals.some(({ id }) => id === object.id)).map((object) => <BuildingLabel key={object.id} object={object} scale={view.scale} />)}
+          {objects.filter((object) => landmarkLabels.has(object.id) || (object.assetId.startsWith('town-') && scene.portals.some(({ id }) => id === object.id))).map((object) => <BuildingLabel key={object.id} object={object} scale={view.scale} />)}
           {objects.filter(({ assetId }) => assetId === 'town-notice-board').map((object) => <BoardLabel key={object.id} object={object} scale={view.scale} count={board.length} />)}
         </>}>
         {sceneObjects.filter(({ id }) => swaying.has(id)).map(renderObject)}
       </AmbientLayer>
       <Layer name="town-residents" imageSmoothingEnabled>
-        {scene.kind === 'outdoor' && <ParkedVehicles vehicles={vehicles} bikes={bikes} brokenBikes={brokenBikes} incidents={incidents} objects={objects} visualOf={visualPixels} />}
+        {scene.kind === 'outdoor' && <ParkedVehicles residents={residents} vehicles={parking.displayed} bikes={bikes} brokenBikes={brokenBikes} incidents={incidents} objects={objects} visualOf={visualPixels}
+          onStation={(rect) => {
+            const scale = Math.min(2, size.width / (rect.width + 32))
+            setView({ scale, x: size.width / 2 - (rect.x + rect.width / 2) * scale, y: size.height / 2 - (rect.y + rect.height / 2) * scale })
+          }} />}
         {/* 由後往前畫（腳越下面越前面），每個人後面補畫擋在他前面的物件；選中的居民畫在最上面，名牌和對話泡泡不會被別人擋住。 */}
         {[...visibleResidents].sort((left, right) => Number(left.id === selectedId) - Number(right.id === selectedId) || left.position.y - right.position.y || left.id.localeCompare(right.id)).map((resident) => <Fragment key={`${resident.id}:${scene.id}`}>
-          <ResidentSprite resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} spots={poseSpots} />
+          <ResidentSprite resident={resident} grid={walkGrid} poseCache={residentPoses.current} motionSnapshot={motionSnapshot} indoor={scene.kind === 'indoor'} selected={selectedId === resident.id} scale={view.scale} onSelect={onSelectResident} spots={poseSpots} water={water} />
           <OcclusionPatch residentId={resident.id} occluders={occluders} height={scene.kind === 'indoor' ? 72 : 36} />
         </Fragment>)}
         {/* 對話泡泡層：在所有居民上面，泡泡不會被站在前面的人擋住（每位居民的泡泡由 ResidentSprite 放進來）。 */}
@@ -311,11 +355,23 @@ export function TownCanvas({ scene, residents, board = [], weather, incidents, v
             onMouseLeave={(event) => { const container = event.target.getStage()?.container(); if (container) container.style.cursor = 'grab' }} />
         })}
       </Layer>
-      {weather && <WeatherLayer scene={scene} visualOf={visualPixels} snapshot={weatherSnapshot} />}
+      {weather && <WeatherLayer scene={scene} visualOf={visualPixels} weather={weather} dark={timePhase === 'night'} />}
     </Stage>}
     <div className="town-sky" aria-hidden="true" style={{ backgroundColor: skyColor(motionClock.timeMinutes, scene.kind === 'indoor') }} />
-    <div className="town-map-controls" aria-label="地圖縮放"><button onClick={() => zoom(1.3)} aria-label="放大地圖">＋</button><button onClick={() => zoom(1 / 1.3)} aria-label="縮小地圖">−</button><button onClick={() => fit()}>全景</button></div>
-    {scene.kind === 'outdoor' && <div className="town-map-hint">點房屋進入 · 點居民觀看<span>拖曳移動地圖</span></div>}
+    <div className="town-map-controls" aria-label="地圖縮放">
+      <button onClick={() => zoom(1.3)} aria-label="放大地圖">＋</button><button onClick={() => zoom(1 / 1.3)} aria-label="縮小地圖">−</button>
+      {scene.kind === 'outdoor' && objects.some(({ id }) => id === 'shore-camp') && <button onClick={() => {
+        setEastStop(null)
+        const scale = Math.min(Math.max(0.42, size.width / (EAST_START * 24)), size.height / (22 * 24))
+        setView({ scale, x: (size.width - EAST_START * 24 * scale) / 2, y: size.height - scene.height * 24 * scale - 56 })
+      }}>南岸</button>}
+      {eastVenues.length > 0 && <button aria-expanded={!!eastStop} onClick={() => eastStop ? setEastStop(null) : visitEast(eastVenues[0])}>東區</button>}
+      <button onClick={() => fit()}>全景</button>
+    </div>
+    {eastStop && <div className="town-map-controls east-venues" aria-label="東區娛樂商圈">
+      {eastVenues.map(venue => <button key={venue.id} aria-pressed={eastStop === venue.id} onClick={() => visitEast(venue)}>{venue.name}</button>)}
+    </div>}
+    {scene.kind === 'outdoor' && <div className="town-map-hint">點房屋進入 · 點居民觀看<span>點租借站放大 · 拖曳移動地圖</span></div>}
     {children}
   </div>
 }

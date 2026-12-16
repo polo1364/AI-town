@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { WalkGrid } from '../preview/navigation'
+import { buildWalkGrid, type WalkGrid } from '../preview/navigation'
+import { assets } from '../assets/manifest'
 import type { ResidentState } from '../simulation/townSimulation'
 import { createTownSimulation, tickTownSimulation } from '../simulation/townSimulation'
-import { createTownProject } from '../domain/townProject'
+import { createTownProject, LAKE } from '../domain/townProject'
+import { rowingSlots, rowingSpot } from './residentMotion'
+import { trafficBox, trafficSpot } from './roadTraffic'
 import { advanceResidentPose, crowdOffset, HALF_GRID_STEPS_PER_MINUTE, passingOffset, idleFrameCrop, IDLE_WALK_FRAME, sampleResidentMotion, sampleResidentRoute, steadyFacing, walkFrameCrop, type ResidentMotionClock, type ResidentPose } from './residentMotion'
 
 const resident = (overrides: Partial<ResidentState> = {}): ResidentState => ({
@@ -15,6 +18,31 @@ const resident = (overrides: Partial<ResidentState> = {}): ResidentState => ({
   ...overrides,
 })
 const clock: ResidentMotionClock = { timeMinutes: 480, remainderMinutes: 0, minutesPerSecond: 2, speed: 1, running: true, sampledAt: 1000 }
+
+it('兩船錯時出發或補位，共用同一航道且整圈保持間距', () => {
+  const visitors = ['le', 'hu', 'yu'].map(id => resident({ id, path: [], activity: 'visiting', currentAction: '划船遊鏡湖' }))
+  expect([...rowingSlots(visitors)]).toEqual([['le', 0], ['hu', 1]])
+  let minDistance = Infinity
+  for (let frame = 0; frame < 4800; frame++) {
+    const a = rowingSpot(0, frame * 1000 / 60, LAKE)
+    const b = rowingSpot(1, frame * 1000 / 60, LAKE)
+    minDistance = Math.min(minDistance, Math.hypot(a.x - b.x, a.y - b.y))
+  }
+  expect(minDistance).toBeGreaterThan(80)
+})
+
+it('廣場和西岸各自容納 22 人時，避開障礙且人物矩形不相交', () => {
+  const grid = buildWalkGrid(createTownProject().scenes[0], assets)
+  for (const anchor of [{ x: 46 * 12 + 6, y: 44 * 12 }, { x: 67 * 12 + 6, y: 111 * 12 }]) {
+    const positions: typeof anchor[] = []
+    for (let i = 0; i < 22; i++) {
+      const spot = trafficSpot(anchor, 'person', positions.map(p => trafficBox(p, 'person')), grid)
+      expect(grid.walkable[Math.round(spot.y / 12) - 1][Math.floor(spot.x / 12)]).toBe(true)
+      expect(positions.every(p => Math.abs(p.x - spot.x) >= 24 || Math.abs(p.y - spot.y) >= 36)).toBe(true)
+      positions.push(spot)
+    }
+  }
+})
 /** 一路往右走的路線（不轉彎），量走了多遠比較單純。 */
 const straight = () => resident({ path: [{ x: 3, y: 2 }, { x: 4, y: 2 }, { x: 5, y: 2 }] })
 const STEPS = HALF_GRID_STEPS_PER_MINUTE

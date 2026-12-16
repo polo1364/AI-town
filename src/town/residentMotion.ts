@@ -240,19 +240,30 @@ export function passingOffset(id: string, pose: ResidentPose, others: Iterable<[
 
 export const isRowingAction = (action: string) => action.includes('划船')
 
-/**
- * 划船的人在鏡湖上慢慢繞圈：回傳此刻船的位置（像素）和面向。
- * 每個人從不同的地方出發，兩艘船不會疊在一起。
- */
-export function rowingSpot(residentId: string, nowMs: number, lake: { x: number; y: number; rx: number; ry: number }, tile = 24) {
-  let seed = 0
-  for (const char of residentId) seed = (seed * 31 + char.charCodeAt(0)) % 997
-  const angle = (nowMs / 1000) * (Math.PI * 2 / 80) + (seed / 997) * Math.PI * 2
+
+// 舊存檔未分船號，依居民順序補到空船，超額者留在岸上。
+export function rowingSlots(residents: readonly ResidentState[]) {
+  const slots = new Map<string, 0 | 1>()
+  const occupied = new Set<number>()
+  for (const resident of residents) {
+    if (resident.path.length || resident.travel || !isRowingAction(resident.currentAction)
+      || ['walking', 'waiting', 'chatting'].includes(resident.activity)) continue
+    const preferred = resident.destination?.kind === 'activity' ? resident.destination.boatSlot ?? 0 : 0
+    const slot = occupied.has(preferred) ? (preferred === 0 ? 1 : 0) : preferred
+    if (occupied.has(slot)) continue
+    occupied.add(slot)
+    slots.set(resident.id, slot)
+  }
+  return slots
+}
+
+// 共用小鎮時間，兩船永遠相隔半圈。航道避開東側和南側停泊的小船。
+export function rowingSpot(slot: 0 | 1, nowMs: number, lake: { x: number; y: number; rx: number; ry: number }, tile = 24) {
+  const angle = (nowMs / 1000) * (Math.PI * 2 / 80) + slot * Math.PI
   const centerX = (lake.x + 0.5) * tile
   const centerY = (lake.y + 0.5) * tile
-  const x = centerX + Math.cos(angle) * lake.rx * tile * 0.5
-  // 船的底邊要在水裡：圓心往下一點、上下的幅度小一點。
-  const y = centerY + tile * 0.6 + Math.sin(angle) * lake.ry * tile * 0.35
+  const x = centerX + Math.cos(angle) * lake.rx * tile * 0.42
+  const y = centerY + Math.sin(angle) * lake.ry * tile * 0.3
   const facing: ResidentFacing = -Math.sin(angle) < 0 ? 'left' : 'right'
   return { x, y, facing }
 }

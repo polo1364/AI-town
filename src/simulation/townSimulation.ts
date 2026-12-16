@@ -1,19 +1,20 @@
 import { assets } from '../assets/manifest'
-import { BIKE_DOCKS, elevatorMinutes, homeCapacity, isHomeScene, isTowerScene, NOTICE_BOARD_ID, TOWN_GATE_SPAWN, towerLevelOf } from '../domain/townProject'
+import type { Relationships } from './relationshipMemory'
+import { BIKE_DOCKS, eastActivities, elevatorMinutes, homeCapacity, isHomeScene, isTowerScene, LAKE_STROLL_WORDS, NOTICE_BOARD_ID, TOWN_GATE_SPAWN, towerLevelOf } from '../domain/townProject'
 import type { HalfGridPoint, MapObject, MapProject, MapScene } from '../domain/mapProject'
 import { buildWalkGrid, findPath, isReachable, type WalkGrid } from '../preview/navigation'
 import {
-  bumpTheme, DEFAULT_SEED, finishInteractions, friendshipOf, initialFriendships, logJournal, pairKey, random, rollImpulse, sceneNames, startInteractions, themeErrand, traitsOf,
+  bumpTheme, DEFAULT_SEED, eastOuting, finishInteractions, friendshipOf, initialFriendships, logJournal, pairKey, random, rollImpulse, sceneNames, startInteractions, themeErrand, traitsOf,
   type ImpulseStop, type JournalEntry, type ResidentInteraction, type ResidentStats, type Speech,
 } from './interactions'
 import { personalityFor, traitsFrom, type Traits } from './personalities'
 import { isRainy, weatherAt, weatherInfo, type WeatherKind } from './weather'
 import { clearSky } from './weatherSense'
 import {
-  BOARDING_MINUTES, bikeDropFor, HALF_GRID_STEPS_PER_MINUTE, doorSideOf, bikeStation, curbNear, RIDE_SPEED, routeBetween, EMERGENCY_MIN_WALK, initialBikes, initialVehicles, planBikeTrip, rideSpeedOf, roadGridOf, VEHICLE_HOMES,
+  BOARDING_MINUTES, bikeAvailability, bikeDropFor, HALF_GRID_STEPS_PER_MINUTE, doorSideOf, bikeStation, curbNear, RIDE_SPEED, routeBetween, EMERGENCY_MIN_WALK, initialBikes, initialVehicles, planBikeTrip, rideSpeedOf, roadGridOf, VEHICLE_HOMES,
   type Travel, type Vehicle,
 } from './vehicles'
-import { serviceIncidents, type Incident } from './incidents'
+import { awaitingRescue, serviceIncidents, type Incident } from './incidents'
 import { maybeBreakBike, rentableBikes, serviceRepairs, type RepairJob } from './repairs'
 import { BOARD_ORIGIN, cleanNewsText, createNews, isFresh, newsKnownBy, newsTextAt, type NewsItem } from './news'
 import { themedWeather, themeRules, themeThoughtsFor, type TownTheme } from './themes'
@@ -42,6 +43,7 @@ type Destination = {
   kind: 'activity'
   position: HalfGridPoint
   objectId: string | null
+  boatSlot?: 0 | 1
   action: string
   facing: Facing
 }
@@ -118,6 +120,7 @@ export interface TownSimulationState {
   interactionsEnabled: boolean
   rngState: number
   friendships: Record<string, number>
+  relationships?: Relationships
   pairCooldowns: Record<string, number>
   journal: JournalEntry[]
   journalSeq: number
@@ -413,6 +416,9 @@ function routineFor(resident: ResidentState, definition: ResidentDefinition, now
 
 /** 下雨天不適合的戶外休閒（小雨也不做）。 */
 const NOT_IN_RAIN = /野餐|划船|看星星|等流星|月亮|跳舞|許願|寫生|曬太陽|看風景|看湖景|觀景台/
+const FOG_STROLL = '霧太濃看不到風景，在湖邊散散步'
+const weatherExempt = (stop: ImpulseStop) => stop.incidentId !== undefined || Boolean(stop.repair || stop.sneak || stop.standAt)
+const needsClearView = (stop: ImpulseStop) => stop.activity === 'visiting' && /划船|看風景|看湖景|觀景台|看湖/.test(stop.action)
 /** 兩隻手都要用、撐著傘做不了的戶外工作：下小雨就改到室內。 */
 const NO_UMBRELLA_WORK = /體能訓練|彈吉他|演奏|賣藝|唱歌/
 /** 大雨時改到室內做的戶外工作：[符合的動作, 改到哪裡（home、cafe 或 fire-station）, 改做什麼]。 */
@@ -431,11 +437,11 @@ const STORM_WORK: ReadonlyArray<readonly [RegExp, 'home' | 'cafe-interior' | 'fi
  */
 function rainCheck(stop: ImpulseStop, definition: ResidentDefinition, now: number, town: TownSimulationState | undefined, outdoorId: string | undefined): ImpulseStop {
   if (!town?.weather || !outdoorId || stop.sceneId !== outdoorId) return stop
-  if (stop.incidentId !== undefined || stop.repair || stop.sneak || stop.standAt) return stop
+  if (weatherExempt(stop)) return stop
   if (!isRainy(town.weather)) {
     // 起霧看不到風景、不划船；沒有太陽就不曬太陽。
-    if (stop.activity === 'visiting' && town.weather === 'fog' && /划船|看風景|看湖景|觀景台|看湖/.test(stop.action)) {
-      return { ...stop, action: '霧太濃看不到風景，在湖邊散散步', preferredActions: ['欣賞', '休息'], keepAction: true }
+    if (town.weather === 'fog' && needsClearView(stop)) {
+      return { ...stop, action: FOG_STROLL, preferredActions: LAKE_STROLL_WORDS, keepAction: true }
     }
     if (/曬太陽/.test(stop.action) && town.weather !== 'sunny') return { ...stop, action: stop.action.replace('曬太陽', '休息'), keepAction: true }
     return stop
@@ -444,7 +450,9 @@ function rainCheck(stop: ImpulseStop, definition: ResidentDefinition, now: numbe
   const shelter = (action: string): ImpulseStop => quietHours(now)
     ? { sceneId: definition.homeSceneId, activity: 'resting', action: '雨太大，回家待著', preferredActions: ['休息'], durationMinutes: stop.durationMinutes }
     : { sceneId: 'cafe-interior', activity: 'visiting', action, preferredActions: ['喝', '咖啡'], durationMinutes: stop.durationMinutes }
-  if (stop.activity === 'visiting' && (storm || NOT_IN_RAIN.test(stop.action))) return shelter(storm ? '到咖啡館躲雨' : '下雨了，改到咖啡館坐坐')
+  if (stop.activity === 'visiting' && (storm || NOT_IN_RAIN.test(stop.action) || eastActivities.some(({ action }) => action === stop.action))) {
+    return shelter(storm ? '到咖啡館躲雨' : '下雨了，改到咖啡館坐坐')
+  }
   // 小雨也做不了的工作（撐著傘沒辦法做體能訓練、彈吉他）：跟大雨一樣改到室內。
   if (stop.activity === 'working' && (storm || NO_UMBRELLA_WORK.test(stop.action))) {
     const swap = STORM_WORK.find(([pattern]) => pattern.test(stop.action))
@@ -557,13 +565,16 @@ function updateWeather(state: TownSimulationState, outdoorId: string) {
   if (!state.weatherEnabled || state.weatherSeed === undefined) return
   // 暴風雨主題：那一天一定颳暴風雨。
   const weather = themedWeather(state.theme, state.timeMinutes, weatherAt(state.weatherSeed, state.timeMinutes))
-  if (weather === state.weather) return
+  const previousWeather = state.weather
+  if (weather === previousWeather) return
   state.weather = weather
   const info = weatherInfo[weather]
   logJournal(state, [], `${info.emoji} ${info.start}`, 'weather')
   if (info.rainy) for (const resident of state.residents) {
     if (resident.sceneId !== outdoorId || resident.interaction || !resident.impulse || resident.impulse.sceneId !== outdoorId) continue
+    if (weatherExempt(resident.impulse) || resident.impulse.activity !== 'visiting') continue
     resident.impulse = null
+    if (awaitingRescue(state, resident.id)) continue
     resident.destination = null
     resident.path = []
     resident.activity = 'waiting'
@@ -573,7 +584,7 @@ function updateWeather(state: TownSimulationState, outdoorId: string) {
   // 天氣變了，正在外面做（或正要去外面做）的事不適合了：放下來，換成 routineFor 依天氣改排的行程
   // （大雨去咖啡館躲雨、起霧不看風景、陰天不看星星……）。
   for (const resident of state.residents) {
-    if (resident.phase !== 'day' || resident.interaction) continue
+    if (resident.phase !== 'day' || resident.interaction || awaitingRescue(state, resident.id)) continue
     if (resident.activity === 'waiting' && !resident.destination) continue
     const definition = definitionOf(resident.id)
     if (!definition) continue
@@ -583,7 +594,10 @@ function updateWeather(state: TownSimulationState, outdoorId: string) {
     if (!doingOutside && !headingOutside) continue
     const moved = stop.sceneId !== outdoorId
     const renamed = stop.keepAction && !resident.currentAction.endsWith(stop.action) && resident.activity !== 'walking'
-    if (!moved && !renamed) continue
+    // 起霧與霧散都可能改變同一張地圖上的目的地，包含正騎車前往的路線。
+    const resume = previousWeather === 'fog' && needsClearView(stop) && !weatherExempt(stop)
+    const reroute = headingOutside && resident.activity === 'walking' && (stop.action === FOG_STROLL || resume)
+    if (!moved && !renamed && !reroute) continue
     resident.destination = null
     resident.path = []
     resident.activity = 'waiting'
@@ -1172,13 +1186,18 @@ function staffAt(definition: ResidentDefinition, sceneId: string, stop: RoutineS
   return !stop.planned || definition.routine.some((own) => own.activity === 'working' && own.sceneId === sceneId)
 }
 
-function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineStop, others: readonly ResidentState[] = [], staff = stop.activity === 'working'): { destination: Destination; path: HalfGridPoint[] } | null {
+function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineStop, others: readonly ResidentState[] = [], staff = stop.activity === 'working'): { destination: Destination; path: HalfGridPoint[] } | 'occupied' | null {
   const grid = walkGrid(scene)
-  const interactions = scene.objects.filter((object) => object.visible && object.interaction && (staff || !isStaffPost(object.id)))
+  let interactions = scene.objects.filter((object) => object.visible && object.interaction && (staff || !isStaffPost(object.id)))
   // AI 有時把整句（「在小屋裡慢慢作畫」）當成想做的事：互動名稱出現在那句話裡也算對上。
   const fits = (word: string, action: string) => action.includes(word) || word.includes(action)
   const rank = (object: MapObject) => {
     const action = object.interaction!.action
+    // 鏡湖釣魚與溪邊工作都會命中「釣魚」，先選行程指定的水域。
+    if (stop.action.includes('釣魚') && action.includes('釣魚')) {
+      if (stop.action.includes('鏡湖') && /鏡湖|湖邊/.test(action)) return -1
+      if (stop.action.includes('溪邊') && action.includes('溪邊')) return -1
+    }
     const match = stop.preferredActions.findIndex((word) => fits(word, action))
     if (match >= 0) return match
     return stop.action.includes(action) ? stop.preferredActions.length : stop.preferredActions.length + 1
@@ -1188,12 +1207,42 @@ function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineSt
   // 同樣適合的地方（例如咖啡館的兩張桌子），挑人比較少的那一個，不要全擠在同一處。
   const crowd = (object: MapObject) => others.filter((other) => other.id !== resident.id && other.sceneId === scene.id
     && ((other.destination?.kind === 'activity' && other.destination.objectId === object.id) || samePoint(other.position, object.interaction!.standAt))).length
+  // 固定釣位和東區場地的動畫以站點為中心，不能像廣場散步那樣錯開人物。
+  // 僅保留已選定的目的地，路過或正在等候的人不佔位。
+  const fishing = stop.action.includes('釣魚')
+  if (scene.kind === 'outdoor' && (fishing || eastActivities.some(({ action }) => action === stop.action))) {
+    const spots = interactions.filter(({ interaction }) => fishing
+      ? interaction!.action.includes('釣魚') : interaction!.action === stop.action)
+    if (spots.length) {
+      const best = Math.min(...spots.map(rank))
+      const reserved = new Set(others.flatMap(other => other.id !== resident.id && other.sceneId === scene.id
+        && other.destination?.kind === 'activity' ? [other.destination.objectId] : []))
+      if (!spots.some(spot => rank(spot) === best && !reserved.has(spot.id))) return 'occupied'
+      interactions = interactions.filter(spot => !reserved.has(spot.id))
+    }
+  }
   interactions.sort((left, right) => Number(taken(left)) - Number(taken(right)) || rank(left) - rank(right) || crowd(left) - crowd(right) || left.id.localeCompare(right.id))
+  // 兩張長椅各有一個坐姿錨點。先找同廣場的空椅，不把候位者送往別的景點。
+  const plazaBench = (object: MapObject) => object.id === 'plaza-bench-west' || object.id === 'plaza-bench-east'
+  if (interactions[0] && plazaBench(interactions[0])) {
+    interactions = interactions.filter(object => plazaBench(object) && !others.some(other =>
+      other.id !== resident.id && other.sceneId === scene.id && other.destination?.kind === 'activity' && other.destination.objectId === object.id))
+    if (!interactions.length) return 'occupied'
+  }
   for (const object of interactions) {
     const interaction = object.interaction!
+    // 兩艘船共用一個櫃台。預訂隨目的地解除，離場或天氣改道就能補位。
+    let boatSlot: 0 | 1 | undefined
+    if (object.id === 'lake-boat-rental') {
+      const booked = others.flatMap(other => other.id !== resident.id && other.sceneId === scene.id &&
+        other.destination?.kind === 'activity' && other.destination.objectId === object.id ? [other.destination.boatSlot ?? 0] : [])
+      if (booked.length >= 2) return 'occupied'
+      boatSlot = booked.includes(0) ? 1 : 0
+    }
     const path = findPath(grid, resident.position, interaction.standAt).path
     if (path) return {
-      destination: { kind: 'activity', position: { ...interaction.standAt }, objectId: object.id, action: interaction.action, facing: interaction.facing },
+      destination: { kind: 'activity', position: { ...interaction.standAt }, objectId: object.id, action: interaction.action, facing: interaction.facing,
+        ...(boatSlot !== undefined && { boatSlot }) },
       path: path.slice(1),
     }
   }
@@ -1452,8 +1501,8 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     town.timeMinutes = saved
     delete resident.pendingThought
   }
-  // 聊天中的居民停在原地；聊完由 finishInteractions 還原原本的活動。
-  if (resident.interaction) return
+  // 聊天及等待救援時留在原地，避免換班或改行程時離開。
+  if (resident.interaction || awaitingRescue(town, resident.id)) return
   // 作息看性格：夜貓子晚睡晚起、早起的人早睡早起；平常人偶爾失眠。
   const habit = habitOf(town, resident.id, now)
   // 正在煮飯、或煮好正要（正在）吃：吃完才去睡、才放下手邊的事，不會飯煮好了一口都沒吃。
@@ -1510,11 +1559,22 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
       town.timeMinutes = now
       // 憋了一整天，比平常更想去：擲兩次。
       const scenes = new Set(project.scenes.map(({ id }) => id))
-      const errand = outdoor ? themeErrand(town, resident, scenes, outdoor.id, '下班了，') ?? themeErrand(town, resident, scenes, outdoor.id, '下班了，') : null
+      const errand = outdoor ? themeErrand(town, resident, scenes, outdoor, '下班了，') ?? themeErrand(town, resident, scenes, outdoor, '下班了，') : null
       town.timeMinutes = saved
       // 手上的工作還沒收完的，收完就去；已經空下來的馬上去。
       if (errand && settled) resident.nextUp = { ...errand, planned: true }
       else if (errand) resident.impulse = errand
+    }
+  }
+  // 自發拜訪撲空就接回原行程。沿用 planTravel 處理途中改道、還車。
+  const visit = resident.impulse
+  if (visit?.flexible && visit.friendId && !town.story) {
+    const friend = town.residents.find(other => other.id === visit.friendId)
+    if (!friend || friend.sceneId !== visit.sceneId || friend.phase === 'night') {
+      logJournal(town, [resident.id], `${resident.name}發現${friend?.name ?? '朋友'}不在，先去忙自己的事`, 'impulse')
+      resident.impulse = null
+      waitSafely(resident, now, '朋友不在，重新安排行程')
+      resident.retryAtMinutes = now
     }
   }
   const stop = routineFor(resident, definition, now, town, project.scenes.find(({ kind }) => kind === 'outdoor')?.id)
@@ -1559,7 +1619,10 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
       // 上班時間不會臨時起意跑出去（散步、找朋友、為主題跑腿都等下班）。
       if (town.interactionsEnabled && !resident.nextUp && !lateNight && !shift && !lastOutingPassed(now)) {
         const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')
-        if (outdoor) resident.impulse = rollImpulse(town, resident, town.residents, new Set(project.scenes.map(({ id }) => id)), outdoor.id)
+        if (outdoor) {
+          const available = project.scenes.filter(scene => town.story || shopOpen(town.residents, scene.id))
+          resident.impulse = rollImpulse(town, resident, town.residents, new Set(available.map(scene => scene.id)), outdoor)
+        }
       }
     }
     // 到了吃飯時間還沒吃：先去吃（家裡煮、或去咖啡館麵包坊），吃完再照原本的安排走。
@@ -1596,6 +1659,29 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     if (now < resident.retryAtMinutes) return
     const route = scene.id !== stop.sceneId ? nextPortal(project, resident, stop.sceneId)
       : 'standAt' in stop && stop.standAt ? pointRoute(scene, resident, stop.standAt, stop.action, stop.facing ?? 'down') : activityRoute(scene, resident, stop, town.residents, staffAt(definition, scene.id, stop))
+    if (route === 'occupied') {
+      if (stop.flexible && resident.impulse === stop && !town.story) {
+        const since = stop.waitingSince ?? now
+        if (now - since >= 10) {
+          const nearby = eastActivities.some(show => show.action === stop.action)
+            ? eastOuting(town, resident, town.residents, scene, stop.action) : null
+          const lake = /釣魚|划船/.test(stop.action)
+          const alternative = nearby ?? {
+            sceneId: scene.id, activity: 'visiting' as const, durationMinutes: 25,
+            action: lake ? '沿著鏡湖散步' : '在廣場散步', preferredActions: lake ? LAKE_STROLL_WORDS : ['欣賞噴泉'],
+          }
+          resident.impulse = alternative
+          const reason = `等了十分鐘還沒空位，決定${alternative.action}`
+          logJournal(town, [resident.id], resident.name + reason, 'leisure')
+          waitSafely(resident, now, reason)
+          resident.retryAtMinutes = now
+          return
+        }
+        resident.impulse = { ...stop, waitingSince: since }
+      }
+      waitSafely(resident, now, '場地已滿，等候空位')
+      return
+    }
     if (!route) {
       waitSafely(resident, now, '目前沒有可通行路線，稍後再試')
       return
@@ -1675,7 +1761,6 @@ function vehiclesOf(town: TownSimulationState) {
  */
 function planTravel(town: TownSimulationState, resident: ResidentState, scene: MapScene, grid: WalkGrid) {
   const vehicles = vehiclesOf(town)
-  const bikes = town.bikes!
   const road = roadGridOf(scene, grid)
   const goal = resident.path.length ? resident.path[resident.path.length - 1] : resident.position
   const travel = resident.travel
@@ -1683,7 +1768,8 @@ function planTravel(town: TownSimulationState, resident: ResidentState, scene: M
   if (travel?.stage === 'riding') {
     // 騎到一半改變主意：還在車上，換一個下車的地方，從這裡沿著路騎過去。
     if (travel.kind === 'bike') {
-      const station = bikeDropFor(grid, road, resident.position, goal, bikes)
+      const { occupied } = bikeAvailability(town.bikes!, rentableBikes(town), town.residents, resident.id)
+      const station = bikeDropFor(grid, road, resident.position, goal, occupied)
       const ride = station && routeBetween(road, resident.position, station.dock)
       if (station && ride) {
         resident.travel = { ...travel, toStation: station.id, dropAt: { ...station.dock } }
@@ -1730,7 +1816,8 @@ function planTravel(town: TownSimulationState, resident: ResidentState, scene: M
   if (resident.role === 'police' || resident.role === 'firefighter') return
   // 下雨天不騎車；晚上回家也可以騎。
   if (isRainy(town.weather ?? 'sunny')) return
-  const plan = planBikeTrip(grid, road, resident.position, goal, resident.path.length, bikes, rentableBikes(town))
+  const { occupied, available } = bikeAvailability(town.bikes!, rentableBikes(town), town.residents, resident.id)
+  const plan = planBikeTrip(grid, road, resident.position, goal, resident.path.length, occupied, available)
   if (!plan) return
   resident.travel = plan.travel
   resident.path = plan.path
@@ -1758,8 +1845,9 @@ function changeRide(town: TownSimulationState, resident: ResidentState, scene: M
   const vehicle = travel.vehicleId ? vehicles.find(({ id }) => id === travel.vehicleId) : undefined
   if (travel.stage === 'walk-to-ride') {
     if (travel.kind === 'bike') {
-      // 到站才發現車被借光了：只好走路。
-      if ((rentableBikes(town)[travel.fromStation!] ?? 0) <= 0 || !routeBetween(road, resident.position, travel.dropAt)) return walkOn()
+      // 走到站時可能已經變天，刷卡前再確認一次。
+      if (isRainy(town.weather ?? 'sunny') || (rentableBikes(town)[travel.fromStation!] ?? 0) <= 0 || !routeBetween(road, resident.position, travel.dropAt)) return walkOn()
+      resident.facing = bikeStation(travel.fromStation)?.side === 'south' ? 'down' : 'up'
       bikes[travel.fromStation!] -= 1
       town.bikes = { ...bikes }
       resident.travel = { ...travel, stage: 'boarding', until: now + BOARDING_MINUTES }
@@ -1803,7 +1891,8 @@ function changeRide(town: TownSimulationState, resident: ResidentState, scene: M
   }
   // 騎到了：停好車（腳踏車還到站裡，站滿了就換最近有空位的站）。
   if (travel.kind === 'bike' && (bikes[travel.toStation!] ?? 0) >= BIKE_DOCKS) {
-    const other = goal && bikeDropFor(grid, road, resident.position, goal, bikes, travel.toStation)
+    const { occupied } = bikeAvailability(bikes, rentableBikes(town), town.residents, resident.id)
+    const other = goal && bikeDropFor(grid, road, resident.position, goal, occupied, travel.toStation)
     const ride = other && routeBetween(road, resident.position, other.dock)
     if (other && ride?.length) {
       resident.travel = { ...travel, toStation: other.id, dropAt: { ...other.dock } }
@@ -1813,6 +1902,7 @@ function changeRide(town: TownSimulationState, resident: ResidentState, scene: M
     }
   }
   leaveRide(town, resident)
+  if (travel.kind === 'bike') resident.facing = bikeStation(travel.toStation)?.side === 'south' ? 'down' : 'up'
   // 開車的人從駕駛座車門下來，站在車子旁邊。
   if (vehicle) {
     resident.position = doorSideOf(grid, vehicle)
@@ -1891,7 +1981,11 @@ export function tickTownSimulation(state: TownSimulationState, project: MapProje
       const scene = project.scenes.find(({ id }) => id === sceneId)
       return scene ? walkGrid(scene) : null
     })
-    if (next.interactionsEnabled) startInteractions(next, next.residents, next.timeMinutes, outdoorId)
+    if (next.interactionsEnabled) {
+      const available = next.incidents?.some(event => event.kind === 'injury' && event.status !== 'resolved')
+        ? next.residents.filter(resident => !awaitingRescue(next, resident.id)) : next.residents
+      startInteractions(next, available, next.timeMinutes, outdoorId)
+    }
     recordEpisode(next)
     dressForWeather(next, outdoorId)
   }

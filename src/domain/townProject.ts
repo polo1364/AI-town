@@ -76,17 +76,24 @@ export const BRIDGE_DECK_ROWS: Readonly<Record<'east' | 'south', readonly number
 
 export interface BikeStation { id: string; name: string; dock: HalfGridPoint; side: 'north' | 'south' }
 export const BIKE_STATIONS: readonly BikeStation[] = [
-  { id: 'plaza', name: '噴泉廣場', dock: { x: 60, y: 48 }, side: 'south' },
-  { id: 'cafe', name: '咖啡館', dock: { x: 6, y: 40 }, side: 'south' },
-  { id: 'library', name: '森林書屋', dock: { x: 84, y: 35 }, side: 'north' },
-  { id: 'tower', name: '晨光大樓', dock: { x: 112, y: 38 }, side: 'south' },
-  { id: 'pine', name: '松林小屋', dock: { x: 112, y: 70 }, side: 'south' },
-  { id: 'lake', name: '鏡湖', dock: { x: 56, y: 96 }, side: 'south' },
-  { id: 'market', name: '市集街', dock: { x: 116, y: 90 }, side: 'south' },
-  { id: 'civic', name: '湖畔警消', dock: { x: 128, y: 106 }, side: 'south' },
+  { id: 'plaza', name: '噴泉廣場', dock: { x: 64, y: 48 }, side: 'south' },
+  { id: 'cafe', name: '咖啡館', dock: { x: 22, y: 36 }, side: 'north' },
+  { id: 'library', name: '森林書屋', dock: { x: 84, y: 34 }, side: 'north' },
+  { id: 'tower', name: '晨光大樓', dock: { x: 105, y: 39 }, side: 'south' },
+  { id: 'pine', name: '松林小屋', dock: { x: 118, y: 69 }, side: 'south' },
+  { id: 'lake', name: '鏡湖', dock: { x: 55, y: 96 }, side: 'south' },
+  { id: 'market', name: '市集街', dock: { x: 113, y: 90 }, side: 'south' },
+  { id: 'civic', name: '湖畔警消', dock: { x: 125, y: 124 }, side: 'south' },
+  { id: 'north', name: '北街', dock: { x: 39, y: 21 }, side: 'south' },
+  { id: 'post', name: '郵局', dock: { x: 51, y: 85 }, side: 'south' },
+  { id: 'shore', name: '南岸', dock: { x: 82, y: 145 }, side: 'south' },
+  { id: 'theatre', name: '劇場', dock: { x: 152, y: 39 }, side: 'south' },
+  { id: 'bazaar', name: '夜市', dock: { x: 171, y: 90 }, side: 'south' },
+  { id: 'arena', name: '運動場', dock: { x: 153, y: 131 }, side: 'south' },
 ]
-/** 每站最多停幾台、一開始有幾台。 */
-export const BIKE_DOCKS = 4
+/** 站體上四根車柱的水平位置（占圖寬的比例），由停車和維修共用。 */
+export const BIKE_POSTS = [0.37, 0.53, 0.7, 0.86] as const
+export const BIKE_DOCKS = BIKE_POSTS.length
 export const BIKES_AT_START = 2
 
 function object(
@@ -604,6 +611,47 @@ function buildSouth(outdoor: MapScene, tiles: Record<string, string>, riverCente
   add('fire-hydrant', 'town-hydrant', '消防栓', 138, 124)
   add('civic-sign', 'town-signpost', '往警察局、消防局', 117, 93)
   path(60, 46, 2, 17); path(62, 52, 5, 2); path(62, 61, 4, 2)
+  // 西岸的鏡湖站與東岸的消防局各往南延伸，接上南岸環湖路。
+  path(22, 48, 1, 24)
+  path(60, 62, 1, 10)
+  path(7, 71, 54, 2)
+  path(7, 61, 2, 10)
+  path(61, 71, 6, 2)
+  path(31, 73, 2, 5)
+  path(49, 73, 2, 5)
+  path(33, 77, 16, 1)
+  // 松風山下山口。標牌也是地圖上的定位點。
+  add('shore-stars', 'town-lookout', '松風觀星台', 23, 133, '在觀星台找怪光', { x: 27, y: 141 })
+  add('shore-scope', 'town-theme-telescope', '山坡望遠鏡', 33, 137, '用望遠鏡觀星', { x: 35, y: 140 })
+  add('shore-trail', 'town-trail-arch', '南岸步道口', 12, 133)
+  for (const [index, x, y] of [[0, 1, 131], [1, 7, 135], [2, 2, 149], [3, 11, 150], [4, 34, 150], [5, 25, 147]]) {
+    add(`shore-pine-${index}`, 'town-pine', '南坡松林', x, y)
+  }
+  add('shore-rock', 'town-boulder', '觀星石', 18, 153)
+  // 菜園留出田埂，站在菜畦前工作，農車停在路的另一側。
+  add('shore-garden', 'town-garden-bed', '社區菜園', 48, 135, '在社區菜園澆水', { x: 52, y: 139 })
+  add('shore-garden-east', 'town-garden-bed', '南岸菜畦', 60, 135, '在社區菜園澆水', { x: 64, y: 139 })
+  add('shore-straw', 'town-theme-scarecrow', '田間稻草人', 56, 133)
+  add('shore-cart', 'town-theme-harvest-cart', '南岸農車', 49, 149, '在南岸農車挑蔬果', { x: 51, y: 152 })
+  add('shore-hay', 'town-theme-hay-bales', '乾草堆', 55, 151)
+  add('shore-plot', 'town-theme-veg-plot', '南瓜田', 48, 156)
+  add('shore-plot-east', 'town-theme-veg-plot', '南瓜田', 55, 156)
+  // 鏡湖南岸營地，兩處營位分散人潮。南側是腳踏車補給點。
+  add('shore-camp', 'town-picnic', '湖畔營地', 75, 135, '在湖畔營地搭帳篷', { x: 78, y: 139 })
+  add('shore-camp-east', 'town-picnic', '東營位', 91, 135, '在湖畔營地搭帳篷', { x: 94, y: 139 })
+  add('shore-logs', 'town-theme-firewood', '營地柴堆', 82, 132)
+  add('shore-water', 'town-theme-water-station', '環湖補給站', 90, 148, '在環湖補給站補水', { x: 92, y: 151 })
+  add('shore-lawn', 'town-picnic', '南岸野餐草地', 68, 149, '在鏡湖南岸野餐', { x: 71, y: 153 })
+  add('lake-bench-south-shore', 'town-bench', '南岸長椅', 104, 136, '沿著湖邊散步，坐下來看湖', { x: 107, y: 135 })
+  add('shore-photo', 'town-theme-photo-board', '湖光攝影廊', 126, 136, '在攝影廊取景拍照', { x: 128, y: 139 })
+  add('shore-bloom', 'town-flowerbed', '南岸花徑', 110, 149, '沿南岸花徑賞花', { x: 113, y: 148 }, 'down')
+  for (const [index, x, y] of [[0, 104, 149], [1, 116, 149], [2, 107, 154], [3, 113, 154], [4, 119, 154]]) {
+    add(`shore-bed-${index}`, 'town-flowerbed', '花徑', x, y)
+  }
+  for (const [index, x, y] of [[0, 133, 131], [1, 130, 150], [2, 94, 153], [3, 37, 132]]) {
+    add(`shore-tree-${index}`, 'town-tree', '南岸樹蔭', x, y)
+  }
+  for (const [index, x] of [19, 70, 99, 117].entries()) add(`shore-light-${index}`, 'town-street-lamp', '環湖路燈', x, 134)
   // 新區域的水（溪流下游與鏡湖）用一個看不見的碰撞物件擋住；木橋和棧橋底下可以走。
   const water = object('lake-boundary', 'town-water', '鏡湖與下游溪流', 0, 0)
   water.visible = false
@@ -628,10 +676,14 @@ function buildSouth(outdoor: MapScene, tiles: Record<string, string>, riverCente
 
 /** A separate starting town. The legacy cafe factory and imported project data remain intact. */
 /** 第六輪往東擴建：河對岸多了新街區（原本 52 格寬）。 */
-export const TOWN_WIDTH = 70
+export const EAST_START = 70
+export const TOWN_WIDTH = EAST_START + 22
 /** 第十輪往南延伸：原本的小鎮是 39 格高，南邊多了松風山、鏡湖與市集街。 */
 export const OLD_TOWN_HEIGHT = 39
-export const TOWN_HEIGHT = 66
+export const TOWN_HEIGHT = 81
+
+// 「湖邊」也會命中釣魚岩和野餐墊；兩張長椅的互動都包含「看湖」。
+export const LAKE_STROLL_WORDS = ['看湖', '湖邊散步', '湖邊長椅'] as const
 
 /** 南邊新區域的休閒地點：居民臨時起意去玩的地方（動作字詞要對得上物件的互動）。 */
 export const leisureSpots = [
@@ -639,9 +691,70 @@ export const leisureSpots = [
   { id: 'fish', action: '去鏡湖釣魚', words: ['釣魚'], minutes: [50, 80], outdoorOnly: true },
   { id: 'shop', action: '去市集街逛逛', words: ['逛', '小吃'], minutes: [30, 50], outdoorOnly: true },
   { id: 'picnic', action: '在鏡湖邊野餐', words: ['野餐'], minutes: [40, 60], outdoorOnly: true },
-  { id: 'stroll', action: '沿著鏡湖散步', words: ['湖邊'], minutes: [25, 40], outdoorOnly: true },
+  { id: 'stroll', action: '沿著鏡湖散步', words: LAKE_STROLL_WORDS, minutes: [25, 40], outdoorOnly: true },
   { id: 'row', action: '去鏡湖划船', words: ['划船'], minutes: [40, 70], outdoorOnly: true },
 ] as const
+
+/** 同一份動作名稱用於行程、場地配對和人物動畫。 */
+export const eastActivities = [
+  { id: 'sing', action: '在星光舞台唱歌', themes: ['concert', 'band', 'talentshow', 'festival'] },
+  { id: 'cinema', action: '在露天影院看電影', themes: ['movienight'] },
+  { id: 'snack', action: '到燈籠夜市吃烤串', themes: ['nightmarket', 'cooking', 'fleamarket'] },
+  { id: 'flowers', action: '在婚禮花園送花', themes: ['wedding', 'romance'] },
+  { id: 'sprint', action: '在東區運動場跑步', themes: ['sports', 'health'] },
+] as const
+
+function buildEast(outdoor: MapScene, tiles: Record<string, string>) {
+  // 道路用整格，場地用半格。南北兩條街在原有的東橋、市集、南岸三處接回舊城。
+  const pave = (x: number, y: number, w: number, h: number) => {
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) tiles[`${i},${j}`] = 'town-path'
+  }
+  pave(71, 6, 2, 70)
+  pave(89, 6, 2, 70)
+  for (const y of [6, 32, 51, 64, 74]) pave(73, y, 16, 2)
+  pave(70, 43, 19, 3)
+  pave(67, 71, 6, 2)
+  pave(78, 12, 6, 5)
+  pave(80, 20, 2, 12)
+  pave(80, 34, 2, 9)
+  pave(80, 46, 2, 18)
+  pave(75, 69, 12, 3)
+  const add = (id: string, asset: string, name: string, x: number, y: number) =>
+    outdoor.objects.push(object(`arts-${id}`, asset, name, x, y))
+  const venue = (kind: (typeof eastActivities)[number]['id'], asset: string, name: string, x: number, y: number, px: number, py: number) => {
+    const action = eastActivities.find((item) => item.id === kind)!.action
+    outdoor.objects.push(object(`arts-${kind}-${x}`, asset, name, x, y, action, { x: px, y: py }))
+  }
+  // 舞台與音箱前方各有一個可站立的表演點。
+  venue('sing', 'town-theme-festival-stage', '星光舞台', 157, 21, 161, 25)
+  venue('sing', 'town-theme-drum-kit', '樂團席', 167, 22, 167, 25)
+  add('speaker', 'town-theme-speakers', '音箱', 152, 22)
+  add('flags', 'town-theme-garland-flags', '彩旗', 158, 8)
+  for (const x of [149, 169]) {
+    add(`seat-${x}`, 'town-bench', '觀眾席', x, 29)
+    add(`lantern-${x}`, 'town-theme-lantern-string', '夜市燈籠', x, 71)
+    add(`chairs-${x}`, 'town-theme-wedding-chairs', '典禮座席', x, 121)
+  }
+  add('screen', 'town-theme-movie-screen', '露天影院', 158, 48)
+  add('projector', 'town-theme-projector-blankets', '放映機', 169, 52)
+  for (const x of [152, 166]) venue('cinema', 'town-bench', '電影座席', x, 57, x + 3, 61)
+  venue('snack', 'town-theme-food-booth', '燈籠夜市', 152, 79, 155, 83)
+  venue('snack', 'town-snack-cart', '串燒車', 168, 77, 171, 84)
+  add('stall', 'town-theme-flea-stall', '手作小舖', 149, 94)
+  add('rack', 'town-theme-flea-rack', '古著衣架', 156, 94)
+  venue('flowers', 'town-theme-wedding-arch', '婚禮花園', 159, 110, 161, 114)
+  venue('flowers', 'town-theme-wedding-cake', '喜宴桌', 168, 111, 169, 115)
+  add('bouquet', 'town-theme-wedding-bouquets', '花籃', 152, 111)
+  for (const x of [148, 170]) add(`roses-${x}`, 'town-flowerbed', '玫瑰花圃', x, 116)
+  venue('sprint', 'town-theme-finish-arch', '東區運動場', 159, 134, 162, 139)
+  venue('sprint', 'town-theme-podium', '頒獎台', 170, 135, 162, 143)
+  add('bars', 'town-theme-exercise-bars', '單槓', 151, 155)
+  add('water', 'town-theme-water-station', '飲水台', 168, 155)
+  for (const [i, x, y] of [[0, 145, 3], [1, 173, 2], [2, 147, 48], [3, 170, 43], [4, 147, 104], [5, 170, 104], [6, 141, 152], [7, 176, 151]]) {
+    add(`tree-${i}`, 'town-tree', '街樹', x, y)
+  }
+  for (const x of [146, 175]) for (const y of [23, 55, 77, 121, 137]) add(`lamp-${x}-${y}`, 'town-street-lamp', '東街路燈', x, y)
+}
 
 export function createTownProject(projectId: string = crypto.randomUUID()): MapProject {
   const tiles: Record<string, string> = {}
@@ -661,7 +774,7 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   // Main street and north-south lane form a walkable village skeleton.
   pave(2, 18, 42, 3)
   pave(24, 5, 3, 31)
-  pave(4, 9, 17, 2)
+  pave(4, 9, 20, 2) // 北街接回南北幹道，讓租借站能沿路騎到廣場。
   // 書屋前的路只到書屋門口，不一路鋪到河裡。
   pave(30, 9, 10, 2)
   pave(4, 28, 17, 2)
@@ -746,7 +859,7 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   decorate('hill-vegetables', 'town-garden-bed', '家中的蔬菜田', 35, 68)
   decorate('hill-crates', 'town-crates', '收成的菜籃', 34, 74)
   // 河對岸新街區的布置。
-  decorate('gate-sign', 'town-signpost', '小鎮入口：歡迎來到晨光小鎮', 132, 28)
+  decorate('gate-sign', 'town-signpost', '小鎮入口：歡迎來到晨光小鎮', TOWN_WIDTH * 2 - 5, 28)
   outdoor.objects.push(object('river-fishing-spot', 'town-crates', '溪畔漁具箱', 101, 50, '在溪邊釣魚', { x: 99, y: 52 }, 'left'))
   for (const [index, x, y] of [[1, 132, 2], [3, 106, 60], [4, 133, 62]]) {
     outdoor.objects.push(object(`east-tree-${index}`, 'town-tree', '對岸的松樹', x, y))
@@ -760,6 +873,7 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
   decorate('east-shrub-0', 'town-shrub', '花葉灌叢', 114, 4)
   decorate('east-shrub-1', 'town-shrub', '花葉灌叢', 132, 52)
   buildSouth(outdoor, tiles, riverCenter)
+  buildEast(outdoor, tiles)
   // 郵局和麵包坊門口鋪一小段路，接到南邊的大路。
   for (const [left, top] of [[24, 39], [36, 39]]) for (let y = top; y < top + 2; y += 1) for (let x = left; x < left + 2; x += 1) tiles[`${x},${y}`] = 'town-path'
   // The river is painted with terrain tiles; a hidden collider keeps routes on land.

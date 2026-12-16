@@ -17,6 +17,42 @@ function livedTown(seconds = 400) {
 }
 
 describe('town save', () => {
+  it('從南岸版接續，保留舊行程並補上東區三站', () => {
+    const storage = memoryStorage()
+    const simulation = livedTown(0)
+    simulation.bikes = { ...simulation.bikes, shore: 1 }
+    for (const id of ['theatre', 'bazaar', 'arena']) delete simulation.bikes[id]
+    storage.setItem('town-save:v1', JSON.stringify({ version: 1, mapKey: '724434:4ee839a8', simulation }))
+    const restored = loadTown(project, storage)!.simulation
+    expect(restored.residents).toEqual(simulation.residents)
+    expect(restored.bikes).toMatchObject({ shore: 1, theatre: 2, bazaar: 2, arena: 2 })
+  })
+  it('擴建南岸只補新站，沿用十站版庫存與行程', () => {
+    const storage = memoryStorage()
+    const simulation = livedTown(80)
+    delete simulation.bikes!.shore
+    storage.setItem('town-save:v1', JSON.stringify({ version: 1, mapKey: '691565:cfd89068', simulation }))
+    const restored = loadTown(project, storage)!.simulation
+    expect(restored).toEqual({ ...simulation, bikes: { ...simulation.bikes, shore: 2 } })
+  })
+
+  it('舊站搬遷後保留借出的車，重新規劃還車路線並補上新站', () => {
+    const storage = memoryStorage()
+    const simulation = livedTown(0)
+    const rider = simulation.residents[0]
+    rider.sceneId = project.scenes[0].id
+    rider.position = { x: 60, y: 48 }
+    rider.travel = { kind: 'bike', stage: 'riding', fromStation: 'plaza', toStation: 'cafe', dropAt: { x: 6, y: 40 } }
+    rider.path = [{ x: 59, y: 48 }]
+    simulation.bikes = { plaza: 1, cafe: 3, lake: 1 }
+    storage.setItem('town-save:v1', JSON.stringify({ version: 1, mapKey: '691177:bfd13d95', simulation }))
+    const state = loadTown(project, storage)!.simulation
+    expect(state.bikes).toMatchObject({ plaza: 1, cafe: 3, lake: 1, north: 2, post: 2 })
+    expect(state.residents[0]).toMatchObject({ path: [], destination: null, travel: { stage: 'riding' } })
+    const next = tickTownSimulation(state, project, 1)
+    expect(next.residents[0].travel?.dropAt).not.toEqual({ x: 6, y: 40 })
+  })
+
   it('restores the same town after a reload and keeps living the same life', () => {
     const storage = memoryStorage()
     const simulation = livedTown()

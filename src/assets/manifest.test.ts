@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
-import { assets, getAsset, getAssetSource } from './manifest'
+import { assets, getAsset, getAssetSource, townSource } from './manifest'
+
+it('小鎮地圖、居民及原有動作都使用繪本版素材', () => {
+  const original = import.meta.glob(['./town/*.png', './town-walk/*.png', './town-ride/*.png', './town-pose/*.png'])
+  const storybook = import.meta.glob<string>('./storybook/*.{png,webp}', { eager: true, import: 'default', query: '?url' })
+  for (const path of Object.keys(original)) {
+    const id = path.replace('./town-walk/npc-', './town-walk/walk-').split('/').pop()!.replace(/\.png$/, '')
+    const expected = storybook[`./storybook/${id}.webp`] ?? storybook[`./storybook/${id}.png`]
+    expect(expected, path).toBeTruthy()
+    expect(townSource(id), path).toBe(expected)
+  }
+})
 
 describe('cafe asset pack', () => {
   it('registers a complete original cafe pack with usable geometry', () => {

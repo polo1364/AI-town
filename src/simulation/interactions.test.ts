@@ -1,10 +1,68 @@
 import { describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
-import { activeSpeech, friendshipLabel, friendshipOf, initialFriendships, JOURNAL_LIMIT, pairKey } from './interactions'
+import { activeSpeech, eastOuting, friendshipLabel, friendshipOf, initialFriendships, JOURNAL_LIMIT, logJournal, pairKey } from './interactions'
+import { NEUTRAL_TRAITS } from './personalities'
 import { residentDefinitions } from './residents'
 import { createTownSimulation, tickTownSimulation, type TownSimulationState } from './townSimulation'
 
 const project = createTownProject('interaction-test')
+
+describe('居民自主安排休閒', () => {
+  const outdoor = project.scenes[0]
+  const outing = (town: TownSimulationState) => eastOuting(town, town.residents[0], town.residents, outdoor)
+
+  it('相同時間會依個性選擇，記得今天的決定，也考慮正在前往的朋友', () => {
+    const town = createTownSimulation(project, { startTimeMinutes: 990 })
+    const [me, friend] = town.residents
+    me.sceneId = me.homeSceneId
+    town.traits = { [me.id]: { ...NEUTRAL_TRAITS, energy: 2 } }
+    const sport = outing(town)!
+    expect(sport.action).toContain('跑步')
+    town.traits[me.id] = { ...NEUTRAL_TRAITS, energy: -2 }
+    expect(outing(town)?.action).toContain('電影')
+    town.traits[me.id] = { ...NEUTRAL_TRAITS, social: 2 }
+    const concert = outing(town)!
+    expect(concert.action).toContain('唱歌')
+    logJournal(town, [me.id], me.name + '決定' + concert.action, 'impulse')
+    expect(outing(town)?.action).not.toBe(concert.action)
+    town.traits[me.id] = { ...NEUTRAL_TRAITS }
+    town.friendships[pairKey(me.id, friend.id)] = 55
+    friend.impulse = sport
+    expect(outing(town)?.action).toBe(sport.action)
+    town.residents[2].impulse = sport
+    expect(outing(town)?.action).not.toBe(sport.action)
+    town.weather = 'storm'
+    expect(outing(town)).toBeNull()
+  })
+
+  it('釣位等候十分鐘後自行改去散步，指定行程仍保留；過程不改寫先前的狀態', () => {
+    const town = createTownSimulation(project, { interactions: false })
+    town.residents = town.residents.slice(0, 4)
+    for (const [i, resident] of town.residents.entries()) {
+      resident.impulse = { sceneId: outdoor.id, activity: 'visiting', action: '去鏡湖釣魚',
+        preferredActions: ['釣魚'], durationMinutes: 60, flexible: i === 2 ? true : undefined }
+    }
+    const queued = tickTownSimulation(town, project, 4)
+    expect(queued.residents[2].currentAction).toContain('等候空位')
+    expect(town.residents[2].impulse?.waitingSince).toBeUndefined()
+    const next = tickTownSimulation(queued, project, 2)
+    expect(next.residents[2].impulse?.action).toContain('散步')
+    expect(next.residents[3].currentAction).toContain('等候空位')
+    expect(next.journal.filter(entry => entry.text.includes('等了十分鐘'))).toHaveLength(1)
+  })
+
+  it('朋友離開後結束自發拜訪，不取消指定拜訪', () => {
+    const town = createTownSimulation(project, { interactions: false })
+    const friend = town.residents[2]
+    for (const [i, resident] of town.residents.slice(0, 2).entries()) {
+      resident.impulse = { sceneId: friend.homeSceneId, activity: 'visiting', action: '去找朋友',
+        preferredActions: ['休息'], durationMinutes: 30, friendId: friend.id, flexible: i === 0 ? true : undefined }
+    }
+    const next = tickTownSimulation(town, project, 0.25)
+    expect(next.residents[0].impulse).toBeNull()
+    expect(next.residents[1].impulse?.friendId).toBe(friend.id)
+  })
+})
 
 function runDay(seed: number, seconds = 720) {
   let state = createTownSimulation(project, { seed })

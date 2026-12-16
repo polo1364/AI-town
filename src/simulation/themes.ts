@@ -1161,7 +1161,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   lights: {
     chat: 1.1,
-    errand: { sceneId: 'outdoor', action: '到山坡上找怪光', journal: '想去山坡上看看那道怪光', chance: 0.35, words: ['山頂'] },
+    errand: { sceneId: 'outdoor', action: '到山坡上找怪光', journal: '想去山坡上看看那道怪光', chance: 0.35, words: ['觀星台', '山頂'] },
     topicChance: 0.35,
     topics: [
       { label: '猜怪光是什麼', lines: ['你覺得那道光是什麼？', '我賭是外星人！'] },
@@ -1216,7 +1216,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   blossom: {
     chat: 1.3, warmth: 1.3,
-    errand: { sceneId: 'outdoor', action: '到湖邊賞花', journal: '想去湖邊看看花開得怎樣', chance: 0.45, words: ['湖邊', '湖畔'] },
+    errand: { sceneId: 'outdoor', action: '到湖邊賞花', journal: '想去湖邊看看花開得怎樣', chance: 0.45, words: ['南岸花徑', '湖邊', '湖畔'] },
     topicChance: 0.3,
     topics: [
       { label: '約賞花', lines: ['週末要不要一起去湖邊賞花？', '好啊，我帶便當！'] },
@@ -1260,7 +1260,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   garden: {
     chat: 1.1,
-    errand: { sceneId: 'outdoor', action: '到菜園澆水', journal: '想去菜園看看自己的菜長得怎樣', chance: 0.45, words: ['湖邊', '湖畔'] },
+    errand: { sceneId: 'outdoor', action: '到菜園澆水', journal: '想去菜園看看自己的菜長得怎樣', chance: 0.45, words: ['社區菜園', '湖邊', '湖畔'] },
     topicChance: 0.3,
     topics: [
       { label: '比誰的菜好', lines: ['你的番茄紅了沒？', '還沒，可是我的小黃瓜長好長了！'] },
@@ -1337,7 +1337,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   photo: {
     needs: ['blogger'], chat: 1.1,
-    errand: { sceneId: 'outdoor', action: '在街上找角度拍照', journal: '想去街上拍幾張小鎮的照片', chance: 0.4 },
+    errand: { sceneId: 'outdoor', action: '在街上找角度拍照', journal: '想去街上拍幾張小鎮的照片', chance: 0.4, words: ['攝影廊'] },
     topicChance: 0.3,
     topics: [
       { label: '比照片', lines: ['你拍到什麼好照片了？', '湖邊的夕陽，可惜手抖了一下。'] },
@@ -1590,7 +1590,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   campout: {
     chat: 1.3, warmth: 1.3,
-    errand: { sceneId: 'outdoor', action: '到湖邊搭帳篷', journal: '想去湖邊先把帳篷搭好', chance: 0.4, words: ['湖邊', '湖畔'] },
+    errand: { sceneId: 'outdoor', action: '到湖邊搭帳篷', journal: '想去湖邊先把帳篷搭好', chance: 0.4, words: ['湖畔營地', '湖邊', '湖畔'] },
     topicChance: 0.3,
     topics: [
       { label: '約睡同一頂', lines: ['露營那晚要不要睡同一頂帳篷？', '好啊，可是你不准打呼。'] },
@@ -1689,7 +1689,7 @@ export const THEME_RULES: Readonly<Record<string, ThemeRules>> = {
   },
   bike: {
     chat: 1.1,
-    errand: { sceneId: 'outdoor', action: '到湖邊練騎單車', journal: '想去湖邊騎一圈練練腳力', chance: 0.45, words: ['湖邊', '湖畔'] },
+    errand: { sceneId: 'outdoor', action: '到湖邊練騎單車', journal: '想去湖邊騎一圈練練腳力', chance: 0.45, words: ['環湖補給站', '湖邊', '湖畔'] },
     topicChance: 0.3,
     topics: [
       { label: '聊練習', lines: ['你今天騎了幾圈？', '一圈半，最後半圈是用牽的。'] },

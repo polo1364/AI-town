@@ -1,6 +1,7 @@
 import type { MapProject } from '../domain/mapProject'
 import { isHomeScene } from '../domain/townProject'
 import { befriend, bumpTheme, countStat, friendshipOf, logJournal, random, type ImpulseStop } from './interactions'
+import { remember } from './relationshipMemory'
 import { createNews } from './news'
 import { maliceOf } from './personalities'
 import { MAYOR_ID } from './residents'
@@ -44,6 +45,7 @@ export const incidentInfo: Record<IncidentKind, { emoji: string; label: string }
 export const INCIDENT_CHECK_MINUTES = 30
 /** 平常每次有事的機率；一天大約一兩件。 */
 export const INCIDENT_CHANCE = 0.045
+const FIRE_EVACUATION = '跑到屋外等消防員'
 /** 處理的人太久沒趕到，事情就自己落幕。 */
 const GIVE_UP_MINUTES = 240
 const INCIDENT_LIMIT = 40
@@ -85,6 +87,8 @@ const busy = (resident: ResidentState) => !!resident.interaction || resident.pha
 const onDuty = (state: TownSimulationState, id: string) => state.residents.find((resident) => resident.id === id)
 /** 這個人現在是不是正趕去（或正在）處理這件事。用編號認，存檔再讀回來也認得。 */
 const onCase = (responder: ResidentState, incident: Incident) => responder.impulse?.incidentId === incident.id
+export const awaitingRescue = (state: TownSimulationState, id: string) => state.incidentsEnabled &&
+  state.incidents?.some(event => event.kind === 'injury' && event.status !== 'resolved' && event.victimIds.includes(id))
 
 /** 每一步：開了小鎮事件就看要不要出事、派人去處理、處理完記下來（會直接修改傳入的狀態）。 */
 export function serviceIncidents(state: TownSimulationState, project: MapProject, outdoorId: string) {
@@ -196,12 +200,12 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
     options.push({ weight: 1.2, make: () => {
       const hiker = pickOne(state, people.filter((resident) => resident.sceneId === outdoorId && /看風景|釣魚|野餐|湖邊/.test(resident.currentAction) && resident.id !== rescuer.id))
       if (!hiker) return null
-      // 救援的人直接去受傷的人所在（或正要去）的那個地點。
-      const spot = hiker.destination?.kind === 'activity' && hiker.destination.objectId ? hiker.destination.action : null
-      const words = [...(spot ? [spot] : []), ...(/看風景/.test(hiker.currentAction) ? ['看風景'] : /釣魚/.test(hiker.currentAction) ? ['釣魚'] : ['湖邊', '野餐'])]
+      // 途中也可能扭傷，使用當下的站位，不用原本的目的地。
+      const place = hiker.activity === 'walking' || hiker.travel ? '途中'
+        : /看風景|山頂/.test(hiker.currentAction) ? '山上' : /溪邊/.test(hiker.currentAction) ? '溪邊' : '湖邊'
       return { ...base, kind: 'injury', sceneId: outdoorId, victimIds: [hiker.id], responderId: rescuer.id,
-        title: `${hiker.name}${/看風景/.test(words.join()) ? '在山上' : '在湖邊'}扭到了腳`,
-        stop: { sceneId: outdoorId, activity: 'working', action: `去救扭傷的${hiker.name}`, preferredActions: words, durationMinutes: 30, keepAction: true } }
+        title: `${hiker.name}在${place}扭到了腳`,
+        stop: { sceneId: outdoorId, activity: 'working', action: `去救扭傷的${hiker.name}`, standAt: { ...hiker.position }, preferredActions: [], durationMinutes: 30, keepAction: true } }
     } })
   }
   if (!options.length) return null
@@ -232,7 +236,7 @@ function report(state: TownSimulationState, incident: Incident, outdoorId: strin
     if (!victim || victim.interaction) continue
     if (incident.kind === 'fire') {
       // 失火的人先跑到屋外等。
-      victim.impulse = { sceneId: outdoorId, activity: 'visiting', action: '跑到屋外等消防員', preferredActions: ['欣賞', '休息'], durationMinutes: 40, keepAction: true }
+      victim.impulse = { sceneId: outdoorId, activity: 'visiting', action: FIRE_EVACUATION, preferredActions: ['欣賞', '休息'], durationMinutes: 40, keepAction: true }
       victim.destination = null
       victim.path = []
       victim.activity = 'waiting'
@@ -279,6 +283,22 @@ function followUp(state: TownSimulationState, incident: Incident, outdoorId: str
   const now = state.timeMinutes
   if (!responder || now - incident.reportedAt > GIVE_UP_MINUTES) return resolve(state, incident, false, outdoorId)
   if (incident.status === 'reported') {
+    // 舊存檔可能仍指向景點；重派到傷者所在位置後才能開始處理。
+    if (incident.kind === 'injury') {
+      const victim = onDuty(state, incident.victimIds[0])
+      if (!victim || victim.sceneId !== incident.sceneId) return resolve(state, incident, false, outdoorId)
+      const { x, y } = victim.position
+      if (incident.stop.standAt?.x !== x || incident.stop.standAt.y !== y) {
+        incident.stop = { ...incident.stop, standAt: { x, y } }
+        dispatch(state, incident)
+        return
+      }
+      if (onCase(responder, incident) && responder.activity === 'working' &&
+          (responder.position.x !== x || responder.position.y !== y)) {
+        dispatch(state, incident)
+        return
+      }
+    }
     // 剛好在聊天、還沒出發：聊完再派一次。
     if (!onCase(responder, incident) && !responder.interaction && responder.phase === 'day') dispatch(state, incident)
     if (onCase(responder, incident) && responder.sceneId === incident.sceneId && responder.activity === 'working') {
@@ -315,8 +335,14 @@ function resolve(state: TownSimulationState, incident: Incident, handled: boolea
     : incident.culpritId ? `${incident.title}的事不了了之，大家都在猜是誰幹的` : `${incident.title}的事，後來大家自己想辦法解決了`
   logJournal(state, [incident.responderId, ...incident.victimIds], `${handled ? '✅' : '…'} ${text}`, 'incident', `incident-${incident.id}`)
   if (handled && responder) {
-    for (const victimId of incident.victimIds) befriend(state, victimId, responder.id, 8)
-    if (incident.kind === 'dispute' && incident.victimIds.length === 2) befriend(state, incident.victimIds[0], incident.victimIds[1], 10)
+    for (const victimId of incident.victimIds) {
+      befriend(state, victimId, responder.id, 8)
+      remember(state, responder.id, victimId, 'help')
+    }
+    if (incident.kind === 'dispute' && incident.victimIds.length === 2) {
+      befriend(state, incident.victimIds[0], incident.victimIds[1], 10)
+      remember(state, incident.victimIds[0], incident.victimIds[1], 'reconcile')
+    }
     countIncident(state, responder.id)
     if (TRACKED_CASES.has(incident.kind)) bumpTheme(state, 'solved')
     if (culprit) { caught(state, incident, culprit, responder); bumpTheme(state, 'caught') }
@@ -328,7 +354,8 @@ function resolve(state: TownSimulationState, incident: Incident, handled: boolea
       victim.retryAtMinutes = state.timeMinutes
       victim.currentAction = '包紮好了，慢慢走回鎮上'
     }
-    if (incident.kind === 'fire' && victim.impulse?.sceneId === outdoorId) victim.impulse = null
+    // 等候結束後可能已在前往另一個戶外活動，結案只取消原本的疏散行程。
+    if (incident.kind === 'fire' && victim.impulse?.sceneId === outdoorId && victim.impulse.action === FIRE_EVACUATION) victim.impulse = null
   }
 }
 
@@ -338,6 +365,7 @@ function caught(state: TownSimulationState, incident: Incident, culprit: Residen
     // 爛好人、聖母心（壞心眼是 -2）的人不記仇，還會原諒對方。
     const forgiving = maliceOf(state.traits?.[victimId]) <= -2
     befriend(state, victimId, culprit.id, forgiving ? 2 : -12)
+    remember(state, culprit.id, victimId, forgiving ? 'reconcile' : 'harm')
     const victim = onDuty(state, victimId)
     if (forgiving && victim) {
       logJournal(state, [victimId, culprit.id], `${victim.name}原諒了${culprit.name}：「沒關係，我相信你下次不會再這樣了。」`, 'scheme')

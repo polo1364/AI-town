@@ -10,9 +10,9 @@ import {
 import { townTimePhase } from './timeOfDay'
 import { drawIncidents } from './incidentEffects'
 import type { Incident } from '../simulation/incidents'
-import { actionPoseFor, poseAtlasOf, poseSpotKey, poseSpotsOf, rodTipAt, type PoseSpot } from './actionPoses'
+import { actionPoseFor, poseAtlasOf, poseSpotKey, poseSpotsOf, type PoseSpot } from './actionPoses'
 
-export type AmbientSnapshot = { residents: readonly ResidentState[]; timeMinutes: number; running: boolean; board: readonly BoardPost[]; incidents?: readonly Incident[] }
+export type AmbientSnapshot = { sunny?: boolean; residents: readonly ResidentState[]; timeMinutes: number; running: boolean; board: readonly BoardPost[]; incidents?: readonly Incident[] }
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -63,10 +63,45 @@ export function AmbientLayer({ scene, visualOf, snapshot, children, overlay }: {
       const ctx = (context as unknown as { _context: CanvasRenderingContext2D })._context
       const seconds = reducedMotion() ? 0 : (performance.now() - startedAt.current) / 1000
       drawAmbient(ctx, scene, emitters, spots, snapshot.current, seconds)
+      const screen = rects.get('arts-screen')
+      if (screen) drawProjection(ctx, screen, reducedMotion() ? 0 : snapshot.current.timeMinutes)
       if (snapshot.current.incidents?.length) drawIncidents(ctx, scene, rects, snapshot.current.incidents, snapshot.current.residents, seconds)
     }} />
     {overlay}
   </Layer>
+}
+
+/** 露天銀幕上的小船短片跟著小鎮時鐘播放，暫停時定格。 */
+function drawProjection(ctx: CanvasRenderingContext2D, screen: PixelRect, minutes: number) {
+  ctx.save()
+  ctx.translate(screen.x + screen.width * 0.15, screen.y + screen.height * 0.19)
+  ctx.scale(screen.width * 0.007, screen.height * 0.0095)
+  ctx.beginPath()
+  ctx.roundRect(0, 0, 100, 54, 3)
+  ctx.clip()
+  const sky = ctx.createLinearGradient(0, 0, 0, 42)
+  sky.addColorStop(0, '#383e83')
+  sky.addColorStop(1, '#ffab78')
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, 100, 54)
+  ctx.fillStyle = '#fff6ce'
+  ctx.beginPath()
+  ctx.arc(74, 17, 10, 0, 2 * Math.PI)
+  ctx.fill()
+  ctx.fillStyle = '#326389'
+  ctx.fillRect(0, 35, 100, 19)
+  ctx.fillStyle = '#fbc187'
+  for (let i = 0; i < 4; i++) ctx.fillRect(64 + 5 * Math.sin(minutes + i), 36 + i * 5, 17, 2)
+  ctx.translate((minutes * 3) % 132 - 16, 40 + 1.6 * Math.sin(minutes))
+  ctx.fillStyle = '#472848'
+  ctx.beginPath()
+  ctx.moveTo(-15, 0); ctx.lineTo(15, 0); ctx.lineTo(9, 6); ctx.lineTo(-9, 6)
+  ctx.fill()
+  ctx.fillStyle = '#fff7dc'
+  ctx.beginPath()
+  ctx.moveTo(-2, -26); ctx.lineTo(12, -2); ctx.lineTo(-2, -2)
+  ctx.fill()
+  ctx.restore()
 }
 
 function drawAmbient(ctx: CanvasRenderingContext2D, scene: MapScene, emitters: AmbientEmitters, spots: ReadonlyMap<string, PoseSpot>, snapshot: AmbientSnapshot, seconds: number) {
@@ -76,7 +111,7 @@ function drawAmbient(ctx: CanvasRenderingContext2D, scene: MapScene, emitters: A
   ctx.save()
   if (outdoor && !dark) drawCloudShadows(ctx, emitters, seconds)
   drawWaterGlints(ctx, emitters, seconds, dark)
-  if (!outdoor && !dark) for (const window of emitters.windows) drawSunbeam(ctx, window, seconds, phase === 'day' ? 1 : 0.55)
+  if (!outdoor && !dark && snapshot.sunny !== false) for (const window of emitters.windows) drawSunbeam(ctx, window, seconds, phase === 'day' ? 1 : 0.55)
   for (const fountain of emitters.fountains) drawFountain(ctx, fountain, seconds, dark)
   for (const board of emitters.boards) drawBoardNotes(ctx, board, snapshot.board, snapshot.timeMinutes, seconds, dark)
   const occupied = occupiedScenes(snapshot.residents)
@@ -96,10 +131,8 @@ function drawAmbient(ctx: CanvasRenderingContext2D, scene: MapScene, emitters: A
     if (isFishingAction(resident.currentAction)) {
       const bobber = bobberPosition(resident, emitters.water)
       const pose = poseAtlasOf(resident.id) ? actionPoseFor(resident, spots.get(poseSpotKey(resident.position))) : null
-      if (bobber && pose?.kind === 'fish') {
-        const tip = rodTipAt(pose, resident.id, height)
-        drawBobber(ctx, tip.x, tip.y, bobber, seconds, true)
-      } else if (bobber) drawBobber(ctx, x, y - height * 0.55, bobber, seconds)
+      // 動態釣竿、釣線和浮標由居民圖層一起繪製。
+      if (bobber && pose?.kind !== 'fish') drawBobber(ctx, x, y - height * 0.55, bobber, seconds)
     }
   }
   if (dark) for (const lamp of emitters.lamps) drawLampGlow(ctx, lamp, seconds)

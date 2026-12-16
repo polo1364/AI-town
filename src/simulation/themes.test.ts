@@ -169,6 +169,18 @@ describe('預設主題的規則（沒開 AI 也看得出來）', () => {
     expect(run('plumrain', 1).weather).toBe('drizzle')
   })
 
+  it('南岸主題的首選目的地都能對應專屬互動點', () => {
+    const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')!
+    for (const [theme, target] of Object.entries({
+      lights: 'shore-stars', garden: 'shore-garden', campout: 'shore-camp', blossom: 'shore-bloom', photo: 'shore-photo', bike: 'shore-water',
+    })) {
+      const word = THEME_RULES[theme].errand!.words![0]
+      const matches = outdoor.objects.filter((object) => object.interaction?.action.includes(word))
+      expect(matches.length, theme).toBeGreaterThan(0)
+      expect(matches.every(({ id }) => id.startsWith(target)), theme).toBe(true)
+    }
+  })
+
   it('街上的跑腿去主題說的地方：到湖邊搭帳篷的人在湖邊，不是全擠在噴泉旁', () => {
     const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')!
     const spots = new Set<string>()
@@ -180,7 +192,7 @@ describe('預設主題的規則（沒開 AI 也看得出來）', () => {
       }
     }
     expect(spots.size).toBeGreaterThan(0)
-    for (const id of spots) expect(outdoor.objects.find((object) => object.id === id)!.interaction!.action, id).toMatch(/湖邊|湖畔/)
+    for (const id of spots) expect(outdoor.objects.find((object) => object.id === id)!.interaction!.action, id).toContain('湖畔營地')
   })
 
   it('主題少不了的人先搬來：猴子下山的第一位新居民是巡山員', () => {

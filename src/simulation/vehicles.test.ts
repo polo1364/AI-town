@@ -3,7 +3,7 @@ import { assets } from '../assets/manifest'
 import { BIKE_DOCKS, BIKE_STATIONS, BIKES_AT_START, BRIDGE_DECK_ROWS, createTownProject } from '../domain/townProject'
 import { buildWalkGrid, findPath } from '../preview/navigation'
 import { createTownSimulation, tickTownSimulation, type TownSimulationState } from './townSimulation'
-import { curbNear, distancesFrom, planBikeTrip, roadGridOf, VEHICLE_HOMES } from './vehicles'
+import { bikeAvailability, curbNear, distancesFrom, planBikeTrip, roadGridOf, VEHICLE_HOMES } from './vehicles'
 
 const project = createTownProject('vehicle-test')
 const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')!
@@ -14,6 +14,20 @@ const totalBikes = (state: TownSimulationState) => Object.values(state.bikes ?? 
   + state.residents.filter(({ travel }) => (travel?.stage === 'boarding' || travel?.stage === 'riding') && travel.kind === 'bike').length
 
 describe('路網與租借站', () => {
+  it('預留最後一台好車和還車位，刷卡後保留退車位，還車後釋放預約', () => {
+    const bikes = { cafe: 2, pine: 3 }
+    const good = { cafe: 1, pine: 3 }
+    const trip = { kind: 'bike', fromStation: 'cafe', toStation: 'pine', dropAt: BIKE_STATIONS[4].dock } as const
+    const walking = { id: 'a', travel: { ...trip, stage: 'walk-to-ride' } } as const
+    const next = bikeAvailability(bikes, good, [walking])
+    expect(next.available.cafe).toBe(0)
+    expect(next.occupied.pine).toBe(BIKE_DOCKS)
+    expect(bikeAvailability(bikes, good, [walking], 'a').available.cafe).toBe(1)
+    const boarding = { id: 'a', travel: { ...trip, stage: 'boarding' } } as const
+    expect(bikeAvailability({ ...bikes, cafe: 1 }, { ...good, cafe: 0 }, [boarding]).occupied.cafe).toBe(2)
+    expect(bikeAvailability(bikes, good, [{ id: 'a', travel: { ...trip, stage: 'alighting' } }]).occupied).toEqual(bikes)
+  })
+
   it('每個租借站的借還車點都在路上，站與站之間騎得到；警消車的停車位也連得上路', () => {
     for (const station of BIKE_STATIONS) expect(road.walkable[station.dock.y][station.dock.x], station.id).toBe(true)
     const fromPlaza = distancesFrom(road, BIKE_STATIONS[0].dock)

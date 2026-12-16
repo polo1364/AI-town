@@ -1,5 +1,5 @@
 import type { MapProject } from '../domain/mapProject'
-import { BIKE_STATIONS } from '../domain/townProject'
+import { BIKE_POSTS, BIKE_STATIONS } from '../domain/townProject'
 import type { WalkGrid } from '../preview/navigation'
 import { logJournal, type ImpulseStop } from './interactions'
 import type { ResidentState, TownSimulationState } from './townSimulation'
@@ -78,7 +78,7 @@ function jobStop(state: TownSimulationState, job: RepairJob, grid: WalkGrid, out
 }
 
 /** 站裡第 n 台車（由左數）停的車柱，離借還車點（dock）左右差幾格；和畫面上車柱的位置一致。 */
-const POST_OFFSETS = [-1, 0, 2, 3]
+const POST_OFFSETS = BIKE_POSTS.map((ratio) => Math.floor((ratio - 0.5) * 110 / 12))
 
 /**
  * 壞掉的車停在站裡最後幾個有車的車位（畫面上由左往右停，壞的排在最後）：維修師站到那台車旁邊修，不是站在路上。

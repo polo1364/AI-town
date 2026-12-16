@@ -1,5 +1,6 @@
 import type { MapProject } from '../domain/mapProject'
 import { townSituation } from '../simulation/incidents'
+import { bondOf, memoryLine, rememberedNeighbors } from '../simulation/relationshipMemory'
 import { newsKnownBy, newsTextAt } from '../simulation/news'
 import { dayOf, onShift, shopsOf, type DecisionInput, type PlanInput, type WhisperInput } from '../simulation/plans'
 import { allResidentDefinitions, definitionOf } from '../simulation/residents'
@@ -18,6 +19,20 @@ import { townFetch } from './townFetch'
  */
 
 export interface Memory { day: number; clock: string; text: string; kind: 'event' | 'chat' | 'action' | 'reflection' }
+
+function memoriesFor(simulation: TownSimulationState, id: string, mind: ResidentMind, limit: number, length = 80) {
+  // 留兩個位置給長期交情，優先回想還沒道謝或和好的鄰居。
+  const priority = (other: string) => {
+    const m = bondOf(simulation, id, other)
+    return Number(Boolean(m?.conflict || (m?.help?.helper === other && !m.help.thanked)))
+  }
+  const bonds = rememberedNeighbors(simulation, id)
+    .sort((a, b) => priority(b.id) - priority(a.id))
+    .slice(0, 2).map(other => clip(memoryLine(simulation, id, other), length))
+  const recent = mind.memories.filter(({ kind }) => kind !== 'action').slice(-(limit - bonds.length))
+    .map(memory => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, length))
+  return [...bonds, ...recent]
+}
 export interface MindPlanStop { place: string; action: string; note: string; meet: string | null }
 export interface ResidentMind {
   memories: Memory[]
@@ -347,7 +362,7 @@ export class ResidentMinds {
       goals: this.goalsFor(simulation, residentId, dayOf(simulation.timeMinutes)),
       reflections: mind.reflections.slice(-3).map(({ text }) => clip(text, 80)),
       // 聊天的記憶裡有對方實際說的話，是念頭最重要的來源。
-      memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-10).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 120)),
+      memories: memoriesFor(simulation, residentId, mind, 10, 120),
       ...situationFor(simulation, dayOf(simulation.timeMinutes)),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
@@ -444,7 +459,7 @@ export class ResidentMinds {
       news: this.newsFor(simulation, project, residentId),
       goals: this.goalsFor(simulation, residentId, dayOf(simulation.timeMinutes)),
       reflections: mind.reflections.slice(-3).map(({ text }) => clip(text, 80)),
-      memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-8).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 80)),
+      memories: memoriesFor(simulation, residentId, mind, 8),
       ...situationFor(simulation, dayOf(simulation.timeMinutes)),
     }).then(async (response) => {
       if (!this.settle(key, generation, response)) return
@@ -518,7 +533,7 @@ export class ResidentMinds {
       reflections: mind.reflections.slice(-5).map(({ text }) => clip(text, 80)),
       // 晚上排明天的行程：用明天那一章的劇本目標與情境。
       goals: this.goalsFor(simulation, residentId, simDay),
-      memories: mind.memories.filter(({ kind }) => kind !== 'action').slice(-12).map((memory) => clip(`第${memory.day}天 ${memory.clock} ${memory.text}`, 80)),
+      memories: memoriesFor(simulation, residentId, mind, 12),
       usual: definition.routine.slice(0, 6).map((stop) => clip(`${sceneName(stop.sceneId)}${stop.action}`, 40)),
       ...(!simulation.story && shopsOf(definition).length ? { shift: clip(sceneName(shopsOf(definition)[0]), 16) } : {}),
       news: this.newsFor(simulation, project, residentId),

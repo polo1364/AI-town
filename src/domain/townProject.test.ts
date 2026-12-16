@@ -1,12 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import { assets, getAsset } from '../assets/manifest'
 import { objectVisualBounds } from '../canvas/objectVisualBounds'
+import { terrainContours } from '../canvas/terrainContours'
 import { buildWalkGrid, findPath } from '../preview/navigation'
 import { mapProjectSchema } from './mapProjectSchema'
 import { validateProject } from '../validation/projectValidation'
 import { apartmentFloors, apartmentUnits, COUNTER_TOP, createTownProject, HOUSE_SIZE, leisureSpots, ON_COUNTER, SHOP_SIZE, OLD_TOWN_HEIGHT, TOWN_GATE_SPAWN, TOWN_HEIGHT, townBuildings } from './townProject'
 
 describe('independent morning town', () => {
+  it('向東擴建後，鋪面和可走路線都能延伸到新的地圖邊界', () => {
+    const project = createTownProject('east-extension')
+    const town = project.scenes[0]
+    const gate = town.spawnPoints.find(({ id }) => id === TOWN_GATE_SPAWN)!.position
+    const roadY = Math.floor(gate.y / 2)
+    const tiles = town.tileLayers[0].tiles
+    const oldWidth = town.width
+    town.width += 4
+    for (let x = oldWidth; x < town.width; x++) {
+      for (let y = 0; y < town.height; y++) tiles[`${x},${y}`] = y === roadY ? 'town-path' : 'town-grass'
+    }
+    expect(validateProject(project, assets)).toEqual([])
+    const road = Object.keys(tiles).filter((key) => tiles[key] === 'town-path')
+    const outlines = terrainContours(road, project.gridSize, 2, { bounds: town })
+    expect(outlines.flat().some(({ x }) => x === town.width * project.gridSize)).toBe(true)
+    expect(findPath(buildWalkGrid(town, assets), gate, { x: town.width * 2 - 1, y: gate.y }).path).not.toBeNull()
+  })
+
   it('室內不會站在牆上，也不會站在吧台、床尾、椅背或櫃子的畫面上', () => {
     for (const room of createTownProject('test-town').scenes.filter(({ kind }) => kind === 'indoor')) {
       const grid = buildWalkGrid(room, assets)

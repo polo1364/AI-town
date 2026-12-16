@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
-import { activeIncidents, townSituation } from './incidents'
+import { activeIncidents, serviceIncidents, townSituation } from './incidents'
 import { createTownSimulation, tickTownSimulation } from './townSimulation'
 
 const project = createTownProject('incident-test')
@@ -34,6 +34,20 @@ describe('town incidents', () => {
     expect(journal.some((text) => text.startsWith('✅'))).toBe(true)
     expect(Object.values(state.incidentsHandled ?? {}).reduce((sum, count) => sum + count, 0)).toBeGreaterThan(0)
   }, 60000)
+
+  it('火警結案不取消疏散後另排的戶外活動', () => {
+    const state = createTownSimulation(project, { seed: 2, incidents: true })
+    const victim = state.residents.find(({ id }) => id === 'xia')!
+    const outdoor = project.scenes[0].id
+    victim.impulse = { sceneId: outdoor, activity: 'visiting', action: '在婚禮花園送花', preferredActions: ['送花'], durationMinutes: 30 }
+    state.randomIncidents = false
+    state.incidents = [{ id: 1, kind: 'fire', sceneId: 'cafe-interior', victimIds: [victim.id], responderId: 'yong',
+      reportedAt: state.timeMinutes - 30, status: 'handling', title: '廚房火警',
+      stop: { sceneId: 'cafe-interior', activity: 'working', action: '滅火', preferredActions: [], durationMinutes: 30 } }]
+    serviceIncidents(state, project, outdoor)
+    expect(state.incidents[0].status).toBe('resolved')
+    expect(victim.impulse?.action).toBe('在婚禮花園送花')
+  })
 
   it('sums up the weather and the incident being handled for the AI', () => {
     expect(townSituation(createTownSimulation(project, { seed: 2 }))).toEqual({})

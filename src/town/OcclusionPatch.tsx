@@ -20,8 +20,8 @@ export const OcclusionPatch = memo(function OcclusionPatch({ residentId, occlude
     const posing = resident.getAttr('posing')
     if (posing && posing !== 'sit') return
     // 坐著的人自己坐的那張椅子不算擋在前面。
-    const seat = posing ? resident.getAttr('poseSeat') : undefined
-    const { box, footY } = posing ? seatedBox(resident.x(), resident.y(), height) : { box: residentBox(resident.x(), resident.y(), height), footY: resident.y() }
+    const seat = posing ? resident.getAttr('poseSeat') : resident.getAttr('leisureSeat')
+    const { box, footY } = seat ? seatedBox(resident.x(), resident.y(), height) : { box: residentBox(resident.x(), resident.y(), height), footY: resident.y() }
     const front = frontOccluders(occluders, box, footY).filter(({ id }) => id !== seat)
     if (front.length === 0) return
     // 正在畫的那張畫布（平常是螢幕上的圖層，匯出圖片時是另一張）。

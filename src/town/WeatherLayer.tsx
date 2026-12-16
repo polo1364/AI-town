@@ -4,9 +4,6 @@ import { Layer, Shape } from 'react-konva'
 import type { MapObject, MapScene } from '../domain/mapProject'
 import type { WeatherKind } from '../simulation/weather'
 import { buildAmbientEmitters, type PixelRect } from './ambientMotion'
-import { townTimePhase } from './timeOfDay'
-
-export type WeatherSnapshot = { weather?: WeatherKind; timeMinutes: number }
 
 /** 每種天氣的目標強度；換天氣時每格慢慢靠過去，雨是一點一點下起來的。 */
 const targets: Record<WeatherKind, { rain: number; storm: number; fog: number; cloud: number }> = {
@@ -21,7 +18,8 @@ type Mix = { rain: number; storm: number; fog: number; cloud: number }
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 /** 固定的小雜湊：同一個編號永遠在同一個位置，不用存每一滴雨。 */
 const scatter = (index: number, salt: number) => { const n = Math.sin(index * 127.1 + salt * 311.7) * 43758.5453; return n - Math.floor(n) }
-const RAIN_DROPS = 1000
+// 每千平方像素的雨滴密度，限制大型場景的繪製成本。
+const RAIN_DENSITY = 0.38
 const SPLASHES = 140
 const FOG_BANKS = 10
 
@@ -29,24 +27,26 @@ const FOG_BANKS = 10
  * 天氣：畫在居民上面、不接收點擊的一層。雨絲會落下、地上濺起水花、湖面起漣漪，
  * 大雨會打閃電，霧會一團團飄過；室內則是窗外看得到雨。
  */
-/** 天氣由每一幀的動畫自己讀 snapshot；包成 memo，小鎮每次取樣重繪時這一層不必跟著重畫。 */
-export const WeatherLayer = memo(function WeatherLayer({ scene, visualOf, snapshot }: {
+export const WeatherLayer = memo(function WeatherLayer({ scene, visualOf, weather, dark }: {
   scene: MapScene
   visualOf(object: MapObject): PixelRect
-  snapshot: { current: WeatherSnapshot }
+  weather: WeatherKind
+  dark: boolean
 }) {
   const layerRef = useRef<Konva.Layer>(null)
   const emitters = useMemo(() => buildAmbientEmitters(scene, visualOf), [scene, visualOf])
   const water = useMemo(() => [...emitters.water].map((key) => key.split(',').map(Number) as [number, number]), [emitters.water])
   const startedAt = useRef(performance.now())
-  const mix = useRef<Mix>({ ...targets[snapshot.current.weather ?? 'sunny'] })
+  const target = targets[weather]
+  const mix = useRef<Mix>({ ...target })
   const lastFrame = useRef(performance.now())
 
   useEffect(() => {
     const layer = layerRef.current
-    if (!layer || reducedMotion()) return
+    if (!layer) return
+    layer.batchDraw()
+    if (reducedMotion()) return
     const animation = new Konva.Animation(() => {
-      const target = targets[snapshot.current.weather ?? 'sunny']
       // 沒有天氣效果、也不在變化中就不用重畫。
       const settled = (Object.keys(target) as Array<keyof Mix>).every((key) => Math.abs(mix.current[key] - target[key]) < 0.002)
       // 沒在畫的時候時間照樣往前走：下次變天才會從這一刻開始慢慢轉變，不會因為「隔了很久」直接跳到新天氣。
@@ -55,7 +55,7 @@ export const WeatherLayer = memo(function WeatherLayer({ scene, visualOf, snapsh
     }, layer)
     animation.start()
     return () => { animation.stop() }
-  }, [snapshot])
+  }, [target, dark])
 
   return <Layer ref={layerRef} name="town-weather" listening={false}>
     <Shape listening={false} perfectDrawEnabled={false} sceneFunc={(context, shape) => {
@@ -63,19 +63,20 @@ export const WeatherLayer = memo(function WeatherLayer({ scene, visualOf, snapsh
       const now = performance.now()
       const still = reducedMotion()
       const seconds = still ? 0 : (now - startedAt.current) / 1000
-      const target = targets[snapshot.current.weather ?? 'sunny']
       // 大約 4 秒換到新的天氣。
       const step = still ? 1 : Math.min(1, (now - lastFrame.current) / 4000)
       lastFrame.current = now
       for (const key of Object.keys(target) as Array<keyof Mix>) mix.current[key] += (target[key] - mix.current[key]) * Math.min(1, step * 3)
-      const dark = townTimePhase(snapshot.current.timeMinutes) === 'night'
       // 地圖縮得很小時雨絲也要看得到：線寬換算成螢幕上大約 1 像素多。
       const zoom = Math.max(0.2, Math.abs(shape.getAbsoluteScale().x))
       const width = scene.width * 24
       const height = scene.height * 24
       ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, 0, width, height)
+      ctx.clip()
       if (scene.kind === 'outdoor') drawOutdoor(ctx, mix.current, seconds, width, height, water, dark, zoom)
-      else drawIndoor(ctx, mix.current, seconds, emitters.windows, dark)
+      else drawIndoor(ctx, mix.current, seconds, emitters.windows, dark, width, height)
       ctx.restore()
     }} />
   </Layer>
@@ -83,10 +84,34 @@ export const WeatherLayer = memo(function WeatherLayer({ scene, visualOf, snapsh
 
 function drawOutdoor(ctx: CanvasRenderingContext2D, mix: Mix, seconds: number, width: number, height: number, water: Array<[number, number]>, dark: boolean, zoom: number) {
   // 陰天、下雨時整個小鎮暗一點、偏藍灰。
-  const gloom = mix.cloud * 0.08 + mix.rain * 0.1 + mix.storm * 0.12
+  const gloom = mix.cloud * 0.13 + mix.rain * 0.12 + mix.storm * 0.14
   if (gloom > 0.004) {
-    ctx.fillStyle = `rgba(52, 64, 86, ${gloom})`
+    const shade = ctx.createLinearGradient(0, 0, 0, height)
+    shade.addColorStop(0, `rgba(42, 51, 94, ${gloom * 1.3})`)
+    shade.addColorStop(1, `rgba(57, 88, 116, ${gloom * 0.8})`)
+    ctx.fillStyle = shade
     ctx.fillRect(0, 0, width, height)
+  }
+  if (!dark && mix.cloud < 0.99) {
+    const sun = ctx.createLinearGradient(0, 0, width, height * 0.45)
+    const light = (1 - mix.cloud) * (1 - mix.fog)
+    for (const [stop, alpha] of [[0, 0.17], [0.21, 0], [0.26, 0.12], [0.34, 0], [0.62, 0.08], [0.82, 0]]) {
+      sun.addColorStop(stop, `rgba(255, 239, 158, ${alpha * light})`)
+    }
+    ctx.fillStyle = sun
+    ctx.fillRect(0, 0, width, height)
+  }
+  if (mix.cloud > 0.01 && !dark) {
+    const span = width + 900
+    for (let i = 0; i < 7; i++) {
+      const x = (seconds * (12 + mix.storm * 32) + scatter(i, 23) * span) % span - 450
+      const y = height * (i + 0.5) / 7
+      const shadow = ctx.createRadialGradient(x, y, 0, x, y, 420)
+      shadow.addColorStop(0, `rgba(44, 44, 88, ${mix.cloud * 0.18})`)
+      shadow.addColorStop(1, 'rgba(44, 44, 88, 0)')
+      ctx.fillStyle = shadow
+      ctx.fillRect(x - 420, y - 420, 840, 840)
+    }
   }
   if (mix.rain > 0.01) {
     drawRipples(ctx, water, seconds, mix.rain, dark)
@@ -99,7 +124,7 @@ function drawOutdoor(ctx: CanvasRenderingContext2D, mix: Mix, seconds: number, w
 
 /** 斜斜落下的雨絲：每一滴有自己的速度和起點，落到底再從上面出現。 */
 function drawRain(ctx: CanvasRenderingContext2D, seconds: number, width: number, height: number, amount: number, storm: number, dark: boolean, zoom: number) {
-  const count = Math.round(RAIN_DROPS * amount)
+  const count = Math.round(Math.min(2200, RAIN_DENSITY * width * height / 1000) * amount)
   const slant = 0.18 + storm * 0.22 + Math.sin(seconds * 0.4) * 0.05 * (1 + storm)
   const length = (14 + storm * 10) * Math.min(2, Math.max(1, 0.8 / zoom))
   ctx.lineCap = 'round'
@@ -112,7 +137,8 @@ function drawRain(ctx: CanvasRenderingContext2D, seconds: number, width: number,
     const y = ((seconds * speed + scatter(index, 2) * span) % span) - 60
     const x = ((scatter(index, 3) * (width + 200) - 100 + y * slant) % (width + 200) + width + 200) % (width + 200) - 100
     ctx.moveTo(x, y)
-    ctx.lineTo(x - length * slant, y - length)
+    const size = length * (0.55 + scatter(index, 24) * 0.8)
+    ctx.lineTo(x - size * slant, y - size)
   }
   ctx.stroke()
 }
@@ -212,8 +238,8 @@ function drawFog(ctx: CanvasRenderingContext2D, seconds: number, width: number, 
 }
 
 /** 室內：窗外下著雨，玻璃上有雨絲流下；打雷時整個房間一亮。 */
-function drawIndoor(ctx: CanvasRenderingContext2D, mix: Mix, seconds: number, windows: Array<PixelRect & { seed: number }>, dark: boolean) {
-  if (mix.rain < 0.01 && mix.fog < 0.01) return
+function drawIndoor(ctx: CanvasRenderingContext2D, mix: Mix, seconds: number, windows: Array<PixelRect & { seed: number }>, dark: boolean, width: number, height: number) {
+  if (mix.cloud < 0.01) return
   for (const pane of windows) {
     const left = pane.x + pane.width * 0.16
     const right = pane.x + pane.width * 0.84
@@ -223,7 +249,9 @@ function drawIndoor(ctx: CanvasRenderingContext2D, mix: Mix, seconds: number, wi
     ctx.beginPath()
     ctx.rect(left, top, right - left, bottom - top)
     ctx.clip()
-    ctx.fillStyle = `rgba(70, 86, 110, ${0.18 * mix.rain + 0.25 * mix.fog})`
+    ctx.fillStyle = `rgba(54, 82, 123, ${0.16 * mix.cloud + 0.25 * mix.rain})`
+    ctx.fillRect(left, top, right - left, bottom - top)
+    ctx.fillStyle = `rgba(220, 234, 241, ${0.55 * mix.fog})`
     ctx.fillRect(left, top, right - left, bottom - top)
     ctx.strokeStyle = dark ? 'rgba(200, 210, 235, 0.6)' : 'rgba(235, 242, 255, 0.85)'
     ctx.lineWidth = 0.8
@@ -245,7 +273,7 @@ function drawIndoor(ctx: CanvasRenderingContext2D, mix: Mix, seconds: number, wi
     const local = seconds - cycle * period - scatter(cycle, 13) * (period - 1)
     if (local >= 0 && local < 0.1 && scatter(cycle, 14) <= 0.75) {
       ctx.fillStyle = `rgba(235, 240, 255, ${0.18 * (1 - local / 0.1) * mix.storm})`
-      ctx.fillRect(0, 0, 4000, 4000)
+      ctx.fillRect(0, 0, width, height)
     }
   }
 }

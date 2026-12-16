@@ -157,6 +157,23 @@ export const routeBetween = (grid: WalkGrid, start: HalfGridPoint, goal: HalfGri
 
 export interface TravelPlan { travel: Travel; path: HalfGridPoint[] }
 
+/** 行程本身就是預約。刷卡後車已扣掉，但出發前要留原車位供取消時歸還。 */
+export function bikeAvailability(
+  bikes: Readonly<Record<string, number>>, rentable: Readonly<Record<string, number>>,
+  residents: readonly { id: string; travel?: Travel }[], exceptId?: string,
+) {
+  const occupied = { ...bikes }
+  const available = { ...rentable }
+  for (const { id, travel } of residents) {
+    if (id === exceptId || travel?.kind !== 'bike' || travel.stage === 'alighting') continue
+    const { fromStation: from, toStation: to, stage } = travel
+    if (from && stage === 'walk-to-ride') available[from] = Math.max(0, (available[from] ?? 0) - 1)
+    if (from && stage === 'boarding') occupied[from] = (occupied[from] ?? 0) + 1
+    if (to) occupied[to] = (occupied[to] ?? 0) + 1
+  }
+  return { occupied, available }
+}
+
 /**
  * 路程夠遠、天氣好的話：找一組「借車站 → 還車站」，算起來比直接走路省很多時間才騎。
  * 借車站要有車、還車站要有空位。

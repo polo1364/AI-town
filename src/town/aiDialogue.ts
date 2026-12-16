@@ -179,6 +179,10 @@ export class AiDialogueDirector {
       .filter(({ residentIds }) => residentIds.includes(first.id) || residentIds.includes(second.id))
       .slice(1, 5)
       .map(({ text }) => text.slice(0, 80))
+    if (first.interaction?.sharedHistory) {
+      recent.unshift(`${first.name}記得：${first.interaction.sharedHistory}`.slice(0, 80))
+      recent.splice(4)
+    }
     const minds = [this.mindSource?.(first.id, second.id, second.name, simulation.timeMinutes) ?? '', this.mindSource?.(second.id, first.id, first.name, simulation.timeMinutes) ?? '']
     const body = {
       speakers: [first, second].map(({ id, name }) => {

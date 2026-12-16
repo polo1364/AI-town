@@ -1,5 +1,7 @@
-import type { HalfGridPoint, MapObject } from '../domain/mapProject'
-import { apartmentFloors, apartmentUnits, leisureSpots } from '../domain/townProject'
+import type { HalfGridPoint, MapObject, MapScene } from '../domain/mapProject'
+import { approach, bondOf, memoryLine, pairKey, remember, type Relationships } from './relationshipMemory'
+export { pairKey } from './relationshipMemory'
+import { apartmentFloors, apartmentUnits, eastActivities, leisureSpots } from '../domain/townProject'
 import { createNews, newsKnownBy, newsTextAt, shareNews, type NewsItem } from './news'
 import { maliceOf, NEUTRAL_TRAITS, personalityFor, type Traits } from './personalities'
 import { isRainy, type WeatherKind } from './weather'
@@ -28,9 +30,14 @@ export interface ResidentInteraction {
   resume: { activity: ResidentActivity; currentAction: string; facing?: Facing }
   /** 這段聊天裡傳出去的消息。 */
   newsId?: number
+  /** 對話開始前的共同經歷，避免把這次談話當成上次的回憶。 */
+  sharedHistory?: string
 }
 
 export interface ImpulseStop extends RoutineStop {
+  /** 自己臨時決定的休閒或拜訪才會因滿位、朋友離開而改變。 */
+  flexible?: true
+  waitingSince?: number
   /** 想去找的朋友；到了以後即使對方在工作也會停下來聊幾句。 */
   friendId?: string
   /** 這一站是去處理哪一件事件（事件的編號）。 */
@@ -56,6 +63,7 @@ export interface ResidentStats {
 }
 
 export interface SocialResident {
+  destination?: { kind: string; objectId?: string | null } | null
   id: string
   name: string
   role: ResidentRole
@@ -79,6 +87,7 @@ export interface SocialResident {
 }
 
 export interface SocialState {
+  relationships?: Relationships
   timeMinutes: number
   rngState: number
   friendships: Record<string, number>
@@ -192,7 +201,6 @@ const quarrelLines: ReadonlyArray<readonly [string, string]> = [
   ['你借的東西什麼時候要還？', '我不是說過下次了嗎！'],
   ['你每次都只想到自己。', '你才是吧！'],
 ]
-export const pairKey = (left: string, right: string) => left < right ? `${left}:${right}` : `${right}:${left}`
 
 export function friendshipOf(state: Pick<SocialState, 'friendships'>, left: string, right: string): number {
   return state.friendships[pairKey(left, right)] ?? 20
@@ -323,7 +331,10 @@ export function chooseTopic(state: SocialState, a: SocialResident, b: SocialResi
   if (a.sceneId === b.sceneId && (a.sceneId === a.homeSceneId || b.sceneId === b.homeSceneId) && hour >= 16) {
     add({ label: '一起準備晚餐', lines: ['要不要一起煮晚餐？', '好啊，我來切菜！'] })
   }
-  if (friendshipOf(state, a.id, b.id) >= 70) add({ label: '聊起往事', lines: ['還記得去年的夏日祭嗎？', '當然！那天的煙火好漂亮。'] })
+  const past = bondOf(state, a.id, b.id)
+  if (past?.lastChat !== undefined && state.timeMinutes - past.lastChat >= 1440) {
+    add({ label: '久別重逢', lines: ['好一陣子沒坐下來聊了，最近過得怎麼樣？', '正想找你呢，我們慢慢聊。'] })
+  }
   // 這場遊戲挑了性格的話，各自的性格也會帶出自己的話題。
   if (state.personalities) {
     for (const [self, other] of [[a, b], [b, a]] as const) {
@@ -369,7 +380,7 @@ export const sceneNames: Record<string, string> = {
 
 /** 還沒認識（友好度不到 3）的兩人裡，有一位是新搬來的：先自我介紹。 */
 function introduction(state: SocialState, a: SocialResident, b: SocialResident) {
-  if (friendshipOf(state, a.id, b.id) >= 3) return null
+  if (friendshipOf(state, a.id, b.id) >= 3 || bondOf(state, a.id, b.id)?.chats) return null
   const newcomer = newcomerOf(a.id) ? a : newcomerOf(b.id) ? b : null
   if (!newcomer) return null
   const other = newcomer === a ? b : a
@@ -402,14 +413,19 @@ const INDOOR_CHAT_REACH = 6
 const workingAtShop = (resident: SocialResident) => resident.activity === 'working' && workplaces[resident.role] === resident.sceneId
 
 function startChat(state: SocialState, a: SocialResident, b: SocialResident, now: number, everyone: readonly SocialResident[] = []) {
+  const past = bondOf(state, a.id, b.id)
+  // 先處理兩人的心事，避免新消息一直搶走話題，也不要把沒說出口的消息標記成已知。
+  const reconcile = past?.conflict && now - past.conflict.at >= 360
+  const thanks = !past?.conflict && past?.help && !past.help.thanked
+  const personal = reconcile || thanks
   const intro = introduction(state, a, b)
   let { topic, first, second } = intro ?? chooseTopic(state, a, b)
   // 有對方還不知道的消息，就先講消息；第一次見面則自我介紹時順便說。
   let teller = a
   // 不愛傳話的人，聽到的消息常常藏在心裡。
   const keeps = (id: string) => traitsOf(state, id).gossip < 0 && random(state) < 0.3 * -traitsOf(state, id).gossip
-  let told = keeps(a.id) ? null : shareNews(state, a.id, b.id)
-  if (!told) { teller = b; told = keeps(b.id) ? null : shareNews(state, b.id, a.id) }
+  let told = personal || keeps(a.id) ? null : shareNews(state, a.id, b.id)
+  if (!personal && !told) { teller = b; told = keeps(b.id) ? null : shareNews(state, b.id, a.id) }
   // 聽到的是說自己壞話的謠言。
   let slandered = false
   // 轉述時照今天的日子說（昨天聽到的「明天」，今天要說成「今天」）。
@@ -427,24 +443,33 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
   const duration = 8 + Math.floor(random(state) * 7)
   const half = duration / 2
   const mood = random(state)
-  const rumor = !told && !intro ? rumorFrom(state, a, b, everyone) : null
+  const rumor = !personal && !told && !intro ? rumorFrom(state, a, b, everyone) : null
   if (rumor) {
     first = rumor.schemer
     second = rumor.listener
     topic = { label: `說${rumor.victim.name}的壞話`, lines: [`偷偷跟你說，${rumor.victim.name}${rumor.rumor}。`, rumor.reply] }
   }
-  const quarrel = !told && !intro && !rumor ? quarrelChance(state, a.id, b.id) : 0
+  const quarrel = !personal && !told && !intro && !rumor ? quarrelChance(state, a.id, b.id) : 0
   const fight = mood < quarrel
   if (fight) {
     topic = { label: '吵了一架', lines: [...pick(state, quarrelLines)] as [string, string] }
     first = traitsOf(state, a.id).temper >= traitsOf(state, b.id).temper ? a : b
     second = first === a ? b : a
+  } else if (reconcile) {
+    first = past.conflict?.offender === b.id ? b : a
+    second = first === a ? b : a
+    topic = { label: '把話說開，握手言和', lines: ['上次的事我想了很久，對不起。', '謝謝你願意說開，我們和好吧。'] }
+  } else if (thanks) {
+    second = past.help?.helper === a.id ? a : b
+    first = second === a ? b : a
+    topic = { label: '為上次的幫忙道謝', lines: ['那次多虧有你幫忙，我一直記得。', '別客氣，下次換我找你幫忙！'] }
   }
   for (const [self, partner] of [[a, b], [b, a]] as const) {
     self.interaction = {
       kind: 'chat', partnerId: partner.id, topic: topic.label, startedAt: now, until: now + duration,
       resume: { activity: self.activity, currentAction: self.currentAction, facing: self.facing },
       ...(told ? { newsId: told.id } : {}),
+      ...(past && { sharedHistory: memoryLine(state, self.id, partner) }),
     }
     self.activity = 'chatting'
     self.currentAction = `和${partner.name}${topic.label}`
@@ -453,6 +478,7 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
     self.facing = sameSpot ? (self.id < partner.id ? 'right' : 'left') : facingToward(self.position, partner.position, self.facing)
     self.movementCredit = 0
   }
+  remember(state, a.id, b.id, fight ? 'quarrel' : reconcile ? 'reconcile' : thanks ? 'thanks' : 'chat', topic.label)
   first.speech = { text: topic.lines[0], from: now, until: now + half }
   second.speech = { text: topic.lines[1], from: now + half, until: now + duration }
   if (rumor) {
@@ -479,7 +505,10 @@ function startChat(state: SocialState, a: SocialResident, b: SocialResident, now
       const origin = everyone.find(({ id }) => id === told.origin)
       if (slandered) {
         // 被造謠的人聽到了：氣的是最早亂傳的那個人。
-        if (origin) befriend(state, second.id, origin.id, -8)
+        if (origin) {
+          befriend(state, second.id, origin.id, -8)
+          remember(state, origin.id, second.id, 'slander')
+        }
         logJournal(state, [second.id, ...(origin ? [origin.id] : [])], `${second.name}聽到有人在造謠自己，氣得說：「${origin ? `一定是${origin.name}亂傳的！` : '到底是誰亂傳的！'}」`, 'scheme')
       } else if (told.aboutId !== first.id) befriend(state, second.id, told.aboutId, -2)
     }
@@ -497,6 +526,7 @@ function startService(state: SocialState, worker: SocialResident, customer: Soci
   worker.speech = { text: exchange.lines[0], from: now, until: now + 4 }
   customer.speech = { text: exchange.lines[1], from: now + 4, until: now + 8 }
   befriend(state, worker.id, customer.id, 2)
+  remember(state, worker.id, customer.id, 'service')
   state.pairCooldowns = { ...state.pairCooldowns, [pairKey(worker.id, customer.id)]: now + SERVICE_COOLDOWN }
   logJournal(state, [customer.id, worker.id], `${customer.name}在${sceneNames[worker.sceneId] ?? '店裡'}${exchange.label}，${worker.name}：「${exchange.lines[0]}」`, 'service')
   return true
@@ -509,6 +539,7 @@ function startGreeting(state: SocialState, a: SocialResident, b: SocialResident,
   a.speech = { text: `${hello}，${b.name}！`, from: now, until: now + 2 }
   b.speech = { text: pick(state, ['你好呀～', '嗨！今天也加油！', '要去哪裡呀？']), from: now + 1, until: now + 3 }
   befriend(state, a.id, b.id, 1)
+  remember(state, a.id, b.id, 'greeting')
   state.pairCooldowns = { ...state.pairCooldowns, [pairKey(a.id, b.id)]: now + GREETING_COOLDOWN }
   countStat(state, a.id, 'greetings')
   logJournal(state, [a.id, b.id], `${a.name}路過時向${b.name}打招呼`, 'greet')
@@ -545,12 +576,14 @@ export function startInteractions(state: SocialState, residents: SocialResident[
       const gap = distance(a.position, b.position)
       const friendship = friendshipOf(state, a.id, b.id)
       const visitingFriend = (visitor: SocialResident, host: SocialResident) => (visitor.seekingId ?? visitor.impulse?.friendId) === host.id && visitor.activity === 'visiting'
+      const past = bondOf(state, a.id, b.id)
+      const wantsToThank = !past?.conflict && past?.help && !past.help.thanked
       const seeking = a.seekingId === b.id || b.seekingId === a.id
       const worker = workingAtShop(a) ? a : workingAtShop(b) ? b : null
       const customer = worker === a ? b : worker === b ? a : null
       // 店員和客人要站得夠近才聊得起來（隔著整間店喊話不算）；招呼客人的一兩句不用。
       const near = gap <= INDOOR_CHAT_REACH
-      if (worker && customer && visitingFriend(customer, worker)) {
+      if (worker && customer && (visitingFriend(customer, worker) || (wantsToThank && near && customer.activity === 'visiting'))) {
         if (!near) continue
         if (random(state) < 0.5 * socialFactor(state, customer.id)) { startChat(state, customer, worker, now, residents); busy.add(a.id).add(b.id) }
         continue
@@ -577,7 +610,8 @@ export function startInteractions(state: SocialState, residents: SocialResident[
       const outgoing = socialFactor(state, a.id) * socialFactor(state, b.id) * (a.sceneId === outdoorId && isRainy(state.weather) ? 0.35 : 1) * (themeRules(state.theme)?.chat ?? 1)
       // 室內要站近才聊（見 INDOOR_CHAT_REACH），站近了就比較容易聊起來。
       // 擦身而過的機率照走路速度算：走得快，兩人碰在一起的時間就短（原本每分鐘走 2 個半格時是 5%）。
-      const chatChance = (seeking ? 0.3 : (passing ? 0.025 * HALF_GRID_STEPS_PER_MINUTE : a.sceneId === 'town-square' ? 0.02 : 0.035) * (0.5 + friendship / 100)) * outgoing
+      const willingness = Math.sqrt(approach(state, a.id, b.id) * approach(state, b.id, a.id))
+      const chatChance = (seeking || wantsToThank ? 0.3 : (passing ? 0.025 * HALF_GRID_STEPS_PER_MINUTE : a.sceneId === 'town-square' ? 0.02 : 0.035) * (0.5 + friendship / 100) * willingness) * outgoing
       if (roll < chatChance) { startChat(state, a, b, now, residents); busy.add(a.id).add(b.id) }
       else if (passing && a.sceneId === outdoorId && roll < chatChance + 0.04 * HALF_GRID_STEPS_PER_MINUTE * Math.sqrt(outgoing)) { startGreeting(state, a, b, now); busy.add(a.id).add(b.id) }
     }
@@ -589,7 +623,19 @@ export function startInteractions(state: SocialState, residents: SocialResident[
  * 為這場的主題去跑一趟（例如去雜貨鋪捧場、到湖邊試放風箏）：擲一次骰子，中了就記進主題的進度並回傳那一站。
  * 沒有主題、這個人不用跑、已經在那裡、過了期限或下雨去不了，就沒有。
  */
-export function themeErrand(state: SocialState, resident: SocialResident, sceneIds: ReadonlySet<string>, outdoorId: string, lead = ''): ImpulseStop | null {
+/** 沒有東區的自訂地圖照舊。電影與夜市傍晚開場，運動場、花園白天開放。 */
+function eastOptions(state: SocialState, outdoor: MapScene) {
+  const minute = state.timeMinutes % 1440
+  if (isRainy(state.weather) || minute < 480 || minute >= 1260) return []
+  return eastActivities.filter(({ id, action }) => {
+    if ((id === 'cinema' || id === 'snack') && minute < 960) return false
+    if ((id === 'flowers' || id === 'sprint') && minute >= 1080) return false
+    return outdoor.objects.some((o) => o.visible && o.interaction?.action === action)
+  })
+}
+
+export function themeErrand(state: SocialState, resident: SocialResident, sceneIds: ReadonlySet<string>, outdoor: MapScene, lead = ''): ImpulseStop | null {
+  const outdoorId = outdoor.id
   const errand = themeRules(state.theme)?.errand
   const errandScene = errand?.sceneId === 'outdoor' ? outdoorId : errand?.sceneId
   if (!errand || !errandScene || !sceneIds.has(errandScene) || errand.skipRoles?.includes(resident.role) || resident.sceneId === errandScene) return null
@@ -597,23 +643,65 @@ export function themeErrand(state: SocialState, resident: SocialResident, sceneI
   if ((errandScene === outdoorId && isRainy(state.weather)) || random(state) >= errand.chance) return null
   bumpTheme(state, 'errands')
   bumpTheme(state, `errand:${resident.id}`)
+  // 在主題準備工作和親自參加活動之間輪替。
+  const show = eastOptions(state, outdoor).find(({ themes }) => themes.some((id) => id === state.theme?.id))
+  if (show && (state.themeProgress?.[`errand:${resident.id}`] ?? 0) % 2 === 1) {
+    logJournal(state, [resident.id], `${resident.name}${lead}決定${show.action}`, 'impulse')
+    return { sceneId: outdoorId, activity: 'visiting', action: show.action, preferredActions: [show.action], durationMinutes: 30 }
+  }
   logJournal(state, [resident.id], `${resident.name}${lead}${errand.journal}`, 'impulse')
   // 街上的事有指定地點（湖邊、溪邊、山頂）就去那裡，不會全擠在噴泉旁「到湖邊搭帳篷」。
   const words = errand.sceneId === 'outdoor' ? [...(errand.words ?? []), ...sceneActions['town-square']] : sceneActions[errandScene] ?? ['休息']
   return { sceneId: errandScene, activity: 'visiting', action: errand.action, preferredActions: words, durationMinutes: 20 + Math.floor(random(state) * 15), keepAction: true }
 }
 
-export function rollImpulse(state: SocialState, resident: SocialResident, residents: readonly SocialResident[], sceneIds: ReadonlySet<string>, outdoorId: string): ImpulseStop | null {
+// 包括已經在路上、還沒抵達的人。聊天暫停動作時，原本的座位仍保留。
+function visitorsFor(residents: readonly SocialResident[], resident: SocialResident, outdoor: MapScene, action: string, ids: Set<string>) {
+  return residents.filter(other => other.id !== resident.id &&
+    (other.impulse?.action === action || (other.sceneId === outdoor.id && other.destination?.objectId && ids.has(other.destination.objectId))))
+}
+
+export function eastOuting(state: SocialState, resident: SocialResident, residents: readonly SocialResident[], outdoor: MapScene, exclude?: string): ImpulseStop | null {
+  const traits = traitsOf(state, resident.id)
+  const today = Math.floor(state.timeMinutes / 1440) * 1440
+  let best = -Infinity
+  let choice: ImpulseStop | null = null
+  for (const { id, action, themes } of eastOptions(state, outdoor)) {
+    if (action === exclude) continue
+    const spots = outdoor.objects.filter(o => o.visible && o.interaction?.action === action)
+    const visitors = visitorsFor(residents, resident, outdoor, action, new Set(spots.map(o => o.id)))
+    if (visitors.length >= spots.length) continue
+    const affinity = id === 'sprint' ? traits.energy : id === 'sing' ? traits.social
+      : id === 'flowers' ? traits.warmth : id === 'cinema' ? -traits.energy : 0
+    const friend = visitors.some(other => friendshipOf(state, resident.id, other.id) >= 30 && approach(state, resident.id, other.id) >= 1)
+    const repeated = state.journal.some(entry => entry.time >= today && entry.residentIds[0] === resident.id
+      && (entry.kind === 'impulse' || entry.kind === 'leisure') && entry.text.endsWith(action))
+    const distance = resident.sceneId !== outdoor.id ? 0 : Math.min(...spots.map(({ interaction }) =>
+      Math.abs(interaction!.standAt.x - resident.position.x) + Math.abs(interaction!.standAt.y - resident.position.y)))
+    // 同分時保留一點變化，沿用小鎮的種子，讀檔後仍可重現。
+    const score = affinity + (themes.some(theme => theme === state.theme?.id) ? 2 : 0)
+      + (friend ? 1.5 : -visitors.length) - (repeated ? 4 : 0) - distance / 60 + random(state)
+    if (score > best) {
+      best = score
+      choice = { sceneId: outdoor.id, activity: 'visiting', action, preferredActions: [action], durationMinutes: 30, flexible: true }
+    }
+  }
+  return choice
+}
+
+export function rollImpulse(state: SocialState, resident: SocialResident, residents: readonly SocialResident[], sceneIds: ReadonlySet<string>, outdoor: MapScene): ImpulseStop | null {
+  const outdoorId = outdoor.id
   if (resident.phase !== 'day') return null
   // 聽說有新鄰居搬來、還沒見過面：有一半的機會特地去打招呼。
   const newcomer = newsKnownBy(state, resident.id, state.timeMinutes)
     // 只認「某人搬來了」的消息（當事人自己傳出來的）；謠言、被警察抓到的消息也帶 aboutId，但那不是新鄰居。
     .map(({ aboutId, origin, rumor }) => aboutId && aboutId === origin && !rumor && aboutId !== resident.id ? residents.find(({ id }) => id === aboutId) : undefined)
-    .find((other) => other && friendshipOf(state, resident.id, other.id) < 3 && other.activity !== 'walking' && sceneIds.has(other.sceneId))
+    .find((other) => other && friendshipOf(state, resident.id, other.id) < 3 && other.activity !== 'walking'
+      && other.activityUntil > state.timeMinutes + 10 && sceneIds.has(other.sceneId))
   if (newcomer && random(state) < 0.5) {
     const duration = 20 + Math.floor(random(state) * 10)
     logJournal(state, [resident.id, newcomer.id], `${resident.name}聽說${newcomer.name}剛搬來，想去${sceneNames[newcomer.sceneId] ?? '那裡'}打個招呼`, 'impulse')
-    return { sceneId: newcomer.sceneId, activity: 'visiting', action: `去跟新鄰居${newcomer.name}打招呼`, preferredActions: sceneActions[newcomer.sceneId] ?? ['休息'], durationMinutes: duration, friendId: newcomer.id }
+    return { sceneId: newcomer.sceneId, activity: 'visiting', action: `去跟新鄰居${newcomer.name}打招呼`, preferredActions: sceneActions[newcomer.sceneId] ?? ['休息'], durationMinutes: duration, friendId: newcomer.id, flexible: true }
   }
   // 有活力的人常臨時起意出門，戀家的人比較少。
   const traits = traitsOf(state, resident.id)
@@ -621,39 +709,45 @@ export function rollImpulse(state: SocialState, resident: SocialResident, reside
   if (random(state) >= impulseChance) return null
   countStat(state, resident.id, 'impulses')
   // 這場的主題：有機會去做跟主題有關的事（例如去雜貨鋪捧場、到廣場幫忙布置祭典）。
-  const errand = themeErrand(state, resident, sceneIds, outdoorId)
+  const errand = themeErrand(state, resident, sceneIds, outdoor)
   if (errand) return errand
   const friends = residents
     .filter((other) => other.id !== resident.id && other.sceneId !== resident.sceneId && other.sceneId !== outdoorId
       && (other.activity === 'working' || other.activity === 'visiting'
         // 朋友白天待在自己家：可以去按門鈴找他（屋主在家才會開門）。
         || (other.activity === 'resting' && other.sceneId === other.homeSceneId && other.phase === 'day'))
-      && sceneIds.has(other.sceneId)
-      && friendshipOf(state, resident.id, other.id) >= 30)
+      && sceneIds.has(other.sceneId) && other.activityUntil > state.timeMinutes + 10
+      && (friendshipOf(state, resident.id, other.id) >= 30 || bondOf(state, resident.id, other.id)?.help?.helper === other.id))
   const duration = 18 + Math.floor(random(state) * 15)
-  if (friends.length && random(state) < 0.5) {
-    const total = friends.reduce((sum, friend) => sum + friendshipOf(state, resident.id, friend.id), 0)
+  const visitWeight = (other: SocialResident) => approach(state, resident.id, other.id) * Math.max(10, friendshipOf(state, resident.id, other.id))
+  if (friends.length && random(state) < Math.min(0.85, 0.5 * Math.max(...friends.map(friend => approach(state, resident.id, friend.id))))) {
+    const total = friends.reduce((sum, friend) => sum + visitWeight(friend), 0)
     let roll = random(state) * total
-    const friend = friends.find((candidate) => (roll -= friendshipOf(state, resident.id, candidate.id)) < 0) ?? friends[0]
+    const friend = friends.find((candidate) => (roll -= visitWeight(candidate)) < 0) ?? friends[0]
     const atHome = friend.sceneId === friend.homeSceneId
     logJournal(state, [resident.id, friend.id], atHome ? `${resident.name}突然想去${friend.name}家坐坐` : `${resident.name}突然想去${sceneNames[friend.sceneId] ?? '那裡'}找${friend.name}`, 'impulse')
-    return { sceneId: friend.sceneId, activity: 'visiting', action: atHome ? `去${friend.name}家作客` : `去找${friend.name}`, preferredActions: sceneActions[friend.sceneId] ?? ['休息'], durationMinutes: duration, friendId: friend.id }
+    return { sceneId: friend.sceneId, activity: 'visiting', action: atHome ? `去${friend.name}家作客` : `去找${friend.name}`, preferredActions: sceneActions[friend.sceneId] ?? ['休息'], durationMinutes: duration, friendId: friend.id, flexible: true }
   }
   const options: ImpulseStop[] = [{ sceneId: outdoorId, activity: 'visiting', action: '在廣場散步', preferredActions: sceneActions['town-square'], durationMinutes: duration }]
+  // 遠程娛樂和廣場散步共用戶外出遊的機會，保留拜訪店家、朋友的比重。
+  if (state.timeMinutes % 1440 >= 720 && duration >= 25) {
+    options[0] = eastOuting(state, resident, residents, outdoor) ?? options[0]
+  }
   if (resident.role !== 'coffee' && sceneIds.has('cafe-interior')) {
     options.push({ sceneId: 'cafe-interior', activity: 'visiting', action: '買杯外帶咖啡', preferredActions: sceneActions['cafe-interior'], durationMinutes: duration })
   }
   if (resident.role !== 'florist' && sceneIds.has('florist-interior')) {
     options.push({ sceneId: 'florist-interior', activity: 'visiting', action: '順路看看花', preferredActions: sceneActions['florist-interior'], durationMinutes: duration })
   }
-  if (state.weatherEnabled) return leisureImpulse(state, resident, options, outdoorId, sceneIds)
+  if (state.weatherEnabled) return leisureImpulse(state, resident, residents, options, outdoor, sceneIds)
   const choice = pick(state, options)
   logJournal(state, [resident.id], `${resident.name}臨時起意，決定${choice.action}`, 'impulse')
   return choice
 }
 
 /** 開了天氣以後：天氣好時會去爬山、釣魚、逛市集、野餐；下雨就只往室內跑。 */
-function leisureImpulse(state: SocialState, resident: SocialResident, options: ImpulseStop[], outdoorId: string, sceneIds: ReadonlySet<string>): ImpulseStop | null {
+function leisureImpulse(state: SocialState, resident: SocialResident, residents: readonly SocialResident[], options: ImpulseStop[], outdoor: MapScene, sceneIds: ReadonlySet<string>): ImpulseStop | null {
+  const outdoorId = outdoor.id
   const traits = traitsOf(state, resident.id)
   const weather = state.weather ?? 'sunny'
   const rainy = isRainy(weather)
@@ -668,6 +762,13 @@ function leisureImpulse(state: SocialState, resident: SocialResident, options: I
   const doneToday = new Set(state.journal.filter(({ kind, time, residentIds }) => kind === 'leisure' && time >= dayStart && residentIds[0] === resident.id).map(({ text }) => text))
   if (!rainy) {
     for (const spot of leisureSpots) {
+      if (spot.id === 'fish' || spot.id === 'row') {
+        const spots = outdoor.objects.filter(o => o.visible && o.interaction && (spot.id === 'fish'
+          ? /鏡湖|湖邊/.test(o.interaction.action) && o.interaction.action.includes('釣魚') : o.interaction.action.includes('划船')))
+        const ids = new Set(spots.map(o => o.id))
+        const capacity = ids.size + Number(ids.has('lake-boat-rental'))
+        if (visitorsFor(residents, resident, outdoor, spot.action, ids).length >= capacity) continue
+      }
       // 起霧時看不到風景、也釣不到魚，只會在湖邊散步、逛市集。
       if (weather === 'fog' && (spot.id === 'hike' || spot.id === 'fish' || spot.id === 'picnic' || spot.id === 'row')) continue
       // 傍晚六點以後不會再上山、野餐或釣魚，只在湖邊散步、逛市集。
@@ -680,8 +781,10 @@ function leisureImpulse(state: SocialState, resident: SocialResident, options: I
               : spot.id === 'row' ? (0.5 + 0.4 * traits.energy) * sunny
                 : 0.8
       const [low, high] = spot.minutes
+      // 隔天換到南岸野餐，舊地圖或沒有南岸的地圖仍可用原來的野餐墊。
+      const words = spot.id === 'picnic' && dayStart % 2880 !== 0 ? ['南岸野餐', ...spot.words] : spot.words
       weighted.push({
-        stop: { sceneId: outdoorId, activity: 'visiting', action: spot.action, preferredActions: spot.words, durationMinutes: low + Math.floor(random(state) * (high - low + 1)) },
+        stop: { sceneId: outdoorId, activity: 'visiting', action: spot.action, preferredActions: words, durationMinutes: low + Math.floor(random(state) * (high - low + 1)) },
         weight: Math.max(0.1, weight) * ([...doneToday].some((text) => text.endsWith(spot.action)) ? 0.08 : 1), leisure: spot.id,
       })
     }
@@ -692,7 +795,7 @@ function leisureImpulse(state: SocialState, resident: SocialResident, options: I
   let roll = random(state) * total
   const choice = weighted.find(({ weight }) => (roll -= weight) < 0) ?? weighted[0]
   logJournal(state, [resident.id], choice.leisure ? `${resident.name}${weather === 'sunny' ? '趁著天氣不錯，' : ''}決定${choice.stop.action}` : `${resident.name}臨時起意，決定${choice.stop.action}`, choice.leisure ? 'leisure' : 'impulse')
-  return choice.stop
+  return choice.leisure ? { ...choice.stop, flexible: true } : choice.stop
 }
 
 /** 目前時間正在說的話；沒有就回傳 null。 */

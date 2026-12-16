@@ -199,6 +199,11 @@ test('residents think for themselves: an AI plan shows in the panel and the resi
   await page.route('**/api/mind/plan', async (route) => {
     const body = route.request().postDataJSON() as { resident: { id: string }; forToday: boolean }
     planned.push(body.resident.id)
+    // 店員若先收到散步行程，書屋尚未開門，小霖會依規則改去廣場。
+    if (body.resident.id === 'an') return route.fulfill({ json: { thought: '先去書屋開門。', stops: [
+      { sceneId: 'library-interior', activity: 'working', action: '整理圖書', minutes: 90, meetId: null, note: '' },
+      { sceneId: 'library-interior', activity: 'working', action: '借還書', minutes: 30, meetId: null, note: '' },
+    ] } })
     if (body.resident.id !== 'lin') return route.fulfill({ json: { thought: '照平常的步調過一天。', stops: [
       { sceneId: 'town-square', activity: 'visiting', action: '散步', minutes: 30, meetId: null, note: '' },
       { sceneId: 'market-interior', activity: 'visiting', action: '採買', minutes: 30, meetId: null, note: '' },

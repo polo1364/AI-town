@@ -132,12 +132,15 @@ describe('一天只吃一頓晚餐', () => {
   })
 
   it('消防員在別人家廚房滅完火，不會留下來吃晚餐', () => {
-    // 這一場第 1 天晚餐時間晨光大樓 202 室失火，阿勇在別人家的廚房滅火。
+    // 借車路線會改變失火時居民所在的房間，確認阿勇確實在別人家滅火。
     let state = createTownSimulation(project, { seed: 1, newcomers: true, weather: true, incidents: true })
     const meals: string[] = []
     let fought = false
     state = run(state, 1440, (current) => {
-      fought ||= find(current, 'yong').currentAction === '撲滅晨光大樓 202 室的火'
+      const firefighter = find(current, 'yong')
+      fought ||= firefighter.sceneId !== firefighter.homeSceneId && /^(home|apartment)/.test(firefighter.sceneId)
+        && !!current.incidents?.some((event) => event.kind === 'fire' && event.status === 'handling'
+          && event.responderId === firefighter.id && event.sceneId === firefighter.sceneId && firefighter.currentAction === event.stop.action)
       for (const resident of current.residents) {
         if (resident.activity !== 'walking' && resident.activity !== 'waiting' && /吃晚餐/.test(resident.currentAction) && resident.sceneId !== resident.homeSceneId && /^(home|apartment)/.test(resident.sceneId)) meals.push(`${resident.name}@${resident.sceneId}`)
       }

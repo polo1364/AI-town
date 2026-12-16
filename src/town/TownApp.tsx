@@ -3,6 +3,7 @@ import { WorkshopIcon } from './WorkshopIcon'
 import { getTownSprite } from '../assets/manifest'
 import { apartmentFloors, apartmentUnits, homeCapacity, isTowerScene, towerLevelOf, towerOf, townBuildings } from '../domain/townProject'
 import { withThemeDecor } from '../domain/themeDecor'
+import { memoryLine, rememberedNeighbors } from '../simulation/relationshipMemory'
 import { activeSpeech, friendshipLabel, friendshipOf } from '../simulation/interactions'
 import { aiDialogue, chatKey } from './aiDialogue'
 import { residentMinds, type MindActions } from './residentMinds'
@@ -514,6 +515,7 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
   const mayor = simulation.residents.find(({ id }) => id === MAYOR_ID)
   const posts = boardPosts(simulation)
   const selectedMind = selected ? residentMinds.mindOf(selected.id) : undefined
+  const neighbors = selected ? rememberedNeighbors(simulation, selected.id) : []
   const selectedPersonality = selected && simulation.personalities ? personalityFor(selected.id, simulation.personalities[selected.id]) : null
   const selectedNews = selected ? newsKnownBy(simulation, selected.id, simulation.timeMinutes) : []
   const currentHour = Math.floor((simulation.timeMinutes % 1440) / 60)
@@ -616,6 +618,16 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
             .map(({ other, value }) => <button key={other.id} onClick={() => selectResident(other.id)} aria-label={`觀看${other.name}，${friendshipLabel(value)}`} data-friendship={value}>
               <span>{other.name}</span><small>{friendshipLabel(value)}</small><i style={{ width: `${value}%` }} aria-hidden="true" />
             </button>)}</div>
+          <details className="resident-history" key={selected.id}>
+            <summary>共同回憶（{neighbors.length}）</summary>
+            <div>
+              {!neighbors.length && <span>還沒有共同回憶</span>}
+              {neighbors.map(other => <button key={other.id} onClick={() => selectResident(other.id)} aria-label={`查看居民${other.name}`}>
+                <b>{other.name} · {friendshipLabel(friendshipOf(simulation, selected.id, other.id))}</b>
+                {memoryLine(simulation, selected.id, other)}
+              </button>)}
+            </div>
+          </details>
           <div className="resident-mind" data-testid="resident-mind" aria-label={`${selected.name}心裡想的事`}>
             {selectedMind && (selectedMind.thought || selectedMind.reflections.length > 0 || selectedMind.lastDecision) && <>
               <b>心裡想的</b>
@@ -694,7 +706,7 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
     <div className="town-page" inert={mobilePanelOpen ? true : undefined} aria-hidden={mobilePanelOpen || undefined}>
       <header className="town-header">
         <div className="town-brand"><span><WorkshopIcon name="town" /></span><div><small>A LITTLE LIFE OF ITS OWN</small><h1>{project.name}</h1></div></div>
-        <div className="town-clock"><span aria-hidden="true">{simulation.timeMinutes % 1440 >= 420 && simulation.timeMinutes % 1440 < 1080 ? '☀' : '☾'}</span><div><small>第 {Math.floor(simulation.timeMinutes / 1440) + 1} 天{simulation.gameDays ? (Math.floor(simulation.timeMinutes / 1440) < simulation.gameDays ? ` / ${simulation.gameDays}` : ' · 結局後') : ''}</small><time data-testid="town-clock">{clockLabel(simulation.timeMinutes)}</time></div>{simulation.weather && <span className="town-weather" data-weather={simulation.weather} title={`天氣：${weatherInfo[simulation.weather].label}`} aria-label={`天氣：${weatherInfo[simulation.weather].label}`}>{weatherInfo[simulation.weather].emoji}<span className="town-weather-label">{weatherInfo[simulation.weather].label}</span></span>}{simulation.theme && <span className="town-theme" title={`這場的主題：${simulation.theme.name}\n${simulation.theme.prompt}`} aria-label={`這場的主題：${simulation.theme.name}`}>{simulation.theme.emoji}<span className="town-theme-label">{simulation.theme.name}</span></span>}</div>
+        <div className="town-clock"><span aria-hidden="true">{simulation.timeMinutes % 1440 >= 420 && simulation.timeMinutes % 1440 < 1080 ? '☀' : '☾'}</span><div><small>第 {Math.floor(simulation.timeMinutes / 1440) + 1} 天{simulation.gameDays ? (Math.floor(simulation.timeMinutes / 1440) < simulation.gameDays ? ` / ${simulation.gameDays}` : ' · 結局後') : ''}</small><time data-testid="town-clock">{clockLabel(simulation.timeMinutes)}</time></div>{simulation.weather && <span className="town-weather" data-weather={simulation.weather} title={`天氣：${weatherInfo[simulation.weather].label}`} aria-label={`天氣：${weatherInfo[simulation.weather].label}`}><img src={getTownSprite(`weather-${simulation.weather}`)} alt="" /><span className="town-weather-label">{weatherInfo[simulation.weather].label}</span></span>}{simulation.theme && <span className="town-theme" title={`這場的主題：${simulation.theme.name}\n${simulation.theme.prompt}`} aria-label={`這場的主題：${simulation.theme.name}`}>{simulation.theme.emoji}<span className="town-theme-label">{simulation.theme.name}</span></span>}</div>
         <div className="town-time-controls" aria-label="小鎮時間"><button onClick={() => setPaused((value) => !value)} aria-label={paused ? '繼續小鎮時間' : '暫停小鎮時間'}>{paused ? '▶ 繼續' : 'Ⅱ 暫停'}</button><button aria-label="調整小鎮速度" onClick={() => setSpeed((value) => value === 1 ? 2 : value === 2 ? 4 : 1)}>{speed}×</button><button className="town-series-toggle" aria-pressed={series} onClick={toggleSeries} title="影集模式：每天一集，有片頭、前情提要、下集預告，導播自動切鏡頭，畫面下方有字幕">📺<span className="town-series-label"> 影集</span> {series ? '開' : '關'}</button><button className="town-ai-toggle" data-ai-mode={aiMode} disabled={aiMode === 'unavailable' || aiMode === 'checking'} aria-pressed={aiMode === 'on'} onClick={() => aiDialogue.setEnabled(aiMode !== 'on')} title={aiMode === 'unavailable' ? '尚未設定 Claude API 金鑰（或已達花費上限）：點右上角「AI 設定」。居民先用內建台詞與固定作息' : '居民的閒聊、反思與每日計畫由 Claude 即時生成；模型與花費在右上角「AI 設定」'}>AI<span className="town-ai-long"> 對話</span> {aiMode === 'on' ? '開' : aiMode === 'off' ? '關' : aiMode === 'checking' ? '…' : '未設定'}</button></div>
         <button className="town-order-button" aria-expanded={boardOpen} onClick={() => boardOpen ? setBoardOpen(false) : openBoard()}><span aria-hidden="true">✎</span>給鎮長下指令</button>
         <button className="town-new-game-button" aria-label="開新遊戲" aria-haspopup="dialog" onClick={() => setNewGameOpen(true)} title="替居民挑性格，開始新的一場"><span aria-hidden="true">🎲</span><span className="town-new-game-label">開新遊戲</span></button>

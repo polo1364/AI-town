@@ -48,7 +48,7 @@ export default defineConfig(({ mode }) => ({
     },
     workbox: {
       // 程式和全部圖片都先存起來：離線也能開、能玩（AI 要連網，沒網路時居民用內建的台詞）。
-      globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
+      globPatterns: ['**/*.{js,css,html,png,webp,svg,webmanifest}'],
       // /api 是即時的 AI 與存檔，不快取，也不要被當成頁面導回 index.html。
       navigateFallbackDenylist: [/\/api\//],
       cleanupOutdatedCaches: true,

@@ -1,4 +1,5 @@
 import type { MapObject } from '../domain/mapProject'
+import { townSource } from '../assets/manifest'
 import rodTips from '../assets/town-pose/rod-tips.json'
 
 /**
@@ -15,7 +16,7 @@ export const POSE_CELL_SIZE = { width: 192, height: 288 }
 /** 坐著、睡覺、釣魚的動作圖集（還沒有圖的居民就照舊站著）。 */
 const poseAtlases = import.meta.glob('../assets/town-pose/pose-*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 export function poseAtlasOf(residentId: string): string | undefined {
-  return poseAtlases[`../assets/town-pose/pose-${residentId}.png`]
+  return townSource(`pose-${residentId}`) ?? poseAtlases[`../assets/town-pose/pose-${residentId}.png`]
 }
 
 /** 每格裡用來對位的點（格子座標）：坐姿是屁股碰到椅面的地方，睡姿是肩膀下方的切口（藏進被子裡）。 */
