@@ -1192,7 +1192,8 @@ function activityRoute(scene: MapScene, resident: ResidentState, stop: RoutineSt
   let interactions = scene.objects.filter((object) => object.visible && object.interaction && (staff || !isStaffPost(object.id)))
   const booked = others.filter(other => other.id !== resident.id && other.impulse?.outing && other.impulse.sceneId === scene.id)
   if (booked.length) {
-    const free = interactions.filter(object => !booked.some(other => other.impulse?.outing?.venue === object.id))
+    const free = interactions.filter(object => !booked.some(other => other.impulse?.outing?.venue === object.id
+      || (other.impulse?.standAt && tooClose(other.impulse.standAt, object.interaction!.standAt))))
     if (interactions.some(o => o.interaction!.action === stop.action) && !free.some(o => o.interaction!.action === stop.action)) return 'occupied'
     interactions = free
   }
@@ -1506,27 +1507,50 @@ function atHomeDoor(resident: ResidentState, target: MapScene, now: number, town
   return 'enter'
 }
 
-// 兩人的邀約共用同一個截止時間，各自沿用原本的尋路、搭車與進出門流程。
+// 以互動點為基準的半格偏移。棧橋只有三個能把浮標放進水裡的位置。
+function outingSeats(venues: string[]): [string, number, number][] {
+  const [first, second] = venues
+  if (first === 'lake-pier') return [[first, 0, 0], [first, 3, 0], [first, -3, 0]]
+  if (first === 'picnic-a') return [[first, 0, 0], [first, 3, 0], [first, 0, 4], [first, 3, 4]]
+  if (first === 'street-craft') return [[first, 0, 0], [first, 3, 0], [first, -3, 0], [first, 6, 0]]
+  if (first.startsWith('arts-')) {
+    const dx = first.startsWith('arts-sing') ? -4 : 4
+    return [[first, 0, 0], [second, 0, 0], [first, dx, 0], [second, -dx, 0]]
+  }
+  return [[first, 0, 0], [second, 0, 0]]
+}
+
+const tooClose = (a: HalfGridPoint, b: HalfGridPoint) => Math.abs(a.x - b.x) < 3 && Math.abs(a.y - b.y) < 4
+
+function occupiesSeat(other: ResidentState, sceneId: string, venue: string, point: HalfGridPoint) {
+  const stop = other.impulse
+  if (stop?.sceneId === sceneId && stop.outing && (stop.outing.venue === venue || (stop.standAt && tooClose(stop.standAt, point)))) return true
+  if (other.sceneId !== sceneId) return false
+  const target = other.destination
+  return tooClose(other.position, point) || (target?.kind === 'activity' && (target.objectId === venue || tooClose(target.position, point)))
+}
+
+// 同一團共用截止時間，各自沿用原本的尋路、搭車與進出門流程。
 function inviteFriends(town: TownSimulationState, project: MapProject, outdoorId: string) {
   const now = town.timeMinutes
   const clock = now % 1440
   if (town.story || clock < 570 || clock > 1160 || now % 10 !== 0) return
-  const free = town.residents.filter(r => {
-    if (r.phase !== 'day' || r.impulse || r.nextUp || r.travel || r.interaction || r.seekingId || awaitingRescue(town, r.id)
-      || !['visiting', 'resting', 'working'].includes(r.activity) || (r.activityUntil > now + 30 && !(r.activity === 'working' && clock >= 1020))
+  const available = town.residents.filter(r => {
+    if (r.phase !== 'day' || r.nextUp || r.travel || r.interaction || r.seekingId || awaitingRescue(town, r.id)
+      || !['visiting', 'resting', 'working'].includes(r.activity)
       || now - (r.lastInvitationAt ?? -Infinity) < 300 || ATE.test(r.currentAction)
       || (r.destination?.kind === 'activity' && r.destination.action === COOKING)) return false
     const def = definitionOf(r.id)
     return def && !working9to5(r, def, now, town) && (r.activity !== 'working' || (clock >= 1020 && shopsOf(def).length > 0))
   })
+  const free = available.filter(r => !r.impulse && (r.activityUntil <= now + 30 || (r.activity === 'working' && clock >= 1020)))
   if (free.length < 2) return
   // 沒有人接受時不消耗日常行程的亂數。
   const dice = { ...town, rngState: town.rngState ^ Math.imul(now, 7919) }
   const fresh = free.filter(r => !r.lastInvitationAt || now - r.lastInvitationAt > 1440)
   const hosts = fresh.length ? fresh : free
   const host = hosts[Math.floor(random(dice) * hosts.length)]
-  let best = 0
-  let guest: ResidentState | undefined
+  const accepted: { guest: ResidentState; weight: number }[] = []
   for (const other of free) {
     if (other === host) continue
     const bond = bondOf(town, host.id, other.id)
@@ -1538,13 +1562,27 @@ function inviteFriends(town: TownSimulationState, project: MapProject, outdoorId
     const interest = (15 + score * 0.8) * willingness * (1 + 0.09 * (traitsOf(town, host.id).social + traitsOf(town, other.id).social))
     if (random(dice) > Math.min(0.95, interest / 75)) continue
     const weight = interest * (0.5 + random(dice))
-    if (weight > best) { best = weight; guest = other }
+    accepted.push({ guest: other, weight })
   }
+  accepted.sort((a, b) => b.weight - a.weight)
+  const guest = accepted[0]?.guest
   if (!guest) return
   const window = MEALTIMES.find(m => clock >= m.from - 30 && clock < m.until)
   const hungry = window ? [host, guest].filter(r => (r.ateAt ?? -Infinity) < now - clock + window.from - 90) : []
   if (hungry.length === 1) return
   const meal = hungry.length === 2 ? window : undefined
+  const guests = [host, guest]
+  const compatible = (other: ResidentState) => {
+    if (window && ((other.ateAt ?? -Infinity) < now - clock + window.from - 90) !== Boolean(meal)) return false
+    return !guests.some(r => {
+      const bond = bondOf(town, r.id, other.id)
+      return (bond?.conflict && now - bond.conflict.at < 1440) || (bond?.outing && dayOf(bond.outing.at) === dayOf(now))
+    })
+  }
+  for (const { guest: other } of accepted.slice(1)) {
+    if (guests.length === 4) break
+    if (compatible(other)) guests.push(other)
+  }
   const choices = [
     { action: '去鏡湖釣魚', venues: ['lake-pier'], minutes: 45 },
     { action: '去市集街逛手作攤', venues: ['street-craft'], minutes: 30 },
@@ -1552,39 +1590,54 @@ function inviteFriends(town: TownSimulationState, project: MapProject, outdoorId
     { action: '在露天影院看電影', venues: ['arts-cinema-152', 'arts-cinema-166'], minutes: 45 },
   ]
   const start = Math.floor(random(dice) * choices.length)
+  // 受邀者也能帶熟朋友。只提早結束快做完的自由休閒，不打斷工作或別人的約。
+  const friends = available.filter(r => !guests.includes(r) && r.activity !== 'working'
+    && (r.impulse ? r.impulse.flexible && !r.impulse.friendId && r.activityUntil <= now + 8 : r.activityUntil <= now + 45))
+    .map(r => ({ r, score: friendshipOf(town, guest.id, r.id), bond: bondOf(town, guest.id, r.id) }))
+    .filter(({ score, bond }) => score >= 30 || (score >= 5 && (bond?.chats || bond?.help)))
+    .sort((a, b) => b.score - a.score)
+  for (const { r, score } of friends) {
+    if (guests.length === 4) break
+    if (compatible(r) && random(dice) < Math.min(0.95, (0.4 + score / 100) * approach(town, r.id, guest.id))) guests.push(r)
+  }
   const options = meal ? [
     { action: '在咖啡館吃' + meal.meal, venues: ['cafe-interior-seat-1a', 'cafe-interior-seat-1b'], minutes: 30 },
     { action: '在湖邊野餐吃' + meal.meal, venues: ['picnic-a'], minutes: 30 },
   ] : [...choices.slice(start), ...choices.slice(0, start)]
+  // 多人先找能容納全團的場地。咖啡館只有兩席，下雨時仍可改約雙人。
+  if (meal && guests.length > 2) options.reverse()
   for (const { action, venues, minutes } of options) {
     const sceneId = venues[0].startsWith('cafe-') ? 'cafe-interior' : outdoorId
     if (sceneId === outdoorId ? isRainy(town.weather ?? 'sunny') : !shopOpen(town.residents, sceneId)) continue
     const scene = project.scenes.find(s => s.id === sceneId)
     if (!scene) continue
+    const seats = outingSeats(venues)
+    const group = guests.slice(0, seats.length)
+    const ids = group.map(r => r.id)
     const stops: ImpulseStop[] = []
-    for (const [i, partner] of [guest, host].entries()) {
-      const venue = venues[i] ?? venues[0]
+    for (const [i, r] of group.entries()) {
+      const [venue, dx, dy] = seats[i]
       const spot = scene.objects.find(o => o.id === venue && o.visible)?.interaction
       if (!spot) break
       const anchor = spot.standAt
-      const standAt = venues[i] ? anchor : { x: anchor.x + 3, y: anchor.y }
-      if (!canStand(walkGrid(scene), standAt) || town.residents.some(r =>
-        (r.impulse?.sceneId === sceneId && r.impulse.outing?.venue === venue)
-        || (r.sceneId === sceneId && (samePoint(r.position, standAt) || (r.destination?.kind === 'activity'
-          && (r.destination.objectId === venue || samePoint(r.destination.position, standAt))))))) break
+      const standAt = { x: anchor.x + dx, y: anchor.y + dy }
+      if (!canStand(walkGrid(scene), standAt) || stops.some(s => tooClose(s.standAt!, standAt))
+        || town.residents.some(other => !group.includes(other) && occupiesSeat(other, sceneId, venue, standAt))) break
+      const partner = r === host ? guest.id : host.id
       stops.push({ sceneId, action, activity: 'visiting', preferredActions: [spot.action], durationMinutes: minutes,
-        keepAction: true, standAt, facing: spot.facing, outing: { partner: partner.id, venue, anchor, deadline: now + 100 } })
+        keepAction: true, standAt, facing: spot.facing,
+        outing: { partner, ...(ids.length > 2 && { members: ids }), venue, anchor, deadline: now + 100 } })
     }
-    if (stops.length !== 2 || samePoint(stops[0].standAt!, stops[1].standAt!)) continue
-    if ([host, guest].some(r => asleepAt(now + minutes + 30, habitOf(town, r.id, now)))) continue
-    for (const [i, r] of [host, guest].entries()) {
+    if (stops.length !== group.length || group.some(r => asleepAt(now + minutes + 30, habitOf(town, r.id, now)))) continue
+    for (const [i, r] of group.entries()) {
       waitSafely(r, now, '準備赴約')
       r.impulse = stops[i]
       r.lastInvitationAt = now
       r.retryAtMinutes = now
       r.speech = { text: i ? '好啊，待會見！' : `一起${action}好嗎？`, from: now, until: now + 5 }
     }
-    logJournal(town, [host.id, guest.id], `${host.name}邀${guest.name}一起${action}，${guest.name}答應了`, 'leisure')
+    const names = group.slice(1).map(r => r.name).join('、')
+    logJournal(town, ids, `${host.name}邀${names}一起${action}，${ids.length > 2 ? '大家都' : guest.name}答應了`, 'leisure')
     return
   }
 }
@@ -1595,15 +1648,21 @@ function updateOutings(town: TownSimulationState, project: MapProject, outdoorId
     const stop = a.impulse
     const date = stop?.outing
     if (!stop || !date) continue
-    const b = town.residents.find(r => r.id === date.partner && r.impulse?.outing?.partner === a.id)
-    if (b && a.id > b.id) continue
-    const pair = b ? [a, b] : [a]
+    const ids = date.members ?? [a.id, date.partner].sort()
+    const group = town.residents.filter(r => {
+      const other = r.impulse?.outing
+      if (!other || !ids.includes(r.id) || other.deadline !== date.deadline) return false
+      return date.members ? other.members?.length === ids.length && ids.every((id, i) => other.members?.[i] === id)
+        : !other.members && (r === a || other.partner === a.id)
+    })
+    // 發起人也可能被派去救援，由仍在赴約的第一人統一收尾。
+    if (group[0] !== a) continue
     const scene = project.scenes.find(s => s.id === stop.sceneId)
-    const together = pair.every(r => r.activity === 'visiting' && r.sceneId === stop.sceneId
+    const together = group.every(r => r.activity === 'visiting' && r.sceneId === stop.sceneId
       && r.impulse?.standAt && samePoint(r.position, r.impulse.standAt))
-    const valid = scene && (date.started === undefined || together)
+    const valid = group.length === ids.length && scene && (date.started === undefined || together)
       && shopOpen(town.residents, scene.id) && !(scene.id === outdoorId && isRainy(town.weather ?? 'sunny'))
-      && pair.every(r => {
+      && group.every(r => {
         const spot = r.impulse!.outing!
         const point = scene.objects.find(o => o.id === spot.venue && o.visible)?.interaction?.standAt
         return point && samePoint(point, spot.anchor) && !awaitingRescue(town, r.id)
@@ -1611,16 +1670,20 @@ function updateOutings(town: TownSimulationState, project: MapProject, outdoorId
       })
     const started = date.started
     const done = started !== undefined && now >= started + stop.durationMinutes
-    if (!b || !valid || done || (started === undefined && now >= date.deadline)) {
-      if (done && b && valid) {
-        remember(town, a.id, b.id, 'outing', stop.action)
-        befriend(town, a.id, b.id, 5)
-        logJournal(town, [a.id, b.id], `${a.name}和${b.name}一起${stop.action}，相約下次再聚`, 'leisure')
-      } else logJournal(town, [a.id, date.partner], `${a.name}的邀約臨時取消，改天再約`, 'leisure')
-      for (const r of pair) {
+    if (!valid || done || (started === undefined && now >= date.deadline)) {
+      if (done && valid) {
+        for (const [i, member] of group.entries()) for (const friend of group.slice(i + 1)) {
+          remember(town, member.id, friend.id, 'outing', stop.action)
+          befriend(town, member.id, friend.id, 5)
+        }
+        const names = group.map(r => r.name).join(group.length === 2 ? '和' : '、')
+        logJournal(town, ids, `${names}一起${stop.action}，相約下次再聚`, 'leisure')
+      } else logJournal(town, ids, `${a.name}的邀約臨時取消，改天再約`, 'leisure')
+      for (const r of group) {
         r.impulse = null
-        if (done && b && valid) {
-          r.socialCooldownUntil = Math.max(r.socialCooldownUntil, now + 5)
+        // 散場、取消後先各自回到行程，避免同一刻又停下來聊天。
+        r.socialCooldownUntil = Math.max(r.socialCooldownUntil, now + 5)
+        if (done && valid) {
           r.activityUntil = now
           r.currentAction = '結束聚會'
         } else if (!awaitingRescue(town, r.id)) waitSafely(r, now, '改天再約')
@@ -1628,10 +1691,11 @@ function updateOutings(town: TownSimulationState, project: MapProject, outdoorId
       continue
     }
     if (started !== undefined || !together) continue
-    for (const r of pair) {
+    for (const r of group) {
       const own = r.impulse!
       r.impulse = { ...own, outing: { ...own.outing!, started: now } }
-      r.currentAction = `和${r === a ? b.name : a.name}一起${stop.action}`
+      const friends = group.filter(other => other !== r).map(other => other.name).join('、')
+      r.currentAction = `和${friends}一起${stop.action}`
       r.activityUntil = now + stop.durationMinutes + STEP_MINUTES
       if (ATE.test(stop.action)) r.ateAt = now
     }
@@ -1746,7 +1810,7 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
   }
   if (resident.activity !== 'walking' && resident.activity !== 'waiting') {
     // 店員走了、店打烊：還在店裡逛的客人也跟著離開。
-    // 結伴時由 updateOutings 一次處理兩人，避免同時打烊各自離開而漏記取消。
+    // 結伴時由 updateOutings 一次處理整團，避免同時打烊各自離開而漏記取消。
     const closing = !resident.impulse?.outing && !town.story && resident.activity === 'visiting' && !keeperOf(resident, resident.sceneId) && !shopOpen(town.residents, resident.sceneId)
     if (now < resident.activityUntil && !closing) return
     // 剛在廚房煮好飯：先坐下來吃，吃完再照原本的安排走。

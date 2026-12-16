@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createTownProject } from '../domain/townProject'
+import { loadTown, saveTown } from '../town/townSave'
 import { friendshipOf } from './interactions'
 import { bondOf, pairKey, remember } from './relationshipMemory'
 import { createTownSimulation, moveInResident, tickTownSimulation, waitingNewcomers, type TownSimulationState } from './townSimulation'
@@ -18,6 +19,97 @@ function friends(seed = 2, dinner = false) {
   }
   return town
 }
+
+function groupOfFriends(seed: number, dinner = false) {
+  const town = createTownSimulation(project, { seed, startTimeMinutes: 1079.75 })
+  town.residents = town.residents.slice(0, 4)
+  for (const key of Object.keys(town.friendships)) town.friendships[key] = 90
+  for (const r of town.residents) {
+    r.activity = 'visiting'
+    r.activityUntil = 1090
+    if (!dinner) r.ateAt = 1050
+  }
+  return town
+}
+
+describe('多人揪團', () => {
+  it.each([[1, '逛手作攤', 4], [2, '電影', 4], [4, '唱歌', 4], [5, '釣魚', 3], [8, '野餐', 4]] as const)(
+    '場地分位、同步開始、讀檔後每對朋友只結算一次 %i %s', (seed, action, size) => {
+      const invited = advance(groupOfFriends(seed, action === '野餐'), 0.25)
+      const members = invited.residents.find(r => r.impulse?.outing)?.impulse?.outing?.members!
+      expect(members).toHaveLength(size)
+      let raw = ''
+      const storage = { getItem: () => raw, setItem: (_: string, value: string) => { raw = value }, removeItem: () => { raw = '' } }
+      expect(saveTown(project, { simulation: invited, events: [], endingDone: false }, storage)).toBe(true)
+      let town = loadTown(project, storage)!.simulation
+      let samples = 0
+      for (let step = 0; step < 600; step++) {
+        town = advance(town, 0.25)
+        const active = town.residents.filter(r => members.includes(r.id) && r.impulse?.outing?.started !== undefined)
+        if (!active.length) continue
+        expect(active).toHaveLength(size)
+        samples++
+        for (const [i, r] of active.entries()) {
+          expect(r.currentAction).toContain(action)
+          expect(r.position).toEqual(r.impulse?.standAt)
+          for (const other of active.slice(i + 1)) {
+            expect(r.sceneId).toBe(other.sceneId)
+            expect(Math.abs(r.position.x - other.position.x) >= 3 || Math.abs(r.position.y - other.position.y) >= 4).toBe(true)
+          }
+        }
+      }
+      expect(samples).toBe(invited.residents.find(r => members.includes(r.id))!.impulse!.durationMinutes * 4)
+      for (const [i, id] of members.entries()) for (const other of members.slice(i + 1)) {
+        expect(bondOf(town, id, other)?.outing?.count).toBe(1)
+        expect(friendshipOf(town, id, other)).toBeGreaterThanOrEqual(95)
+      }
+      expect(town.journal.filter(j => j.text.includes('相約下次再聚'))).toHaveLength(1)
+    })
+
+  it('發起人被叫走，其他人都解除預約且不會重複記錄', () => {
+    const town = advance(groupOfFriends(1), 0.25)
+    const ids = town.residents[0].impulse!.outing!.members!
+    const host = town.residents.find(r => r.id === ids[0])!
+    host.impulse = null
+    const after = advance(town, 0.25)
+    expect(after.residents.every(r => !r.impulse?.outing)).toBe(true)
+    expect(after.journal.filter(j => j.text.includes('臨時取消'))).toHaveLength(1)
+    expect(after.friendships).toEqual(town.friendships)
+  })
+
+  it('每位居民下班有空時都能參加四人聚會，分別記住另外三人', () => {
+    let town = createTownSimulation(project, { seed: 2, startTimeMinutes: 1079.75, incidents: true, randomIncidents: false })
+    for (const newcomer of waitingNewcomers(town, project)) town = moveInResident(town, project, newcomer.id).state
+    expect(town.residents).toHaveLength(22)
+    for (const resident of town.residents) {
+      const others = town.residents.filter(r => r !== resident).slice(0, 3)
+      const residents = [resident, ...others].map(r => ({ ...r, impulse: null, activity: 'visiting' as const, activityUntil: 1090, ateAt: 1050 }))
+      const friendships: Record<string, number> = {}
+      for (const a of residents) for (const b of residents) if (a !== b) friendships[pairKey(a.id, b.id)] = 90
+      const invited = advance({ ...town, residents, friendships }, 0.25)
+      expect(invited.residents[0].impulse?.outing?.members, resident.id).toHaveLength(4)
+      const after = advance(invited, 150)
+      for (const other of others) expect(bondOf(after, resident.id, other.id)?.outing?.count, resident.id).toBe(1)
+    }
+  })
+
+  it('不邀剛和團員爭吵的朋友，已有人占用的攤位改去其他場地', () => {
+    const town = groupOfFriends(1)
+    const [a, b] = town.residents
+    remember(town, a.id, b.id, 'quarrel')
+    const invited = advance(town, 0.25)
+    const members = invited.residents.find(r => r.impulse?.outing)?.impulse?.outing?.members
+    expect(members).toHaveLength(3)
+    expect(members!.includes(a.id) && members!.includes(b.id)).toBe(false)
+
+    const packed = groupOfFriends(1)
+    const shopper = createTownSimulation(project).residents[4]
+    packed.residents.push({ ...shopper, activity: 'visiting', activityUntil: 1200, position: { x: 113, y: 87 } })
+    const other = advance(packed, 0.25)
+    expect(other.residents[0].impulse?.outing?.members).toHaveLength(4)
+    expect(other.residents[0].impulse?.outing?.venue).not.toBe('street-craft')
+  })
+})
 
 describe('自主邀約', () => {
   it.each([[1, '逛手作攤'], [2, '釣魚'], [4, '電影'], [7, '唱歌'], [8, '晚餐']] as const)('兩人到齊才開始，完成後只計一次交情 %i %s', (seed, activity) => {

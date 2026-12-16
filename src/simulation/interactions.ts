@@ -48,7 +48,8 @@ export interface ImpulseStop extends RoutineStop {
   repair?: RepairJob
   /** 直接走到這個點做事（例如租借站的車位、警車的車門旁），不挑家具。 */
   standAt?: HalfGridPoint
-  outing?: { partner: string; venue: string; deadline: number; started?: number; anchor: HalfGridPoint }
+  /** 多人邀約按發起人、受邀者排列。雙人沿用原本的 partner，舊存檔也能繼續赴約。 */
+  outing?: { partner: string; members?: string[]; venue: string; deadline: number; started?: number; anchor: HalfGridPoint }
   facing?: 'up' | 'down' | 'left' | 'right'
 }
 
