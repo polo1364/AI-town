@@ -84,10 +84,10 @@ const FISHING: Record<string, { x: number; y: number }> = {
   'town-boulder': { x: 0.5, y: 0.34 },
   'town-pier': { x: 0.5, y: 0.86 },
 }
-/** 睡覺時肩膀（被子邊緣）的位置：頭往上靠在枕頭上。 */
-export const PILLOW = { x: 0.5, y: 0.5 }
-/** 睡覺時從這裡往下把床（被子）再畫一次，蓋住身體。 */
-export const BED_COVER_FROM = 0.44
+/** 睡姿的肩膀切口藏在被緣下方，讓下巴靠在被緣上。 */
+export const PILLOW = { x: 0.5, y: 0.41 }
+/** 拼布床中央的白色被緣從圖高約 30% 開始。 */
+export const BED_COVER_FROM = 0.30
 
 /** 椅背朝我們的椅子：人坐進去以後，整張椅子再畫一次蓋在人的前面。 */
 export const SEAT_IN_FRONT: ReadonlySet<string> = new Set(['town-home-chair-back'])

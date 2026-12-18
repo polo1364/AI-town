@@ -60,7 +60,7 @@ describe('action poses', () => {
     expect(actionPoseFor({ currentAction: '在廣場休息', activity: 'visiting' }, spot('town-bench', '在廣場休息'))).toMatchObject({ kind: 'sit', mirror: false, x: 130, y: 200 + 40 * 0.62 })
     expect(actionPoseFor({ currentAction: '安靜休息', activity: 'resting' }, spot('town-couch', '安靜休息', 'right'))?.kind).toBe('sit')
     expect(actionPoseFor({ currentAction: '在鏡湖邊野餐', activity: 'visiting' }, spot('town-picnic', '在鏡湖邊野餐'))?.kind).toBe('sit')
-    expect(actionPoseFor({ currentAction: '回家睡覺', activity: 'resting', phase: 'night' }, spot('town-bed', '休息', 'left'))).toMatchObject({ kind: 'sleep', x: 130, y: 200 + 40 * 0.5 })
+    expect(actionPoseFor({ currentAction: '回家睡覺', activity: 'resting', phase: 'night' }, spot('town-bed', '休息', 'left'))).toMatchObject({ kind: 'sleep', x: 130, y: 200 + 40 * 0.41 })
     expect(actionPoseFor({ currentAction: '回家休息', activity: 'resting', phase: 'day' }, spot('town-bed', '休息'))?.kind).toBe('sleep')
     expect(actionPoseFor({ currentAction: '在溪邊釣魚', activity: 'working' }, spot('town-crates', '在溪邊釣魚', 'left'))).toMatchObject({ kind: 'fish', mirror: false })
     expect(actionPoseFor({ currentAction: '去鏡湖釣魚', activity: 'visiting' }, spot('town-boulder', '坐在湖邊岩石上釣魚', 'right'))).toMatchObject({ kind: 'fish', mirror: true })

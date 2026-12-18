@@ -427,7 +427,9 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       // 背面坐：腳在座位另一側，只畫到臀部。
       const shown = action.kind === 'sitBack' ? SIT_BACK_CUT / POSE_CELL_SIZE.height : 1
       sprite.crop({ x: POSE_CELL[action.kind] * cellWidth, y: 0, width: cellWidth, height: poseImage.height * shown })
-      placeSprite(sprite, action.mirror ? -1 : 1, action.mirror ? px : -px, -py, height * shown)
+      // 睡姿縮到枕頭大小，以肩膀切口為中心等比縮放。
+      const poseScale = action.kind === 'sleep' ? 0.85 : 1
+      placeSprite(sprite, action.mirror ? -1 : 1, (action.mirror ? px : -px) * poseScale, -py * poseScale, height * shown * poseScale, width * poseScale)
       // 睡覺：把床的被子那一段再畫一次，蓋住肩膀以下；頭上飄著 z。
       const cover = coverRef.current
       const sleeping = action.kind === 'sleep' && Boolean(bedImage)
@@ -443,7 +445,7 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       zzz?.visible(action.kind === 'sleep')
       if (zzz && action.kind === 'sleep') {
         const drift = running ? (now / 900) % 1 : 0.5
-        zzz.setAttrs({ x: width * 0.22, y: -height * (0.2 + drift * 0.12), opacity: 0.35 + 0.6 * Math.sin(drift * Math.PI), fontSize: Math.max(7, height * 0.17) })
+        zzz.setAttrs({ x: width * 0.22, y: -height * (0.2 + drift * 0.12), opacity: 0.35 + 0.6 * Math.sin(drift * Math.PI), fontSize: Math.max(7, height * 0.13) })
       }
       // 坐進椅背朝我們的椅子：把椅子再畫一次蓋在人前面，只看得到椅背上露出來的頭和肩膀。
       const chairFront = chairFrontRef.current
@@ -467,8 +469,8 @@ function ResidentSpriteView({ resident, grid, poseCache, motionSnapshot, indoor,
       }
       // 釣魚的釣線和浮標畫在環境動畫層（AmbientLayer），從竿尖垂到真正的水面。
     }
-    function placeSprite(sprite: Konva.Image, scaleX: number, x: number, y: number, shownHeight = height) {
-      sprite.size({ width, height: shownHeight })
+    function placeSprite(sprite: Konva.Image, scaleX: number, x: number, y: number, shownHeight = height, shownWidth = width) {
+      sprite.size({ width: shownWidth, height: shownHeight })
       sprite.scaleX(scaleX)
       sprite.position({ x, y })
     }
