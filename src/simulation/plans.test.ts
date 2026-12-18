@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTownProject } from '../domain/townProject'
+import { createTownProject, groundFloorOf } from '../domain/townProject'
 import { onShift, shiftWorkStop, shopsOf, validatePlan, type PlanInput } from './plans'
 import { buildPlanPrompt, type PlanRequest } from '../../server/townMind'
 import { newcomerDefinitions, residentDefinitions, serviceDefinitions } from './residents'
@@ -293,10 +293,10 @@ describe('上班時間', () => {
         if (resident.interaction) continue
         const eating = /吃|煮|餐/.test(`${resident.impulse?.action ?? ''}${resident.currentAction}`)
         if (clock >= 9 * 60 && clock < 17 * 60) {
-          if (id === 'lin') baristaPlaces.add(resident.targetSceneId)
+          if (id === 'lin') baristaPlaces.add(groundFloorOf(resident.targetSceneId ?? ''))
           if (eating) lunch.add(id)
-          else if (resident.targetSceneId !== shop) away.push(`${Math.floor(clock / 60)}:${Math.floor(clock % 60)} ${resident.name} ${resident.currentAction}`)
-        } else if (clock >= 17 * 60 && resident.targetSceneId !== shop) afterWork.add(id)
+          else if (groundFloorOf(resident.targetSceneId ?? '') !== shop) away.push(`${Math.floor(clock / 60)}:${Math.floor(clock % 60)} ${resident.name} ${resident.currentAction}`)
+        } else if (clock >= 17 * 60 && groundFloorOf(resident.targetSceneId ?? '') !== shop) afterWork.add(id)
       }
     }
     expect(away).toEqual([])

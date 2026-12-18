@@ -420,6 +420,40 @@ const upperRooms: Record<string, [title: string, left: string, right: string, wo
   'post-office': ['分信室', 'shop-sorting-cabinet', 'shop-parcel-shelf', 'shop-post-counter'],
 }
 
+/** 同棟二樓的活動和家具站位。公寓的 2F 仍由電梯系統處理。 */
+interface UpstairsActivity {
+  kind: 'staff' | 'guest' | 'home'
+  furniture: string
+  action: string
+  minutes: number
+  standAt: HalfGridPoint
+}
+export const upstairsActivities: Readonly<Record<string, readonly UpstairsActivity[]>> = {
+  'cafe-interior': [
+    { kind: 'staff', furniture: 'left', action: '在茶座補充咖啡豆', minutes: 20, standAt: { x: 3, y: 9 } },
+    { kind: 'guest', furniture: 'chair', action: '在二樓茶座喝咖啡', minutes: 30, standAt: { x: 4, y: 19 } },
+  ],
+  'market-interior': [{ kind: 'staff', furniture: 'work', action: '在備貨間清點貨箱', minutes: 25, standAt: { x: 4, y: 16 } }],
+  'library-interior': [
+    { kind: 'staff', furniture: 'right', action: '整理閱覽室的藏書', minutes: 25, standAt: { x: 10, y: 9 } },
+    { kind: 'guest', furniture: 'chair', action: '在二樓閱覽室看書', minutes: 35, standAt: { x: 4, y: 19 } },
+  ],
+  'florist-interior': [{ kind: 'staff', furniture: 'work', action: '在花藝室包裝花束', minutes: 30, standAt: { x: 4, y: 16 } }],
+  'home-hill': [{ kind: 'home', furniture: 'right', action: '在閣樓畫室作畫', minutes: 40, standAt: { x: 9, y: 9 } }],
+  'home-river': [{ kind: 'home', furniture: 'chair', action: '在閣樓書房閱讀', minutes: 30, standAt: { x: 4, y: 19 } }],
+  'home-pine': [{ kind: 'home', furniture: 'work', action: '在閣樓客廳聽音樂', minutes: 30, standAt: { x: 4, y: 16 } }],
+  'police-station': [{ kind: 'staff', furniture: 'work', action: '在辦公室寫巡邏報告', minutes: 25, standAt: { x: 5, y: 16 } }],
+  'fire-station': [{ kind: 'staff', furniture: 'left', action: '在備勤室檢查消防裝備', minutes: 20, standAt: { x: 3, y: 9 } }],
+  'bakery-interior': [{ kind: 'staff', furniture: 'work', action: '在烘焙室揉麵團', minutes: 30, standAt: { x: 4, y: 16 } }],
+  'post-office': [{ kind: 'staff', furniture: 'left', action: '在分信室分揀信件', minutes: 25, standAt: { x: 3, y: 9 } }],
+}
+
+export function groundFloorOf(sceneId: string) {
+  if (!sceneId.endsWith('-2f')) return sceneId
+  const ground = sceneId.slice(0, -3)
+  return Object.hasOwn(upperRooms, ground) ? ground : sceneId
+}
+
 function upperFloor(groundId: string, name: string): MapScene {
   const id = `${groundId}-2f`
   const [title, left, right, work] = upperRooms[groundId]
@@ -428,7 +462,8 @@ function upperFloor(groundId: string, name: string): MapScene {
   const pieces = [down]
   const add = (key: string, asset: string, x: number, y: number) => {
     const assetId = `town-${asset}`
-    pieces.push(object(`${id}-${key}`, assetId, getAsset(assetId).name, x, y))
+    const activity = upstairsActivities[groundId].find(({ furniture }) => furniture === key)
+    pieces.push(object(`${id}-${key}`, assetId, getAsset(assetId).name, x, y, activity?.action, activity && { ...activity.standAt }))
   }
   add('left', left, 1, 9 - getAsset(`town-${left}`).sizeInHalfGrid.height)
   add('right', right, 8, 9 - getAsset(`town-${right}`).sizeInHalfGrid.height)

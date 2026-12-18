@@ -1,6 +1,6 @@
 import { assets } from '../assets/manifest'
 import { approach, bondOf, remember, type Relationships } from './relationshipMemory'
-import { BIKE_DOCKS, eastActivities, elevatorMinutes, homeCapacity, isHomeScene, isTowerScene, LAKE_STROLL_WORDS, NOTICE_BOARD_ID, TOWN_GATE_SPAWN, towerLevelOf } from '../domain/townProject'
+import { BIKE_DOCKS, eastActivities, elevatorMinutes, groundFloorOf, homeCapacity, isHomeScene, isTowerScene, LAKE_STROLL_WORDS, NOTICE_BOARD_ID, TOWN_GATE_SPAWN, towerLevelOf, upstairsActivities } from '../domain/townProject'
 import type { HalfGridPoint, MapObject, MapProject, MapScene } from '../domain/mapProject'
 import { buildWalkGrid, findPath, isReachable, type WalkGrid } from '../preview/navigation'
 import {
@@ -61,6 +61,8 @@ export interface ResidentState {
   targetSceneId: string | null
   facing: Facing
   routineIndex: number
+  /** 每天在工作地點、公共場所和家裡各安排至多一次二樓活動。 */
+  upstairsDays?: Partial<Record<'staff' | 'guest' | 'home', number>>
   phase: 'day' | 'night'
   path: HalfGridPoint[]
   destination: Destination | null
@@ -344,15 +346,42 @@ export const CUSTOMER_SHOPS: ReadonlySet<string> = new Set(['cafe-interior', 'ma
 /** 這個人是不是這間店的店員。 */
 const keeperOf = (resident: { id: string }, sceneId: string) => {
   const definition = definitionOf(resident.id)
-  return Boolean(definition && shopsOf(definition).includes(sceneId))
+  return Boolean(definition && shopsOf(definition).includes(groundFloorOf(sceneId)))
 }
 /**
  * 店開著沒：店員在店裡（或正走過去）就開著；店員下班走了、或還沒搬來，就沒開。
  * 不是店的地方（廣場、住家、警察局）都算開著。
  */
 export function shopOpen(residents: readonly ResidentState[], sceneId: string) {
-  if (!CUSTOMER_SHOPS.has(sceneId)) return true
-  return residents.some((other) => keeperOf(other, sceneId) && (other.sceneId === sceneId || other.targetSceneId === sceneId))
+  const shop = groundFloorOf(sceneId)
+  if (!CUSTOMER_SHOPS.has(shop)) return true
+  return residents.some((other) => keeperOf(other, shop) && (groundFloorOf(other.sceneId) === shop || groundFloorOf(other.targetSceneId ?? '') === shop))
+}
+
+/** 在一樓完成一站後，沿著同棟樓梯去做一件事。行程照常由尋路、抵達和停留流程處理。 */
+function upstairsStop(town: TownSimulationState, resident: ResidentState, scene: MapScene, now: number): ImpulseStop | null {
+  const choices = upstairsActivities[scene.id]
+  if (!choices || town.story || resident.phase !== 'day' || resident.destination?.kind !== 'activity') return null
+  const clock = now % 1440
+  if (clock < 7 * 60 || clock >= LAST_OUTING) return null
+  const kind = resident.homeSceneId === scene.id ? 'home' : keeperOf(resident, scene.id) ? 'staff' : 'guest'
+  if (resident.upstairsDays?.[kind] === dayOf(now)) return null
+  if (kind === 'staff' && (!resident.onShift || clock < 10 * 60 || clock >= 16 * 60 + 15)) return null
+  if (kind === 'guest' && (resident.onShift || resident.activity !== 'visiting' || !shopOpen(town.residents, scene.id))) return null
+  const task = choices.find(choice => choice.kind === kind)
+  const sceneId = scene.portals.find(({ id }) => id.endsWith('-stairs-up'))?.targetSceneId
+  if (!task || !sceneId) return null
+  // 上樓途中就保留工作台或座位，同一張椅子不安排兩位客人。
+  const reserved = town.residents.some(other => other.id !== resident.id && (
+    (other.impulse?.sceneId === sceneId && other.impulse.action === task.action)
+    || (other.sceneId === sceneId && other.destination?.kind === 'activity' && other.destination.objectId === `${sceneId}-${task.furniture}`)
+  ))
+  if (reserved) return null
+  resident.upstairsDays = { ...resident.upstairsDays, [kind]: dayOf(now) }
+  return {
+    sceneId, activity: kind === 'staff' || (kind === 'home' && resident.activity === 'working') ? 'working' : kind === 'home' ? 'resting' : 'visiting',
+    action: task.action, preferredActions: [task.action], durationMinutes: task.minutes, keepAction: true,
+  }
 }
 
 /** 要去的店沒開：要去吃飯的回家煮；其他的到廣場走走（下雨、天黑了就回家）。 */
@@ -360,7 +389,7 @@ function closedShop(stop: ImpulseStop, resident: ResidentState, definition: Resi
   // 小說劇場照劇本走（劇本裡不一定有店員）。
   if (!town || town.story || stop.activity !== 'visiting' || stop.incidentId !== undefined || stop.repair || stop.sneak) return stop
   if (keeperOf(resident, stop.sceneId) || shopOpen(town.residents, stop.sceneId)) return stop
-  const name = sceneNames[stop.sceneId] ?? '店'
+  const name = sceneNames[groundFloorOf(stop.sceneId)] ?? '店'
   if (ATE.test(stop.action)) return lateDinner(resident, now) ? quickDinner(definition.homeSceneId) : { sceneId: definition.homeSceneId, activity: 'resting', action: mealOf('回家煮晚餐', now), preferredActions: [COOKING], durationMinutes: COOK_MINUTES, keepAction: true }
   const clock = ((now % 1440) + 1440) % 1440
   const opened = town.residents.some((other) => keeperOf(other, stop.sceneId))
@@ -372,7 +401,7 @@ function closedShop(stop: ImpulseStop, resident: ResidentState, definition: Resi
 /** 晚餐太晚才要開始煮：在家八點以後、在外面七點一刻以後（走回家就快八點了）。煮完再吃都要九點多了。 */
 const lateDinner = (resident: ResidentState, now: number) => {
   const clock = ((now % 1440) + 1440) % 1440
-  return clock >= 17 * 60 && clock >= (resident.sceneId === resident.homeSceneId ? 20 * 60 : 19 * 60 + 15)
+  return clock >= 17 * 60 && clock >= (groundFloorOf(resident.sceneId) === resident.homeSceneId ? 20 * 60 : 19 * 60 + 15)
 }
 /** 太晚了不煮，隨便吃點東西當晚餐。 */
 const quickDinner = (sceneId: string): ImpulseStop => ({ sceneId, activity: 'resting', action: '隨便吃點東西當晚餐', preferredActions: [EATING, '休息'], durationMinutes: 20, keepAction: true })
@@ -725,7 +754,7 @@ function personalThought(town: TownSimulationState, resident: ResidentState, pro
     action: resident.currentAction,
     place: placeNameOf(project, resident.sceneId) ?? '這裡',
     outdoors: project.scenes.find(({ id }) => id === resident.sceneId)?.kind === 'outdoor',
-    home: resident.sceneId === resident.homeSceneId,
+    home: groundFloorOf(resident.sceneId) === resident.homeSceneId,
     weather: town.weather,
     traits: traitsOf(town, resident.id),
     own: personality.thoughts,
@@ -1167,6 +1196,7 @@ function pointRoute(scene: MapScene, resident: ResidentState, standAt: HalfGridP
  * 店裡客人那一側的（點咖啡的收銀台、郵局櫃台前）不算。
  */
 export const STAFF_POSTS: ReadonlySet<string> = new Set([
+  ...Object.entries(upstairsActivities).flatMap(([id, tasks]) => tasks.filter(task => task.kind === 'staff').map(task => `${id}-2f-${task.furniture}`)),
   'cafe-interior-counter', 'cafe-interior-beans',
   'bakery-interior-oven', 'bakery-interior-dough', 'bakery-interior-counter',
   'market-interior-register',
@@ -1400,7 +1430,8 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
     }
     if (elevator && now < resident.elevatorAt!) return
     // 進住家：自己家拿鑰匙開門；別人家先敲門或按門鈴，屋主在家來開門才進得去。
-    if (!elevator && isHomeScene(target.id)) {
+    const stairs = groundFloorOf(resident.sceneId) === groundFloorOf(target.id)
+    if (!elevator && !stairs && isHomeScene(target.id)) {
       const door = atHomeDoor(resident, target, now, town)
       if (door === 'wait') return
       if (door === 'turned-away') {
@@ -1412,14 +1443,14 @@ function arrive(resident: ResidentState, project: MapProject, stop: RoutineStop 
       resident.doorOpen = { sceneId: resident.sceneId, position: { ...destination.position }, until: now + 1 }
     }
     // 從自己家出門：開門走到走廊（或屋外）。
-    if (!elevator && isHomeScene(resident.sceneId)) resident.doorOpen = { sceneId: target.id, position: { ...spawn.position }, until: now + 1 }
+    if (!elevator && !stairs && isHomeScene(resident.sceneId)) resident.doorOpen = { sceneId: target.id, position: { ...spawn.position }, until: now + 1 }
     resident.elevatorAt = undefined
     if (elevator) resident.leftElevatorAt = now
     resident.sceneId = target.id
     resident.position = { ...spawn.position }
     resident.destination = null
     resident.activity = 'waiting'
-    resident.currentAction = elevator ? `搭電梯到${target.name}` : `走進${target.name}`
+    resident.currentAction = elevator ? `搭電梯到${target.name}` : stairs ? `走樓梯到${target.name}` : `走進${target.name}`
     resident.retryAtMinutes = now
   } else if (resident.sceneId !== stop.sceneId) {
     // 走到一半行程變了（例如突然下雨改在家裡做事）：不在這裡做，重新找路去新的地方。
@@ -1831,7 +1862,8 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
       if (town.interactionsEnabled && !resident.nextUp && !lateNight && !shift && !lastOutingPassed(now)) {
         const outdoor = project.scenes.find(({ kind }) => kind === 'outdoor')
         if (outdoor) {
-          const available = project.scenes.filter(scene => town.story || shopOpen(town.residents, scene.id))
+          // 自發拜訪約在一樓，不追著店員進備貨間或屋主的閣樓。
+          const available = project.scenes.filter(scene => town.story || (groundFloorOf(scene.id) === scene.id && shopOpen(town.residents, scene.id)))
           resident.impulse = rollImpulse(town, resident, town.residents, new Set(available.map(scene => scene.id)), outdoor)
         }
       }
@@ -1860,6 +1892,11 @@ function advanceResident(resident: ResidentState, definition: ResidentDefinition
     if (resident.nextUp && resident.phase === 'day' && !table && !ateFirst) {
       resident.impulse = resident.nextUp
       resident.nextUp = null
+    }
+    // 新行程的第一站、餐點、約會和出勤都優先，不讓二樓活動插隊。
+    if (town.interactionsEnabled && !resident.impulse && !closing && !lateNight && !cooked && plan?.started !== false
+      && stop.incidentId === undefined && !stop.repair && !stop.outing && !stop.friendId && !stop.sneak) {
+      resident.impulse = upstairsStop(town, resident, scene, now)
     }
     resident.destination = null
     resident.activity = 'waiting'

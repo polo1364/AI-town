@@ -1,5 +1,5 @@
 import type { MapProject } from '../domain/mapProject'
-import { isHomeScene } from '../domain/townProject'
+import { groundFloorOf, isHomeScene } from '../domain/townProject'
 import { befriend, bumpTheme, countStat, friendshipOf, logJournal, random, type ImpulseStop } from './interactions'
 import { remember } from './relationshipMemory'
 import { createNews } from './news'
@@ -151,7 +151,7 @@ function createIncident(state: TownSimulationState, project: MapProject, outdoor
     if (villains.length) options.push({ weight: 0.6 * theft, make: () => {
       const culprit = pickOne(state, villains)
       const victim = pickOne(state, people.filter((resident) => resident.id !== culprit.id && resident.phase === 'day'
-        && resident.sceneId !== resident.homeSceneId && isHomeScene(resident.homeSceneId) && sceneIds.has(resident.homeSceneId)))
+        && groundFloorOf(resident.sceneId) !== resident.homeSceneId && isHomeScene(resident.homeSceneId) && sceneIds.has(resident.homeSceneId)))
       if (!victim) return null
       const thing = pickOne(state, stolenThings)
       return { ...base, kind: 'theft', sceneId: victim.homeSceneId, victimIds: [victim.id], responderId: police.id, culpritId: culprit.id, burglary: true,

@@ -1,4 +1,4 @@
-import { apartmentUnits } from '../domain/townProject'
+import { apartmentUnits, groundFloorOf } from '../domain/townProject'
 import type { ImpulseStop } from './interactions'
 import type { ResidentDefinition, RoutineStop } from './residents'
 
@@ -103,7 +103,7 @@ export const shopsOf = (definition: ResidentDefinition, outdoorId = 'town-square
 
 /** 這一站是不是在做自己的工作：在自己工作的地方上班（警察上街巡邏、郵差沿街送信也算）。 */
 export const isWorkStop = (stop: { sceneId: string; activity: string }, definition: ResidentDefinition) =>
-  stop.activity === 'working' && workplacesOf(definition).has(stop.sceneId)
+  stop.activity === 'working' && workplacesOf(definition).has(groundFloorOf(stop.sceneId))
 
 /**
  * 現在是不是這個人的上班時間：有店要顧、九點到五點、白天醒著。

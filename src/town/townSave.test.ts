@@ -17,10 +17,10 @@ function livedTown(seconds = 400) {
 }
 
 describe('town save', () => {
-  it('增建二樓後能接續原本的一樓進度和路線', () => {
+  it.each(['772246:44100834', '852234:63caa39e'])('增建二樓和新增活動後能接續舊進度和路線 %s', (mapKey) => {
     const storage = memoryStorage()
     const simulation = livedTown(80)
-    storage.setItem('town-save:v1', JSON.stringify({ version: 1, mapKey: '772246:44100834', simulation }))
+    storage.setItem('town-save:v1', JSON.stringify({ version: 1, mapKey, simulation }))
     expect(loadTown(project, storage)?.simulation).toEqual(simulation)
   })
 
