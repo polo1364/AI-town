@@ -184,16 +184,15 @@ export const SHOP_SIZE: Readonly<Record<string, { width: number; height: number 
   'cafe-interior': { width: 16, height: 12 },
 }
 
-function interior(sceneId: string, name: string): MapScene {
+// 一樓右側另留三格給樓梯，原本的門、家具和存檔中的居民座標都不移動。
+const STAIR_WIDTH = 3
+function interior(sceneId: string, name: string): MapScene[] {
   const residential = sceneId === 'home-hill' || sceneId === 'home-river' || sceneId === 'home-pine'
   const size = residential ? HOUSE_SIZE : SHOP_SIZE[sceneId] ?? { width: 14, height: 11 }
   const { width, height } = size
   const halfWidth = width * 2
   const halfHeight = height * 2
-  const tiles: Record<string, string> = {}
-  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
-    tiles[`${x},${y}`] = y < 3 ? 'town-room-wall' : 'town-room-floor'
-  }
+  const tiles = floorTiles(width + STAIR_WIDTH, height)
   const pieces: MapObject[] = []
   const add = (
     id: string, assetId: string, label: string, x: number, y: number,
@@ -382,13 +381,21 @@ function interior(sceneId: string, name: string): MapScene {
   const doorY = halfHeight - 2
   const exitId = `${sceneId}-exit`
   pieces.push(object(exitId, 'portal', '返回小鎮', doorX, doorY))
-
-  return {
-    id: sceneId, name, kind: 'indoor', width, height,
+  const upper = upperFloor(sceneId, name)
+  const up = object(`${sceneId}-stairs-up`, 'town-stairs-up', '上二樓', halfWidth + 2, 9)
+  pieces.push(up)
+  return [{
+    id: sceneId, name, kind: 'indoor', width: width + STAIR_WIDTH, height,
     tileLayers: [{ id: 'terrain', name: '地板與牆面', tiles }], objects: paintOrder(pieces),
-    spawnPoints: [{ id: `${sceneId}-entry`, position: { x: doorX, y: doorY - 2 } }],
-    portals: [{ id: exitId, position: { x: doorX, y: doorY }, targetSceneId: 'town-square', targetSpawnId: `${sceneId}-outside` }],
-  }
+    spawnPoints: [
+      { id: `${sceneId}-entry`, position: { x: doorX, y: doorY - 2 } },
+      { id: `${sceneId}-landing`, position: { x: up.position.x, y: up.position.y + 2 } },
+    ],
+    portals: [
+      { id: exitId, position: { x: doorX, y: doorY }, targetSceneId: 'town-square', targetSpawnId: `${sceneId}-outside` },
+      { id: up.id, position: { ...up.position }, targetSceneId: upper.id, targetSpawnId: `${upper.id}-entry` },
+    ],
+  }, upper]
 }
 
 
@@ -397,6 +404,48 @@ const floorTiles = (width: number, height: number) => {
   const tiles: Record<string, string> = {}
   for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) tiles[`${x},${y}`] = y < 3 ? 'town-room-wall' : 'town-room-floor'
   return tiles
+}
+
+const upperRooms: Record<string, [title: string, left: string, right: string, work: string]> = {
+  'cafe-interior': ['茶座', 'shop-bean-shelf', 'shop-magazine-rack', 'dining-table'],
+  'market-interior': ['備貨間', 'grocery-shelf', 'shop-produce-bins', 'moving-boxes'],
+  'library-interior': ['閱覽室', 'bookcase', 'bookcase', 'reading-desk'],
+  'florist-interior': ['花藝室', 'shop-flower-buckets', 'flower-workbench', 'shop-wrapping-table'],
+  'home-hill': ['閣樓畫室', 'bookcase', 'easel', 'reading-desk'],
+  'home-river': ['閣樓書房', 'home-dresser', 'bookcase', 'reading-desk'],
+  'home-pine': ['閣樓客廳', 'home-fireplace', 'home-wardrobe', 'home-armchair'],
+  'police-station': ['辦公室', 'shop-police-lockers', 'bookcase', 'shop-police-desk'],
+  'fire-station': ['備勤室', 'shop-gear-rack', 'shop-hose-reel', 'home-armchair'],
+  'bakery-interior': ['烘焙室', 'shop-bakery-oven', 'shop-bread-shelf', 'shop-dough-table'],
+  'post-office': ['分信室', 'shop-sorting-cabinet', 'shop-parcel-shelf', 'shop-post-counter'],
+}
+
+function upperFloor(groundId: string, name: string): MapScene {
+  const id = `${groundId}-2f`
+  const [title, left, right, work] = upperRooms[groundId]
+  const width = 13, height = 10
+  const down = object(`${id}-stairs-down`, 'town-stairs-down', '下一樓', 22, 14)
+  const pieces = [down]
+  const add = (key: string, asset: string, x: number, y: number) => {
+    const assetId = `town-${asset}`
+    pieces.push(object(`${id}-${key}`, assetId, getAsset(assetId).name, x, y))
+  }
+  add('left', left, 1, 9 - getAsset(`town-${left}`).sizeInHalfGrid.height)
+  add('right', right, 8, 9 - getAsset(`town-${right}`).sizeInHalfGrid.height)
+  add('window', 'window', 15, 0)
+  add('plant', 'room-plant', 22, 6)
+  add('work', work, 2, 13)
+  if (work === 'reading-desk' || work === 'dining-table') add('chair', 'home-chair-back', 3, 17)
+  add('rug', 'round-rug', 11, 11)
+  add('lamp', 'home-floor-lamp', 9, 13)
+  add('sofa', 'couch', 12, 11)
+  add('table', 'home-coffee-table', 13, 16)
+  return {
+    id, name: `${name}・${title}`, kind: 'indoor', width, height,
+    tileLayers: [{ id: 'terrain', name: '地板與牆面', tiles: floorTiles(width, height) }], objects: paintOrder(pieces),
+    spawnPoints: [{ id: `${id}-entry`, position: { x: down.position.x, y: down.position.y + 3 } }],
+    portals: [{ id: down.id, position: { ...down.position }, targetSceneId: groundId, targetSpawnId: `${groundId}-landing` }],
+  }
 }
 
 /** 搭電梯要等多久（分鐘）：等電梯來、開門，再加上每經過一層樓的時間。 */
@@ -891,7 +940,7 @@ export function createTownProject(projectId: string = crypto.randomUUID()): MapP
     scenes: [
       outdoor,
       ...[
-        ...townBuildings.filter(({ sceneId }) => !isTowerScene(sceneId)).map(({ sceneId, name }) => interior(sceneId, name)),
+        ...townBuildings.filter(({ sceneId }) => !isTowerScene(sceneId)).flatMap(({ sceneId, name }) => interior(sceneId, name)),
         ...apartmentFloors.map(apartmentScene),
         ...apartmentUnits.map(apartmentUnit),
       ].map(blockFurnitureArt),

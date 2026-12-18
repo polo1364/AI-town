@@ -65,8 +65,7 @@ describe('independent morning town', () => {
 
   it('has furnished interiors (shops, homes, police and fire stations) and valid two-way doors', () => {
     const project = createTownProject('test-town')
-    // 小鎮 + 9 間店與小屋 + 兩棟大樓各 10 層、各 18 戶。
-    expect(project.scenes).toHaveLength(1 + townBuildings.length - 2 + apartmentFloors.length + apartmentUnits.length)
+    expect(project.scenes).toHaveLength(1 + (townBuildings.length - 2) * 2 + apartmentFloors.length + apartmentUnits.length)
     expect(apartmentFloors).toHaveLength(20)
     expect(apartmentUnits).toHaveLength(36)
     expect(validateProject(project, assets)).toEqual([])
@@ -80,12 +79,24 @@ describe('independent morning town', () => {
       const residential = building.sceneId.startsWith('home-')
       const apartment = building.sceneId === 'apartment-lobby' || building.sceneId === 'apartment-b-lobby'
       const size = residential ? HOUSE_SIZE : SHOP_SIZE[building.sceneId] ?? { width: 14, height: apartment ? 9 : 11 }
-      expect(room).toMatchObject(size)
+      expect(room).toMatchObject({ ...size, width: size.width + (apartment ? 0 : 3) })
       expect(room.objects.length).toBeGreaterThanOrEqual(7)
       expect(room.portals.find(({ id }) => id.endsWith('-exit'))?.targetSceneId).toBe(outside.id)
       expect(findPath(outsideGrid, outside.spawnPoints[0].position, building.door).path, `${building.sceneId} exterior route`).not.toBeNull()
       const grid = buildWalkGrid(room, assets)
       expect(findPath(grid, room.spawnPoints[0].position, room.portals[0].position).path).not.toBeNull()
+      if (!apartment) {
+        const up = room.portals.find(({ id }) => id.endsWith('-stairs-up'))!
+        const upper = project.scenes.find(({ id }) => id === up.targetSceneId)!
+        const down = upper.portals[0]
+        expect(upper.objects.length).toBeGreaterThanOrEqual(7)
+        expect(down.targetSceneId).toBe(room.id)
+        const entry = upper.spawnPoints.find(({ id }) => id === up.targetSpawnId)!
+        const landing = room.spawnPoints.find(({ id }) => id === down.targetSpawnId)!
+        expect(findPath(grid, room.spawnPoints[0].position, up.position).path, room.id).not.toBeNull()
+        expect(findPath(buildWalkGrid(upper, assets), entry.position, down.position).path, upper.id).not.toBeNull()
+        expect(findPath(grid, landing.position, room.portals[0].position).path, room.id).not.toBeNull()
+      }
       for (const piece of room.objects.filter(({ interaction }) => interaction)) {
         expect(
           findPath(grid, room.spawnPoints[0].position, piece.interaction!.standAt).path,

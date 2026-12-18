@@ -73,13 +73,13 @@ export function loadTown(project: MapProject, storage: Storage | null = defaultS
     if (!saved || saved.version !== 1 || !usable(saved.simulation, project)) return null
     const key = mapKeyOf(project)
     if (saved.mapKey !== key) {
-      // 南岸、東區均沿邊界延伸，舊路線仍可通行。只接受已驗證的舊圖。
-      if (key !== '772246:44100834') return null
+      // 南岸、東區和一樓樓梯均沿邊界延伸，舊路線仍可通行。只接受已驗證的舊圖。
+      if (key !== '852234:63caa39e') return null
       if (saved.mapKey === '691177:bfd13d95') relocateStations(saved.simulation, project)
       else if (saved.mapKey === '691565:cfd89068' || saved.mapKey === '724434:4ee839a8') {
         saved.simulation.bikes = { ...initialBikes(), ...saved.simulation.bikes }
       }
-      else return null
+      else if (saved.mapKey !== '772246:44100834') return null
     }
     const simulation = saved.simulation
     if (simulation.relationships !== undefined) {

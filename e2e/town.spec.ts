@@ -27,6 +27,13 @@ for (const [device, width, height] of [['desktop', 1440, 900], ['tablet', 768, 1
       await page.getByRole('button', { name: `進入${name}`, exact: true }).click()
       await expect(canvas).toHaveAttribute('data-scene-id', id)
       await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible()
+      if (id === 'home-hill' || id === 'cafe-interior') {
+        const floors = page.getByRole('navigation', { name: '房屋樓層' })
+        await floors.getByRole('button', { name: '2F' }).click()
+        await expect(canvas).toHaveAttribute('data-scene-id', `${id}-2f`)
+        await floors.getByRole('button', { name: '1F' }).click()
+        await expect(canvas).toHaveAttribute('data-scene-id', id)
+      }
       if (device === 'desktop') {
         await page.waitForLoadState('networkidle')
         await page.screenshot({ path: `${captureDirectory}/${id}.png` })

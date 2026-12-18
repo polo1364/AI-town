@@ -580,9 +580,11 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
     : cardRecord ? { kind: 'end' as const, number: card.day + 1, title: cardRecord.title, final: isFinalEpisode(simulation, card.day), lines: teaserOf(cardRecord), nextTitle: (simulation.story ? '' : cardRecord.copy?.nextTitle) || cardRecord.nextTitle, nextFinal: isFinalEpisode(simulation, card.day + 1), theme: simulation.theme } : null
   const scene = project.scenes.find(({ id }) => id === activeSceneId) ?? outdoor
   const rooms = project.scenes.filter(({ kind }) => kind === 'indoor')
-  // 大樓的走廊和各戶算同一棟房子（只列大廳）。
+  // 房屋簿只列一樓，樓上的人也算在同一棟。
   const lobbies = new Set(apartmentFloors.filter(({ level }) => level === 1).map(({ sceneId }) => sceneId))
-  const houses = rooms.filter(({ id }) => !isTowerScene(id) || lobbies.has(id))
+  const houses = rooms.filter(({ id, portals }) => isTowerScene(id) ? lobbies.has(id) : !portals.some((portal) => portal.id.endsWith('-stairs-down')))
+  const groundId = scene.portals.find(({ id }) => id.endsWith('-stairs-down'))?.targetSceneId ?? scene.id
+  const upperId = houses.find(({ id }) => id === groundId)?.portals.find(({ id }) => id.endsWith('-stairs-up'))?.targetSceneId
   const houseCount = houses.length
   const towerLevel = towerLevelOf(scene.id)
   const sceneTower = towerOf(scene.id)
@@ -680,7 +682,8 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
           const capacity = homeCapacity[room.id]
           const tenants = simulation.residents.filter(({ homeSceneId }) => homeSceneId === room.id)
           const tower = lobbies.has(room.id) ? towerOf(room.id) : undefined
-          const inside = simulation.residents.filter(({ sceneId }) => tower ? towerOf(sceneId) === tower : sceneId === room.id).length
+          const upstairs = room.portals.find(({ id }) => id.endsWith('-stairs-up'))?.targetSceneId
+          const inside = simulation.residents.filter(({ sceneId }) => tower ? towerOf(sceneId) === tower : sceneId === room.id || sceneId === upstairs).length
           return <div key={room.id} className="house-entry">
             <button className="house-card" data-scene-id={room.id} onClick={() => enterScene(room.id)} aria-label={`進入${room.name}`}>
               {building && <img src={getTownSprite(building.assetId)} alt="" />}
@@ -718,6 +721,9 @@ export default function TownApp({ project: baseProject }: { project: MapProject 
         <main className="town-world" ref={worldRef} tabIndex={-1}>
           {arrival && <div className="town-arrival" role="status"><span aria-hidden="true">✉</span><p><strong>新鄰居搬來了</strong>{arrival.text}</p><button onClick={() => { selectResident(arrival.id); setArrival(null) }}>去看看</button><button className="town-arrival-close" aria-label="關閉搬家通知" onClick={() => setArrival(null)}>×</button></div>}
           <div className="town-location"><div><span className="town-kicker">{scene.kind === 'outdoor' ? '街道上的日常' : '屋簷下的生活'}</span><h2>{scene.name}</h2></div>
+            {upperId && <nav className="town-floor-nav" aria-label="房屋樓層">
+              {[groundId, upperId].map((id, index) => <button key={id} aria-current={scene.id === id ? 'page' : undefined} onClick={() => enterScene(id)}>{index + 1}F</button>)}
+            </nav>}
             {towerLevel !== undefined && <nav className="town-floor-nav" aria-label={`${apartmentFloors.find(({ tower }) => tower === sceneTower)?.towerName ?? '大樓'}樓層`}>{[...apartmentFloors].reverse().filter(({ sceneId, tower }) => tower === sceneTower && project.scenes.some(({ id }) => id === sceneId)).map((floor) =>
               <button key={floor.sceneId} aria-current={floor.level === towerLevel ? 'page' : undefined} onClick={() => enterScene(floor.sceneId)}>{floor.level}F</button>)}</nav>}{scene.kind === 'indoor' ? <button onClick={() => enterScene(outdoor.id)}>← 回到小鎮</button> : <span className="town-population">{houseCount} 間房屋 · {simulation.residents.length} 位居民</span>}</div>
           {boardOpen && <section className="mayor-orders" aria-label="給鎮長的指令" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setBoardOpen(false) } }}>
